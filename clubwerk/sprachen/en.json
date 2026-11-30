@@ -15875,6 +15875,10 @@
   "Veranstaltungen im Verkauf anlegen darf nur, wer das Recht „Veranstaltungen & Deckel“ (Modul Verkauf) hat.": "Only users with the “Events & tabs” permission (module Sales) may create events in Sales.",
   "Zum Zuordnen fehlt dir das Recht „Beiträge & Einzug“ bzw. „Buchhaltung“ – du siehst die Buchungen nur.": "To match, you need the permission “Fees & collection” or “Accounting” – you can only view the transactions.",
   "1 Modul": "1 module",
-  "{0} Module": "{0} modules"
+  "{0} Module": "{0} modules",
+  "). Den Beitrag für das erste Jahr bitte über „Forderung anlegen“ von Hand berechnen.": "). Please charge the fee for the first year manually via “Create claim”.",
+  "Das erste Jahr ({0}–{1}) ist als beitragsfrei vermerkt und die Zeit danach schon abgerechnet (": "The first year ({0}–{1}) is marked as fee-free and the period after it has already been billed (",
+  "Das erste Jahr ({0}–{1}) ist als beitragsfrei vermerkt und die Zeit danach schon abgerechnet ({2}). Den Beitrag für das erste Jahr bitte über „Forderung anlegen“ von Hand berechnen.": "The first year ({0}–{1}) is marked as fee-free and the period after it has already been billed ({2}). Please charge the fee for the first year manually via “Create claim”.",
+  "Gemeldete Erstattung gehört zu einer anderen Zahlung.": "The reported refund belongs to a different payment."
  }
 }

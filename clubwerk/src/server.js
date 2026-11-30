@@ -656,8 +656,10 @@ function unionPerms(roleIdList, extra, rolePerms) {
 }
 /** Gespeicherte Schlüssel, die gerade kein Modul kennt (Erweiterung nicht geladen) – bleiben beim Speichern unverändert */
 const keepUnknown = v => jarr(v).filter(k => typeof k === 'string' && /^[a-z0-9_]{2,40}$/.test(k) && !auth.PERMS[k] && !['benutzer', 'einstellungen'].includes(k));
-/** Abhängigkeiten der Rechte (src/rechte.js): neue Lücken → Fehlertext, sonst '' */
-const gapError = (next, before, wer) => rechte.checkGaps(plugins.permCatalog(), next, before, wer);
+/** Abhängigkeiten der Rechte (src/rechte.js): neue Lücken → Fehlertext, sonst ''. roleIdList: zugewiesene Rollen – eine Lücke, die so schon in der
+ *  gespeicherten Rolle steht (vor der Prüfung angelegt), bleibt zuweisbar; geändert wird sie nur an der Rolle selbst */
+const gapError = (next, before, wer, roleIdList = []) => rechte.checkGaps(plugins.permCatalog(), next, before, wer,
+  roleIdList.map(id => db.prepare('SELECT perms FROM admin_roles WHERE id = ?').get(id)).filter(Boolean).map(r => jarr(r.perms)));
 admin.post('/users', need('benutzer'), async (req, res) => {
   const { username, name, password, role, perms } = req.body || {};
   const b = req.body || {};
@@ -673,7 +675,7 @@ admin.post('/users', need('benutzer'), async (req, res) => {
   if (db.prepare('SELECT 1 FROM admin_users WHERE username = ?').get(un)) return bad(res, 'Diesen Benutzernamen gibt es schon.');
   if (!pwOk(password)) return bad(res, PW_MSG);
   const roles = roleIds(b.roles) || [], depts = deptIds(b.departments) || [];
-  if (role !== 'oberadmin') { const gap = gapError(unionPerms(roles, Array.isArray(perms) ? perms.filter(p => auth.PERMS[p]) : [])); if (gap) return bad(res, gap); }
+  if (role !== 'oberadmin') { const gap = gapError(unionPerms(roles, Array.isArray(perms) ? perms.filter(p => auth.PERMS[p]) : []), [], '', roles); if (gap) return bad(res, gap); }
   const id = await auth.createUser({ username: un, name: nm, password: String(password),   // Startpasswort: beim ersten Anmelden ersetzen
     role: role === 'oberadmin' ? 'oberadmin' : 'admin', perms: Array.isArray(perms) ? perms : [], roles, departments: depts, memberId, mustChange: startPwPflicht() });
   audit(req.user, 'Admin angelegt', `${un} (${role === 'oberadmin' ? 'alle Rechte' : [roleNames(roles), Array.isArray(perms) && perms.length ? permNames(perms.filter(p => auth.PERMS[p])) : ''].filter(Boolean).join(' · ') || 'keine Rechte'})`);
@@ -743,7 +745,7 @@ admin.put('/users/:id', need('benutzer'), async (req, res) => {
   const name = u.builtin ? u.name : (b.name !== undefined ? String(b.name).trim().slice(0, 60) : u.name);
   const roles = roleIds(b.roles), depts = deptIds(b.departments);
   if (role !== 'oberadmin') {
-    const gap = gapError(unionPerms(roles || jarr(u.roles).map(Number), jarr(perms)), u.role === 'oberadmin' ? [] : unionPerms(jarr(u.roles).map(Number), jarr(u.perms)));
+    const gap = gapError(unionPerms(roles || jarr(u.roles).map(Number), jarr(perms)), u.role === 'oberadmin' ? [] : unionPerms(jarr(u.roles).map(Number), jarr(u.perms)), '', roles || jarr(u.roles).map(Number));
     if (gap) return bad(res, gap);
   }
   let memberId = u.member_id;

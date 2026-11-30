@@ -180,7 +180,7 @@ Which fee types the member has, with amount, frequency, “from”, “to” and
 
 If the member is a family member, they have no fee of their own; it is part of the head of the family's family fee.
 
-Below the list is the **first year** with its period (fee year of joining) and the choice: “as fee type (default)”, “free (beginner)”, “charge pro rata” or “charge in full”. It applies to all fees and additional fees of the member in the first year. **Change …** works as long as nothing has been billed in the first year. If part of it is already marked as free (“billed until” without items), Clubwerk asks whether to revert that mark; the next fee run then bills the period, with a preview. Every change is recorded in the member's history and in the log.
+Below the list is the **first year** with its period (fee year of joining) and the choice: “as fee type (default)”, “free (beginner)”, “charge pro rata” or “charge in full”. It applies to all fees and additional fees of the member in the first year. **Change …** works as long as nothing has been billed in the first year. If part of it is already marked as free (“billed until” without items), Clubwerk asks whether to revert that mark; the next fee run then bills the period, with a preview. If the first year is marked as free and the period after it has already been billed, it can no longer be changed – charge the fee for the first year via “Create claim” instead. Every change is recorded in the member's history and in the log.
 
 #### Departments
 

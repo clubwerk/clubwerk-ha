@@ -50,14 +50,17 @@ function activate(ctx, h) {
   const hashOf = (code, id = pf.bereit()) => (id ? `${id}:${pf.mix(id, 'platzcode:' + code)}` : null);
   const gleich = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
+  // keine zwei gleichen Codes an benachbarten Tagen (sonst öffnete ein Code womöglich ein fremdes Tor)
+  const takenNear = b => db.prepare(`SELECT c.code_h FROM bk_code c JOIN bk_booking b ON b.id = c.booking_id WHERE b.status = 'aktiv' AND b.id != ? AND b.date BETWEEN ? AND ?`).all(b.id, addDays(b.date, -1), addDays(b.date, 1)).map(x => x.code_h);
+  /** Hat eine andere Buchung in der Nähe des (neuen) Tages denselben Code? (nach dem Verschieben auf einen anderen Tag) */
+  const clash = b => { const row = db.prepare('SELECT code_h FROM bk_code WHERE booking_id = ?').get(b.id); return Boolean(row && row.code_h && takenNear(b).some(t => gleich(t, row.code_h))); };
   /** Code einer Buchung vergeben (falls noch keiner da) → Code (Text) oder null (kein Code nötig / Pfeffer wartet / Tresor gesperrt) */
   function ensure(b) {
     if (!wants(b)) return null;
     const row = db.prepare('SELECT code FROM bk_code WHERE booking_id = ?').get(b.id);
     if (row) return neu.get(b.id) || (RE_CODE.test(String(row.code || '')) ? row.code : null);
     const id = pf.bereit(); if (!id) return null;
-    // keine zwei gleichen Codes an benachbarten Tagen (sonst öffnete ein Code womöglich ein fremdes Tor)
-    const taken = db.prepare(`SELECT c.code_h FROM bk_code c JOIN bk_booking b ON b.id = c.booking_id WHERE b.status = 'aktiv' AND b.date BETWEEN ? AND ?`).all(addDays(b.date, -1), addDays(b.date, 1)).map(x => x.code_h);
+    const taken = takenNear(b);
     for (let i = 0; i < 50; i++) {
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'), hh = hashOf(code, id);
       if (taken.some(t => gleich(t, hh))) continue;
@@ -133,7 +136,7 @@ function activate(ctx, h) {
     return JSON.stringify([...new Set((Array.isArray(v) ? v : []).map(String))].filter(x => RE_DOOR.test(x) && ok.has(x)).slice(0, 10));
   }
   const doorNames = json => { const all = doorList(); return J(json, []).map(id => (all.find(d => d.id === id) || { name: id }).name).join(', ') || '–'; };
-  return { ensure, renew, view, mailRow, wants, doorList, doorsInput, doorNames, lead, on, pflegen };
+  return { ensure, renew, clash, view, mailRow, wants, doorList, doorsInput, doorNames, lead, on, pflegen };
 }
 
 module.exports = { activate };

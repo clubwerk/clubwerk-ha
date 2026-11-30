@@ -85,8 +85,9 @@ function register(sh) {
     const billed = db.prepare(`SELECT c.text, c.period_from FROM mv_charge c WHERE c.status != 'storniert' AND c.period_from IS NOT NULL AND c.period_from <= ?
       AND (c.member_fee_id IN (SELECT id FROM mv_member_fee WHERE member_id = ?) OR c.member_dept_id IN (SELECT id FROM mv_member_department WHERE member_id = ?)) ORDER BY c.period_from LIMIT 3`).all(to, id, id)
       .filter(c => c.period_from >= from);
-    const marked = [];   // „abgerechnet bis“ im ersten Jahr ohne Posten vorgerückt (frei vermerkt)
+    const marked = [], settled = [];   // „abgerechnet bis“ im ersten Jahr ohne Posten vorgerückt (frei vermerkt) · frei vermerkt und danach schon weiter abgerechnet
     const mark = (kind, rid, fee, prorate, start, booked) => {
+      if (prorate === 'frei' && isDate(booked) && booked > to && isDate(start) && start <= to) { settled.push({ kind, id: rid, fee }); return; }
       if (prorate !== 'frei' || !isDate(booked) || booked < from || booked > to || !isDate(start) || start > to) return;
       const t = charged[kind].get(rid).t;
       if (t && t >= booked) return;
@@ -99,7 +100,7 @@ function register(sh) {
       const start = [md.entry_date, p.entry_date].filter(isDate).sort().reverse()[0], z = zusatzFor(md, birth, start || today());
       if (z.fee) mark('md', md.id, z.fee.name, p.first_year || z.fee.prorate, start, md.booked_until);
     }
-    return { value: p.first_year || 'standard', from, to, billed, marked };
+    return { value: p.first_year || 'standard', from, to, billed, marked, settled };
   }
   sh.firstYear = { FY, fyInput, fySet, fyState };
 
@@ -116,7 +117,11 @@ function register(sh) {
     if ((old || null) === v.value) return res.json({ ok: true, unchanged: true });
     if (s0.billed.length) return bad(res, `Das erste Jahr (${deD(s0.from)}–${deD(s0.to)}) ist schon abgerechnet (${s0.billed.map(c => c.text).join('; ')}). Erst diese Posten stornieren, dann ändern.`);
     // was bisher frei vermerkt ist und nach der Änderung nicht mehr frei wäre
-    const after = fyState(id, v.value), back = s0.marked.filter(x => !after.marked.some(y => y.kind === x.kind && y.id === x.id));
+    const after = fyState(id, v.value);
+    // frei vermerkt und die Zeiträume danach schon berechnet: „abgerechnet bis“ lässt sich nicht mehr ins erste Jahr zurücksetzen (sonst doppelt berechnet)
+    const late = s0.settled.filter(x => !after.settled.some(y => y.kind === x.kind && y.id === x.id));
+    if (late.length) return bad(res, `Das erste Jahr (${deD(s0.from)}–${deD(s0.to)}) ist als beitragsfrei vermerkt und die Zeit danach schon abgerechnet (${late.map(x => x.fee).join(', ')}). Den Beitrag für das erste Jahr bitte über „Forderung anlegen“ von Hand berechnen.`);
+    const back = s0.marked.filter(x => !after.marked.some(y => y.kind === x.kind && y.id === x.id));
     if (back.length && b.reset !== true) return res.status(409).json({ needReset: true, error: 'Ein Teil des ersten Jahres ist schon als beitragsfrei vermerkt.', rows: back.map(x => ({ fee: x.fee, until: x.old_until })) });
     const user = uname(req);
     db.transaction(() => {

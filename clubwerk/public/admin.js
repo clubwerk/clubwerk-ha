@@ -107,6 +107,7 @@
       ${d.ha === null ? '' : `<details class="mt10"><summary>${esc(T('Zusätzlich an Home Assistant (notify-Dienst, für Fortgeschrittene)'))}${d.ha ? ` · ${esc(d.ha)}` : ''}</summary>
         <label class="f mt10" data-feld="stoerungHa">${esc(T('Name des notify-Dienstes (optional)'))}<input id="${k}Ha" autocomplete="off" spellcheck="false" maxlength="90" value="${esc(d.ha)}" placeholder="${esc(T('z. B. mobile_app_handy_vorstand'))}"></label>
         <p class="muted s m-8-0-0">${esc(T('Der Name des Handys in Home Assistant (Mitteilungsdienst „notify“). Nur nötig, wenn die Meldungen auch in der Home-Assistant-App ankommen sollen.'))}</p></details>`}
+      <div class="err ta-l" id="${k}Err"></div>
       <div class="btns"><button class="btn primary" id="${k}Save">${esc(T('Speichern'))}</button></div></div>`;
     watch(el);
     const on = (sel, fn) => { const a = el.querySelector(sel); if (a) a.onclick = e => { e.preventDefault(); fn(); }; };
@@ -115,12 +116,12 @@
     on('[data-st-push]', () => { sset('cw_appsec', 'push'); go('app'); });
     const btn = $(`${k}Save`);
     btn.onclick = () => busy(btn, async () => {
-      formError(btn, '');
+      formError($(`${k}Err`), '');
       try {
         if (o.speichern) await o.speichern();
         await api(`x/${o.mod}/stoerung`, 'PUT', { mail: $(`${k}Mail`).value, ...($(`${k}Ha`) ? { ha: $(`${k}Ha`).value } : {}) });
         clean(); toast(T('Gespeichert.')); await stoerungKarte(el, o);
-      } catch (e) { formError(btn, e); }
+      } catch (e) { formError($(`${k}Err`), e); }
     });
   }
 

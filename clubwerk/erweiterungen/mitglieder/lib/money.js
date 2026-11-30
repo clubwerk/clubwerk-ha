@@ -55,11 +55,10 @@ function register(sh) {
         if (o.dept && r.department_id !== Number(o.dept)) continue;
         if (o.fee && r.fee_id !== Number(o.fee)) continue;
         if (skipRing(r.member_id, r.person_name)) continue;
-        if (r.first_year && r.interval !== 'einmalig') r.prorate = r.first_year;   // erstes Jahr am Mitglied gewählt (Anfänger frei, Vereinswechsler anteilig/voll)
         const payer = store.payerOf(r.member_id);
         const pp = personOf(payer);
         if (o.payment && (pp.payment || 'lastschrift') !== o.payment) continue;
-        const per = fees.periods({ start_date: r.start_date, end_date: r.end_date, booked_until: bk('mf', r), cents: r.cents != null ? r.cents : r.fee_cents, interval: r.interval, prorate: r.prorate }, until, { limit: r.exit_date, yearStart, entry: r.p_entry });
+        const per = fees.periods({ start_date: r.start_date, end_date: r.end_date, booked_until: bk('mf', r), cents: r.cents != null ? r.cents : r.fee_cents, interval: r.interval, prorate: r.prorate }, until, { limit: r.exit_date, yearStart, entry: r.p_entry, first: r.first_year });   // erstes Jahr am Mitglied gewählt (Anfänger frei, Vereinswechsler anteilig/voll): nur im Eintrittsjahr
         for (const pr of per) {
           if (pr.free || !pr.cents) { marks.push({ mf: r.id, to: pr.to, name: r.person_name, fee: r.fee_name, mid: r.member_id, zero: !pr.free }); continue; }   // beitragsfrei bzw. 0 € (befreit): kein Posten, nur „abgerechnet bis“ vorrücken
           const age = fees.ageAt(r.birth_date, pr.from);
@@ -80,7 +79,7 @@ function register(sh) {
             }
           }
           positions.push({ key: `f${r.id}-${pr.from}`, kind: r.interval === 'einmalig' ? 'aufnahme' : 'beitrag', member_id: payer, for_member_id: r.member_id, member_fee_id: r.id,
-            text: `${r.fee_name} ${fees.periodText(pr.from, pr.to)}${pr.partial && r.prorate !== 'voll' ? ' (anteilig)' : ''}${payer !== r.member_id ? ` – ${r.person_name}` : ''}`,
+            text: `${r.fee_name} ${fees.periodText(pr.from, pr.to)}${pr.partial && pr.pro !== 'voll' ? ' (anteilig)' : ''}${payer !== r.member_id ? ` – ${r.person_name}` : ''}`,
             period_from: pr.from, period_to: pr.to, cents: pr.cents, due_date: pr.from, payer_name: payerName(payer), for_name: r.person_name, payment: pp.payment || 'lastschrift' });
         }
       }
@@ -110,7 +109,7 @@ function register(sh) {
           const base = pick(start) || (list || [])[0];
           if (!base) continue;
           const UNIT = 1200000;
-          const per = fees.periods({ start_date: start, end_date: md.exit_date, booked_until: bk('md', md), cents: UNIT, interval: base.interval, prorate: md.first_year || base.prorate }, until, { limit: md.p_exit, yearStart, entry: md.p_entry || md.entry_date });
+          const per = fees.periods({ start_date: start, end_date: md.exit_date, booked_until: bk('md', md), cents: UNIT, interval: base.interval, prorate: base.prorate }, until, { limit: md.p_exit, yearStart, entry: md.p_entry || md.entry_date, first: md.first_year });
           if (skipRing(md.member_id, md.person_name)) continue;
           const payer = store.payerOf(md.member_id);
           const pp = personOf(payer);
@@ -127,7 +126,7 @@ function register(sh) {
             const cents = Math.round(f.cents * pr.cents / UNIT);
             if (!cents) { marks.push({ md: md.id, to: pr.to, name: md.person_name, fee: f.name, mid: md.member_id, zero: true }); continue; }
             positions.push({ key: `z${md.id}-${pr.from}`, kind: 'beitrag', member_id: payer, for_member_id: md.member_id, member_dept_id: md.id,
-              text: `${f.name} ${fees.periodText(pr.from, pr.to)}${pr.partial && (md.first_year || f.prorate) === 'anteilig' ? ' (anteilig)' : ''}${payer !== md.member_id ? ` – ${md.person_name}` : ''}`,
+              text: `${f.name} ${fees.periodText(pr.from, pr.to)}${pr.partial && pr.pro !== 'voll' ? ' (anteilig)' : ''}${payer !== md.member_id ? ` – ${md.person_name}` : ''}`,
               period_from: pr.from, period_to: pr.to, cents, due_date: pr.from, payer_name: payerName(payer), for_name: md.person_name, payment: pp.payment || 'lastschrift' });
           }
         }

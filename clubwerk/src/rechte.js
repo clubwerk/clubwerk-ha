@@ -93,9 +93,10 @@ function gaps(cat, list) {
   for (const g of cat) for (const p of g.perms) if (has.has(p.key)) for (const r of p.requires) if (!has.has(r) && cat.some(x => x.perms.some(y => y.key === r))) out.push([p.key, r]);
   return out;
 }
-/** Neue Lücken gegenüber dem bisherigen Stand → Fehlertext oder '' (alte Lücken bleiben, damit gespeicherte Rechte unverändert bleiben) */
-function checkGaps(cat, next, before = [], wer = '') {
-  const old = new Set(gaps(cat, before).map(x => x.join('>')));
+/** Neue Lücken gegenüber dem bisherigen Stand → Fehlertext oder '' (alte Lücken bleiben, damit gespeicherte Rechte unverändert bleiben)
+ *  alt: weitere gespeicherte Listen (z. B. Rechte einer zugewiesenen Rolle), deren eigene Lücken als alt gelten */
+function checkGaps(cat, next, before = [], wer = '', alt = []) {
+  const old = new Set([before, ...alt].flatMap(l => gaps(cat, l)).map(x => x.join('>')));
   const neu = gaps(cat, next).filter(x => !old.has(x.join('>')));
   if (!neu.length) return '';
   return `${wer ? wer + ': ' : ''}${neu.map(([k, r]) => `„${nameOf(cat, k)}“ wirkt nur zusammen mit „${nameOf(cat, r)}“`).join('; ')}. Bitte das nötige Recht mit ankreuzen oder das andere abwählen.`;

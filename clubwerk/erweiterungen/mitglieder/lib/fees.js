@@ -35,11 +35,14 @@ function ageAt(birth, day) {
  * Zeiträume eines zugeordneten Beitrags bis `until`.
  * mf = { start_date, end_date, booked_until, cents, interval, prorate }   prorate: anteilig | voll | frei (Eintrittsjahr frei)   (cents = gültiger Betrag je Zeitraum)
  * limit = Austrittsdatum (oder null); yearStart = 'MM-DD'; entry = Eintrittsdatum (bestimmt das beitragsfreie Eintrittsjahr, sonst der Beginn)
- * → [{ from, to, cents, partial, months, free }]
+ * first = Wahl „erstes Jahr“ am Mitglied (frei | anteilig | voll): gilt nur im Beitragsjahr des Eintritts, danach wieder mf.prorate
+ * → [{ from, to, cents, partial, months, free, pro }]   pro: für diesen Zeitraum geltende Regel
  */
-function periods(mf, until, { limit = null, yearStart = '01-01', entry = null } = {}) {
+function periods(mf, until, { limit = null, yearStart = '01-01', entry = null, first = null } = {}) {
   const out = [];
   if (!isDate(until) || !isDate(mf.start_date)) return out;
+  const fyEnd = freeEnd(isDate(entry) ? entry : mf.start_date, yearStart);
+  const proAt = d => (first && d <= fyEnd ? first : mf.prorate);
   const step = MONTHS[mf.interval];
   const stop = [mf.end_date, limit].filter(isDate).sort()[0] || null;
   if (step === undefined) return out;
@@ -56,17 +59,14 @@ function periods(mf, until, { limit = null, yearStart = '01-01', entry = null } 
     if (!isAnchor(cur, yearStart, step)) {
       months = Math.max(1, Math.min(step, monthIndex(next) - monthIndex(cur)));
       partial = true;
-      if (mf.prorate !== 'voll') cents = Math.round(mf.cents * months / step);
+      if (proAt(cur) !== 'voll') cents = Math.round(mf.cents * months / step);
     }
-    out.push({ from: cur, to, cents, partial, months });
+    out.push({ from: cur, to, cents, partial, months, pro: proAt(cur) });
     cur = next;
   }
   // „Eintrittsjahr frei“: nur das Beitragsjahr, in das der Eintritt fällt, kostet nichts (wird aber als abgerechnet vermerkt) –
   // nie ein späteres, auch wenn der Beitrag erst später beginnt (später zugeordnet, neue Altersstufe, später in die Abteilung)
-  if (mf.prorate === 'frei') {
-    const end = freeEnd(isDate(entry) ? entry : mf.start_date, yearStart);
-    for (const p of out) if (p.from <= end) { p.cents = 0; p.free = true; }
-  }
+  for (const p of out) if (p.pro === 'frei' && p.from <= fyEnd) { p.cents = 0; p.free = true; }
   return out;
 }
 

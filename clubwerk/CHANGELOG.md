@@ -1,5 +1,18 @@
 # Änderungen
 
+## 2026.11.67
+
+### Behoben
+- Mitglieder: Die Wahl „Erstes Jahr“ (frei, anteilig, voll) gilt nur noch im Beitragsjahr des Eintritts. Beginnt ein Beitrag oder Zusatzbeitrag Jahre später mitten im Jahr, rechnet Clubwerk wieder nach der Beitragsart.
+- Mitglieder: Ist das erste Jahr als beitragsfrei vermerkt und die Zeit danach schon abgerechnet, lehnt Clubwerk eine Umstellung auf „anteilig“ oder „voll“ mit einem Hinweis ab, statt sie still ohne Wirkung zu speichern.
+- Mitglieder: Wer einen Altersstufen- oder Familienbeitrags-Hinweis erst nach dem Termin umstellt, bekommt den Zeitraum, den der bisherige Beitrag schon berechnet hat, nicht noch einmal berechnet.
+- Benutzer & Rechte: Ältere Rollen, die nur „… einrichten“ ohne „… bedienen“ enthalten, lassen sich wieder Benutzern zuweisen.
+- Plätze: Gastbuchungen lassen sich auch über „Nur diesen Termin ändern“ nicht mehr verlegen.
+- Plätze: Ein Platzhalter „Zahlung läuft“ wird nach einer Stunde auch dann frei, wenn die Gästebuchung inzwischen ausgeschaltet ist.
+- Plätze: Eine Gastbuchung gilt nur als erstattet, wenn genau die geprüfte Zahlung bei PayPal erstattet ist. Neue Gastbuchungen nimmt Clubwerk nur für Plätze mit Gästebuchung und innerhalb des Vorlaufs an.
+- Plätze: Wird eine Buchung auf einen anderen Tag verschoben, an dem ihr Platzcode schon vergeben ist, bekommt sie einen neuen Code.
+- Flutlicht, Zugang, Beregnung und Mängel: Der Knopf „Speichern“ in der Karte „Benachrichtigungen“ behält seine Beschriftung; Fehler stehen darüber.
+
 ## 2026.11.66
 
 ### Neu

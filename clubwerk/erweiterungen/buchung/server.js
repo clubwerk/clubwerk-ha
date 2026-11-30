@@ -499,6 +499,7 @@ function activate(ctx) {
     if (!old) { pc.ensure(now); return; }
     const gone = (a, b) => J(a, []).some(x => !J(b, []).map(y => JSON.stringify(y)).includes(JSON.stringify(x)));
     if (old.resource_id !== now.resource_id || old.member_id !== now.member_id || gone(old.partners, now.partners) || gone(old.guests, now.guests)) pc.renew(now.id);
+    else if (old.date !== now.date && pc.clash(now)) pc.renew(now.id);   // auf einen Tag verschoben, an dem dieser Code schon vergeben ist
     else pc.ensure(now);
   }
   /** Änderung: neue Mitspieler bekommen die normale Buchungs-Mail, entfernte eine Storno-Mail, gebliebene (und ggf. der Bucher) eine Änderungs-Mail */
@@ -1059,6 +1060,7 @@ function activate(ctx) {
     if (b0.type === 'buchung' && !b0.series_id && !may(req, 'buchung_stornieren') && x.action === 'cancel') return bad(res, 'Dafür fehlt das Recht „Stornieren“ (Modul Plätze).', 403);
     // Ändern einer Einzelbuchung braucht dasselbe Recht wie PUT /bookings/:id (sonst reicht „Belegung ansehen“ zum Verlegen)
     if (x.action !== 'cancel' && b0.type === 'buchung' && !b0.series_id && !may(req, 'buchung_buchen')) return bad(res, 'Für andere buchen und Buchungen ändern darf nur, wer das Recht „Für andere buchen“ hat.', 403);
+    if (x.action !== 'cancel' && gast.isGuest(b0)) return bad(res, 'Gastbuchungen lassen sich nicht ändern – der Gast hat genau diese Zeit bezahlt. Bei Bedarf stornieren: Der Gast bekommt sein Geld zurück (Plätze › Gäste).');
     if (x.action !== 'cancel' && x.fields && x.fields.label_id != null && int(x.fields.label_id) !== b0.label_id) {
       const label = labelRow(int(x.fields.label_id));
       if (label && !labelForUser(req, label)) return bad(res, `Die Buchungsart „${label.name}“ dürfen nur bestimmte Personen verwenden.`, 403);

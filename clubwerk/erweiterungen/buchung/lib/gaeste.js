@@ -204,6 +204,7 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
   async function pruefeErstattung(g, b) {
     const c = await pp(`/v2/payments/captures/${g.capture_id || b.capture_id}`);
     if (!c) return { problem: 'Zahlung bei PayPal nicht gefunden.' };
+    if (c.custom_id !== g.ref) return { problem: 'Gemeldete Erstattung gehört zu einer anderen Zahlung.' };
     if (c.status === 'PARTIALLY_REFUNDED') return { problem: 'Bei PayPal nur teilweise erstattet.' };
     if (c.status !== 'REFUNDED') return { warten: true };
     let back = g.amount_cents, feeBack = 0;
@@ -233,6 +234,9 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
     }
     let g = row(b.ref);
     if (!g) {
+      // neu gemeldet: nur ein Platz für Gäste und ein Tag im Vorlauf (spätere Meldungen bekannter Buchungen, z. B. Erstattungen, laufen weiter)
+      const vorlauf = addDays(today(), Math.max(1, Math.min(60, r.guest_ahead || 7)) - 1);
+      if (!r.guest_on || b.datum > vorlauf) return;   // fehlt so eine Zahlung später, zeigt sie der Tagesabgleich als Abweichung
       db.prepare(`INSERT INTO bk_gast(ref, resource_id, date, start, end, first_name, last_name, email, phone, amount_cents, order_id, status, remote, version) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'reserviert', ?, ?)`)
         .run(b.ref, r.id, b.datum, b.beginn, b.ende, txt(b.vorname, 60), txt(b.nachname, 60), txt(b.email, 160).toLowerCase(), txt(b.telefon, 30), b.betrag, RE_ID.test(String(b.order_id || '')) ? b.order_id : null, b.status, 0);
       g = row(b.ref);
@@ -258,6 +262,7 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
     if (['vorlaeufig', 'bezahlt', 'storno_angefragt', 'erstattung_laeuft', 'erstattung_fehler'].includes(b.status) && ['reserviert', 'vorlaeufig', 'belegt', 'pruefen', 'storno'].includes(lokal)) {
       const p = await pruefen(g, b);   // wirft bei Netzproblemen → nächster Abgleich
       g = row(b.ref); if (g.status !== lokal) return;   // inzwischen geändert (z. B. Storno durch den Verein): nächster Abgleich mit frischem Stand
+      if (!p.problem && g.capture_id !== b.capture_id) { setz(g.id, { capture_id: b.capture_id }); g = row(b.ref); }   // gilt ab jetzt: die bei PayPal geprüfte Zahlung (Erstattung, Tagesabgleich)
       if (p.problem) { const id = lokal === 'storno' ? null : eintragen(g, 'pruef'); setz(g.id, { booking_id: id || g.booking_id, status: lokal === 'storno' ? 'storno' : 'pruefen' }); problem(g, p.problem); quitt(g, 'abweichung'); return; }   // Platz bleibt gehalten, der Verein klärt
       if (p.status === 'PENDING') {
         if (lokal === 'storno') { quitt(g, 'storniert'); return; }   // vom Verein storniert: Buchungsseite erstattet, sobald die Zahlung durch ist
@@ -332,9 +337,9 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
       const c = cfg();
       try {
         if (demo()) return { state: 'demo' };
+        halteAbgelaufen();   // auch ausgeschaltet oder ohne Adresse: ein Platzhalter „Zahlung läuft“ blockiert den Platz nie dauerhaft
         if (!ctx.isActive() || !c.on) { lage.state = ''; return { state: 'aus' }; }
         if (!c.url || !c.has_key) { lage.state = ''; return { state: 'einrichten' }; }
-        halteAbgelaufen();
         if (G.locked('gast_schluessel')) {
           lage.state = 'gesperrt';
           // einmal je Neustart: dem Vorstand sagen, dass die Online-Buchung bis zur Anmeldung pausiert (Push sofort, Mail nach dem Entsperren)

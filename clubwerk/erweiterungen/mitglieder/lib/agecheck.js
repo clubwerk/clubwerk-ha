@@ -138,7 +138,9 @@ function register(sh) {
           if (mf && !n.to_fee_id) throw new Error('Es gibt keinen passenden Einzelbeitrag – bitte im Mitglied von Hand zuordnen.');
           if (!mf) throw new Error('Der bisherige Beitrag ist nicht mehr vorhanden.');
           db.prepare('UPDATE mv_member_fee SET end_date = ? WHERE id = ?').run(fees.addDays(due, -1), mf.id);
-          db.prepare('INSERT INTO mv_member_fee(member_id, fee_id, start_date, booked_until, note) VALUES (?,?,?,?,?)').run(n.member_id, n.to_fee_id, due, null, n.kind === 'alone' ? 'Einzelbeitrag statt Familienbeitrag (keine Angehörigen)' : 'Altersstufe umgestellt');
+          // bis zur Entscheidung lief der bisherige Beitrag weiter: was er ab dem Wechsel schon berechnet hat, gilt für den neuen als abgerechnet (sonst doppelt)
+          const carried = mf.booked_until && mf.booked_until >= due ? mf.booked_until : null;
+          db.prepare('INSERT INTO mv_member_fee(member_id, fee_id, start_date, booked_until, note) VALUES (?,?,?,?,?)').run(n.member_id, n.to_fee_id, due, carried, n.kind === 'alone' ? 'Einzelbeitrag statt Familienbeitrag (keine Angehörigen)' : 'Altersstufe umgestellt');
         } else if (n.kind === 'family') {
           if (!n.to_fee_id) throw new Error('Es gibt keinen passenden Einzelbeitrag für dieses Alter – bitte im Mitglied von Hand zuordnen.');
           db.prepare('INSERT INTO mv_member_fee(member_id, fee_id, start_date, note) VALUES (?,?,?,?)').run(n.member_id, n.to_fee_id, due, 'eigener Beitrag statt Familienbeitrag');
