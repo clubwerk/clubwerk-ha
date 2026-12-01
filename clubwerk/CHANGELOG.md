@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2026.12.0
+
+### Behoben
+- Vereinslogo: Ein SVG-Logo ohne feste Größe erschien in E-Mails und PDFs (Rechnungen, Beitrittserklärung) nur als Ausschnitt, oft als halber Ring. Das Logo wird jetzt vollständig und ohne leere Ränder gezeichnet; das App-Symbol nutzt dieselbe Zeichnung.
+
 ## 2026.11.67
 
 ### Behoben

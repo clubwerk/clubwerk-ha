@@ -571,6 +571,9 @@
     } catch (err) { /* Bild nicht lesbar – ganzes Logo nehmen */ }
     if (!(x1 - x0 < w0 || y1 - y0 < h0) && !(() => { try { const d = tg.getImageData(0, 0, w0, h0).data; for (let i = 3; i < d.length; i += 16) if (d[i] > 24) return true; return false; } catch (err) { return true; } })())
       throw new Error('Logo ließ sich nicht zeichnen (leer)');   // sonst landet ein unsichtbares Bild in E-Mails und PDFs
+    /* Ausschnitt nur über Zielkoordinaten zeichnen: Die Quell-Koordinaten von drawImage messen bei einem SVG ohne eigene Größe (nur viewBox)
+       nicht in naturalWidth/-Height, der Ausschnitt verrutschte und das Logo kam halb heraus. */
+    const zeichne = (g, dx, dy, kx, ky = kx) => g.drawImage(img, dx - x0 * kx, dy - y0 * ky, w0 * kx, h0 * ky);
     const w = x1 - x0, h = y1 - y0, round = Math.abs(w / h - 1) < 0.12;
     /* zwei Fassungen: normal (Logo samt Rahmen 80 % der Fläche) und „maskable“ für Android (planung/leitfaeden-2.md) – dort liegt das
        Logo samt Rahmen ganz im Kreis mit 78 % Durchmesser (Sicherheitszone 80 %), weil Android rund oder als Tropfen zuschneidet */
@@ -585,8 +588,8 @@
       const dw = w * k, dh = h * k, dx = (S - dw) / 2, dy = (S - dh) / 2;
       g.fillStyle = '#ffffff';
       if (round) { g.beginPath(); g.arc(S / 2, S / 2, dw / 2 + F, 0, Math.PI * 2); g.fill(); g.save(); g.beginPath(); g.arc(S / 2, S / 2, dw / 2, 0, Math.PI * 2); g.clip(); }
-      else { const r = 40; g.beginPath(); g.roundRect ? g.roundRect(dx - F, dy - F, dw + 2 * F, dh + 2 * F, r) : g.rect(dx - F, dy - F, dw + 2 * F, dh + 2 * F); g.fill(); g.save(); }
-      g.drawImage(img, x0, y0, w, h, dx, dy, dw, dh);
+      else { const r = 40; g.beginPath(); g.roundRect ? g.roundRect(dx - F, dy - F, dw + 2 * F, dh + 2 * F, r) : g.rect(dx - F, dy - F, dw + 2 * F, dh + 2 * F); g.fill(); g.save(); g.beginPath(); g.rect(dx, dy, dw, dh); g.clip(); }   // nur der Ausschnitt, nicht der ganze Bildrand
+      zeichne(g, dx, dy, k);
       g.restore();
       const blob = await new Promise(r => c.toBlob(r, 'image/png'));
       await fetch('api/admin/logo-icon' + (mask ? '?art=maskable' : ''), { method: 'POST', headers: { 'X-Clubwerk': '1', 'Content-Type': 'image/png' }, body: blob });
@@ -595,7 +598,7 @@
     // die kein SVG darstellen können
     const L = 800, kk = Math.min(1, L / Math.max(w, h)) * (Math.max(w, h) < 400 ? 400 / Math.max(w, h) : 1), pc = document.createElement('canvas');
     pc.width = Math.round(w * kk); pc.height = Math.round(h * kk);
-    pc.getContext('2d').drawImage(img, x0, y0, w, h, 0, 0, pc.width, pc.height);
+    zeichne(pc.getContext('2d'), 0, 0, pc.width / w, pc.height / h);
     const pblob = await new Promise(r => pc.toBlob(r, 'image/png'));
     await fetch('api/admin/logo-png', { method: 'POST', headers: { 'X-Clubwerk': '1', 'Content-Type': 'image/png' }, body: pblob });
     brand.iconNeeded = false;
