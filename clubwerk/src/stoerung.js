@@ -40,6 +40,15 @@ function merkeAdresse(req) {
 const zuletzt = new Map();   // "<modul>|<key>" → Zeitpunkt (Drossel gleicher Meldungen)
 const zeit = () => { const d = jetzt(); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())} Uhr`; };
 
+/** Störungs-Mail – dieselbe Beschreibung für Versand und Muster (Einstellungen › E-Mails) */
+function stoerMail(to, name, t, when, link) {
+  const club = getSetting('club_name', '');
+  return { mailart: 'kern.stoerung', to, subject: `Störung ${name} – ${club}`,
+    text: ['Hallo,', '', t, '', `Bereich: ${name}`, `Zeit: ${when}`, '', link ? `In der Verwaltung ansehen (im Vereinsnetz): ${link}` : `Mehr dazu in der Verwaltung unter „${name}“.`, '', `Automatisch versendet von Clubwerk (${club}).`].join('\n'),
+    card: { heading: `Störung ${name}`, title: club, rows: [['Was', t], ['Bereich', name], ['Zeit', when]], after: 'Diese Nachricht kommt, weil die Adresse unter „Benachrichtigungen“ des Bereichs eingetragen ist.', ...(link ? { button: { label: 'In der Verwaltung ansehen', url: link, note: 'Nur im Vereinsnetz erreichbar.' } } : {}) } };
+}
+const musterMail = () => stoerMail(require('./mailarten').MUSTER_AN, 'Flutlicht', 'Platz 2 ließ sich nicht einschalten (keine Antwort vom Gerät).', '30.11.2026, 19:42 Uhr', 'https://verein.beispiel.de/admin.html#flutlicht');
+
 function fuerModul(id, meta) {
   const name = (meta && meta.name) || id;
   let opt = { recht: (meta && meta.verwaltung && meta.verwaltung.recht) || id, seite: id, ha: null, pushId: 'stoerung' };
@@ -64,14 +73,11 @@ function fuerModul(id, meta) {
     if (!darfMelden()) return { gedrosselt: true };
     const out = { mail: 0, push: 0, ha: false };
     if (opt.ha) { const svc = String(opt.ha.get() || ''); if (svc) { out.ha = true; require('./ha').notify(svc, name, t).catch(() => {}); } }
-    const club = getSetting('club_name', '');
     const mail = require('./mail'), to = lesen(id);
     if (to.length && mail.ready() && require('./vereinsname').isSet()) {
       const base = adminBase(), link = base ? `${base}/admin.html#${opt.seite}` : '';
       out.mail = to.length;
-      mail.send({ to: to.join(', '), subject: `Störung ${name} – ${club}`,
-        text: ['Hallo,', '', t, '', `Bereich: ${name}`, `Zeit: ${zeit()}`, '', link ? `In der Verwaltung ansehen (im Vereinsnetz): ${link}` : `Mehr dazu in der Verwaltung unter „${name}“.`, '', `Automatisch versendet von Clubwerk (${club}).`].join('\n'),
-        card: { heading: `Störung ${name}`, title: club, rows: [['Was', t], ['Bereich', name], ['Zeit', zeit()]], after: 'Diese Nachricht kommt, weil die Adresse unter „Benachrichtigungen“ des Bereichs eingetragen ist.', ...(link ? { button: { label: 'In der Verwaltung ansehen', url: link, note: 'Nur im Vereinsnetz erreichbar.' } } : {}) } })
+      mail.send(stoerMail(to.join(', '), name, t, zeit(), link))
         .catch(e => console.error(`${name} – Störungs-Mail:`, e.message));
     }
     try {
@@ -113,4 +119,4 @@ function fuerModul(id, meta) {
   };
 }
 
-module.exports = { fuerModul, pruefen };
+module.exports = { musterMail, fuerModul, pruefen };

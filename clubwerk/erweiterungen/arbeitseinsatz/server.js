@@ -49,6 +49,9 @@ CREATE TABLE IF NOT EXISTS aw_extern (
 );
 CREATE TABLE IF NOT EXISTS aw_target (member_id INTEGER NOT NULL REFERENCES members(id), year INTEGER NOT NULL, minutes INTEGER, note TEXT, PRIMARY KEY(member_id, year));
 -- Kalender der Vereins-Homepage (Abo-Link): letzter erfolgreich abgerufener Stand, nur lesen
+-- Mitbringliste eines Termins: Posten mit Anzahl gesucht (z. B. „Salat – 4“); wer was bringt, steht in aw_signup.bring_id/bring_text
+CREATE TABLE IF NOT EXISTS aw_bring (id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES aw_event(id), label TEXT NOT NULL, need INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_awb_event ON aw_bring(event_id);
 CREATE TABLE IF NOT EXISTS aw_ical (id INTEGER PRIMARY KEY, uid TEXT, date TEXT NOT NULL, start TEXT, end_date TEXT, end TEXT, title TEXT NOT NULL, place TEXT, note TEXT);
 `);
 }
@@ -67,9 +70,13 @@ function activate(ctx) {
     // Dienstpläne: Schichten gehören zu einer Veranstaltung (plan_id); counts = zählt zu den Arbeitsstunden
     plan_id: 'INTEGER', counts: 'INTEGER NOT NULL DEFAULT 1',
     // Termine: Antwortfrist und „Bitte um Antwort“ schon verschickt
-    deadline: 'TEXT', asked: 'INTEGER NOT NULL DEFAULT 0' });
+    deadline: 'TEXT', asked: 'INTEGER NOT NULL DEFAULT 0',
+    // Termine: Zahl der Zusagen in der Mitglieder-App zeigen (bestehende Termine: ja)
+    show_count: 'INTEGER NOT NULL DEFAULT 1' });
   // Antworten auf Termine: bisherige Eintragungen gelten als Zusage mit einer Person
-  ctx.addColumns('aw_signup', { answer: "TEXT NOT NULL DEFAULT 'ja'", persons: 'INTEGER NOT NULL DEFAULT 1', note: 'TEXT' });
+  ctx.addColumns('aw_signup', { answer: "TEXT NOT NULL DEFAULT 'ja'", persons: 'INTEGER NOT NULL DEFAULT 1', note: 'TEXT',
+    // Mitbringliste: gewählter Posten und was genau (z. B. „Nudelsalat“) – nur bei einer Zusage
+    bring_id: 'INTEGER', bring_text: 'TEXT' });
   if (S('seed_theke') !== '1') {
     if (!db.prepare("SELECT 1 FROM aw_event WHERE permanent = 1 AND kind = 'theke'").get()) db.prepare("INSERT INTO aw_event(kind, title, date, permanent, created_by) VALUES ('theke', 'Thekendienst', date('now','localtime'), 1, 'Clubwerk')").run();
     SET('seed_theke', '1');
@@ -170,7 +177,7 @@ function activate(ctx) {
   admin.get('/meta', P, (req, res) => {
     const y = yearOf(today());
     res.json({ cfg: cfg(), club: ctx.getSetting('club_name', ''), year: y, years: [y + 1, y, y - 1, y - 2].map(v => ({ y: v, label: yearLabel(v) })), mv: mv(), today: today(), pending: db.prepare("SELECT COUNT(*) n FROM aw_entry WHERE status = 'offen'").get().n,
-      running: db.prepare("SELECT COUNT(*) n FROM aw_entry WHERE status = 'laeuft'").get().n, members: people().filter(p => p.active).map(p => ({ id: p.id, name: p.name })) });
+      running: db.prepare("SELECT COUNT(*) n FROM aw_entry WHERE status = 'laeuft'").get().n, members: people().filter(p => p.active).map(p => ({ id: p.id, name: p.name })), invite_depts: inv.options().depts });
   });
   admin.get('/overview', P, ar(async (req, res) => res.json(await overview(yearArg(req.query.year) || yearOf(today())))));
   admin.get('/overview.xlsx', P, ar(async (req, res) => {
@@ -210,8 +217,10 @@ function activate(ctx) {
   /* Einsätze */
   const evInput = b => {
     const o = { kind: KIND[b.kind] ? b.kind : 'arbeit', title: txt(b.title, 80), date: b.date, start: isTime(b.start) ? b.start : null, end: isTime(b.end) ? b.end : null, place: txt(b.place, 80) || null, slots: b.slots ? Math.max(1, Math.min(500, int(b.slots))) : null, note: txt(b.note, 500) || null,
-      plan_id: b.plan_id ? int(b.plan_id) : null, counts: b.counts === undefined ? 1 : (b.counts ? 1 : 0), deadline: isDate(b.deadline) ? b.deadline : null };
-    if (o.kind === 'termin') { o.counts = 0; o.plan_id = null; } else o.deadline = null;   // ein Termin zählt nie zu den Arbeitsstunden und gehört zu keinem Dienstplan
+      plan_id: b.plan_id ? int(b.plan_id) : null, counts: b.counts === undefined ? 1 : (b.counts ? 1 : 0), deadline: isDate(b.deadline) ? b.deadline : null,
+      show_count: b.show_count === undefined || b.show_count === null ? 1 : (b.show_count && b.show_count !== '0' ? 1 : 0) };
+    if (o.kind === 'termin') { o.counts = 0; o.plan_id = null; } else { o.deadline = null; o.show_count = 1; }
+    { const iv = inv.specInput(b.invite_to); if (iv.error) return { error: iv.error }; o.invite = o.kind !== 'termin' ? null : iv.keep ? (b.invite === undefined || typeof b.invite === 'string' || b.invite === null ? b.invite || null : null) : iv.v; }   // invite_to aus der Anfrage, sonst bleibt der gespeicherte Stand   // ein Termin zählt nie zu den Arbeitsstunden und gehört zu keinem Dienstplan
     if (o.plan_id) { const pl = db.prepare('SELECT * FROM aw_plan WHERE id = ?').get(o.plan_id); if (!pl) return { error: 'Dienstplan nicht gefunden.' }; if (o.date < pl.from_date || o.date > pl.to_date) return { error: `Der Tag muss zwischen ${deD(pl.from_date)} und ${deD(pl.to_date)} liegen.` }; if (!KIND[b.kind]) o.kind = 'dienst'; }
     if (o.title.length < 2) return { error: 'Bitte eintragen, was zu tun ist (z. B. „Theke“).' };
     if (!isDate(o.date)) return { error: 'Bitte ein Datum angeben.' };
@@ -219,29 +228,71 @@ function activate(ctx) {
     if (o.start && o.end && o.end === o.start) return { error: 'Beginn und Ende sind gleich.' };   // Ende vor Beginn = über Mitternacht (z. B. 23:30–02:00)
     return { v: o };
   };
+  /* ---------------------------------------------------------------- Mitbringliste eines Termins */
+  const MAX_BRING = 20;   // höchstens so viele Posten je Termin
+  /** Posten aus der Anfrage: [{ id?, label, need }] – Zeilen ohne Bezeichnung fallen weg; undefined = Liste bleibt, wie sie ist */
+  const bringInput = list => {
+    if (list === undefined) return { v: undefined };
+    if (!Array.isArray(list)) return { error: 'Mitbringliste: ungültige Angabe.' };
+    const v = list.map(x => ({ id: int((x || {}).id) || null, label: txt((x || {}).label, 60), need: Math.max(1, Math.min(99, int((x || {}).need) || 1)) })).filter(x => x.label);
+    if (v.length > MAX_BRING) return { error: `Höchstens ${MAX_BRING} Posten je Termin.` };
+    return { v };
+  };
+  /** Posten eines Termins mit der Zahl der Einträge (nur Zusagen zählen) */
+  const bringOf = id => db.prepare("SELECT b.id, b.label, b.need, (SELECT COUNT(*) FROM aw_signup s WHERE s.bring_id = b.id AND s.answer = 'ja') taken FROM aw_bring b WHERE b.event_id = ? ORDER BY b.sort, b.id").all(id);
+  const bringText = list => list.map(x => `${x.label} (${x.need})`);   // fürs Protokoll als Liste: auditDiff zeigt alt → neu auch bei langen Listen
+  /** Posten speichern: vorhandene ändern, neue anlegen, fehlende löschen – ein Posten mit Einträgen wird nie still gelöscht (Fehler, die Einträge bleiben) */
+  const saveBring = (eventId, list) => {
+    const old = bringOf(eventId), keep = new Set(list.map(x => x.id).filter(Boolean));
+    for (const o of old) if (!keep.has(o.id) && o.taken) throw Object.assign(new Error(`„${o.label}“ hat schon ${o.taken === 1 ? 'einen Eintrag' : `${o.taken} Einträge`} – der Posten bleibt. Erst unter „Antworten“ ändern, dann löschen; oder nur die Anzahl verkleinern.`), { status: 400 });
+    for (const o of old) if (!keep.has(o.id)) db.prepare('DELETE FROM aw_bring WHERE id = ?').run(o.id);
+    list.forEach((x, i) => {
+      if (x.id && old.some(o => o.id === x.id)) db.prepare('UPDATE aw_bring SET label = ?, need = ?, sort = ? WHERE id = ?').run(x.label, x.need, i, x.id);
+      else db.prepare('INSERT INTO aw_bring(event_id, label, need, sort) VALUES (?,?,?,?)').run(eventId, x.label, x.need, i);
+    });
+  };
+  /** Termin nicht mehr Termin oder gelöscht: Posten weg, Einträge in den Zusagen ebenso */
+  const dropBring = id => { db.prepare('UPDATE aw_signup SET bring_id = NULL, bring_text = NULL WHERE event_id = ?').run(id); db.prepare('DELETE FROM aw_bring WHERE event_id = ?').run(id); };
+  /** Posten für eine Zusage prüfen: gehört zum Termin und ist nicht schon voll (eigener bisheriger Eintrag zählt nicht) – synchron, also auch bei gleichzeitigen Zusagen sicher */
+  const bringCheck = (e, mid, bringId) => {
+    if (!bringId) return null;
+    const p = db.prepare('SELECT * FROM aw_bring WHERE id = ? AND event_id = ?').get(bringId, e.id);
+    if (!p) return 'Diesen Posten gibt es auf der Mitbringliste nicht (mehr).';
+    const n = db.prepare("SELECT COUNT(*) n FROM aw_signup WHERE bring_id = ? AND answer = 'ja' AND member_id != ?").get(p.id, mid).n;
+    return n >= p.need ? `„${p.label}“ ist schon vollständig – bitte etwas anderes wählen.` : null;
+  };
+  const EV_LABELS = { title: 'Titel', date: 'Datum', start: 'Von', end: 'Bis', place: 'Ort', slots: 'Höchstzahl', deadline: 'Antwort bis', note: ['Hinweis', 'text'], show_count: ['Zahl der Zusagen in der App', 'bool'], bring: ['Mitbringliste', 'list'], invite: ['Eingeladen', 'list'] };
   /** Antworten auf einen Termin: Zusagen (mit Personen), Absagen und wer noch nicht geantwortet hat */
   const ACTIVE = "m.kind = 'mitglied' AND m.active = 1 AND m.deleted = 0 AND m.pending = 0";
-  const answerStats = id => {
-    const r = db.prepare("SELECT COALESCE(SUM(s.answer = 'ja'), 0) yes, COALESCE(SUM(CASE WHEN s.answer = 'ja' THEN s.persons END), 0) persons, COALESCE(SUM(s.answer = 'nein'), 0) no, COUNT(*) answered FROM aw_signup s JOIN members m ON m.id = s.member_id WHERE s.event_id = ? AND " + ACTIVE).get(id);
-    return { yes_n: r.yes, persons: r.persons, no_n: r.no, open_n: db.prepare('SELECT COUNT(*) n FROM members m WHERE ' + ACTIVE).get().n - r.answered };
+  /* Eingeladen (alle, Abteilungen, einzelne), Einladung per Push/E-Mail und Antwort-Link: eigene Datei; Helfer, die weiter unten entstehen, über Getter */
+  const inv = require('./einladung').activate(ctx, { P, admin, ACTIVE, WDL, isoDow, MAX_PERSONS, get isOpen() { return isOpen; }, get bringOf() { return bringOf; }, get termApp() { return termApp; }, get saveAnswer() { return saveAnswer; }, cfg });
+  /** Zusagen, Absagen und „ohne Antwort“ – ohne Antwort zählen nur Eingeladene */
+  const answerStats = (e, c) => {
+    const r = db.prepare("SELECT COALESCE(SUM(s.answer = 'ja'), 0) yes, COALESCE(SUM(CASE WHEN s.answer = 'ja' THEN s.persons END), 0) persons, COALESCE(SUM(s.answer = 'nein'), 0) no FROM aw_signup s JOIN members m ON m.id = s.member_id WHERE s.event_id = ? AND " + ACTIVE).get(e.id);
+    const answered = new Set(db.prepare('SELECT member_id FROM aw_signup WHERE event_id = ?').all(e.id).map(x => x.member_id));
+    return { yes_n: r.yes, persons: r.persons, no_n: r.no, open_n: inv.targets(e, c).filter(id => !answered.has(id)).length, invite_label: inv.specLabel(e.invite), invite_all: !e.invite };
   };
-  const eventRow = e => ({ ...e, signups: db.prepare("SELECT s.member_id, m.name, s.persons FROM aw_signup s JOIN members m ON m.id = s.member_id WHERE s.event_id = ? AND s.answer = 'ja' ORDER BY name_key(m.name, m.kind)").all(e.id),
-    hours: db.prepare("SELECT COUNT(*) n, COALESCE(SUM(minutes),0) min FROM aw_entry WHERE event_id = ? AND status IN ('offen','bestaetigt')").get(e.id), ...(e.kind === 'termin' ? answerStats(e.id) : {}) });
+  const eventRow = (e, c) => ({ ...e, signups: db.prepare("SELECT s.member_id, m.name, s.persons FROM aw_signup s JOIN members m ON m.id = s.member_id WHERE s.event_id = ? AND s.answer = 'ja' ORDER BY name_key(m.name, m.kind)").all(e.id),
+    hours: db.prepare("SELECT COUNT(*) n, COALESCE(SUM(minutes),0) min FROM aw_entry WHERE event_id = ? AND status IN ('offen','bestaetigt')").get(e.id), ...(e.kind === 'termin' ? { ...answerStats(e, c), bring: bringOf(e.id), invite: inv.invitedSet(e, c) ? JSON.parse(e.invite) : null } : {}) });
   admin.get('/events', P, (req, res) => {
     const past = req.query.past === '1';
     const perm = past && req.query.perm !== '1' ? [] : db.prepare('SELECT * FROM aw_event WHERE permanent = 1 ORDER BY cancelled, title COLLATE NOCASE').all();
-    res.json([...perm, ...db.prepare(`SELECT * FROM aw_event WHERE permanent = 0 AND plan_id IS NULL AND ${past ? 'date < ?' : 'date >= ?'} ORDER BY date ${past ? 'DESC' : 'ASC'}, start LIMIT 200`).all(today())].map(eventRow));
+    res.json([...perm, ...db.prepare(`SELECT * FROM aw_event WHERE permanent = 0 AND plan_id IS NULL AND ${past ? 'date < ?' : 'date >= ?'} ORDER BY date ${past ? 'DESC' : 'ASC'}, start LIMIT 200`).all(today())].map((c => e => eventRow(e, c))(inv.cache())));
   });
-  admin.post('/events', P, (req, res) => {
+  admin.post('/events', P, ar(async (req, res) => {
     const r = evInput({ ...(req.body || {}), ...((req.body || {}).permanent && !isDate((req.body || {}).date) ? { date: today() } : {}) }); if (r.error) return bad(res, r.error);
+    const br = bringInput((req.body || {}).bring); if (br.error) return bad(res, br.error);
     const repeat = Math.max(0, Math.min(52, int((req.body || {}).repeat_weeks)));
     const ids = [];
     const perm = (req.body || {}).permanent && r.v.kind !== 'termin' ? 1 : 0;
     for (let i = 0; i <= (perm ? 0 : repeat); i++) { const v = { ...r.v, date: addDays(r.v.date, 7 * i), cancelled: (req.body || {}).active === false ? 1 : 0, permanent: perm }; const k = Object.keys(v); ids.push(Number(db.prepare(`INSERT INTO aw_event(${k.join(',')}, created_by) VALUES (${k.map(() => '?').join(',')}, ?)`).run(...k.map(x => v[x]), uname(req)).lastInsertRowid)); }
-    ctx.audit(req.user, `${KIND[r.v.kind]} angelegt`, `${r.v.title} ${deD(r.v.date)}${repeat ? ` (+${repeat} Wochen)` : ''}`);
-    if (r.v.kind === 'termin' && (req.body || {}).invite && (req.body || {}).active !== false) for (const id of ids) askOpen(db.prepare('SELECT * FROM aw_event WHERE id = ?').get(id), true);
+    if (r.v.kind === 'termin' && br.v && br.v.length) for (const id of ids) saveBring(id, br.v.map(x => ({ ...x, id: null })));
+    ctx.audit(req.user, `${KIND[r.v.kind]} angelegt`, `${r.v.title} ${deD(r.v.date)}${repeat ? ` (+${repeat} Wochen)` : ''}${r.v.kind === 'termin' && br.v && br.v.length ? ` · Mitbringliste: ${bringText(br.v).join(', ')}` : ''}`);
+    // gleich einladen (Push bzw. E-Mail mit Antwort-Link): invite = true (Standardtext) oder { mode, subject, text }
+    const iv = (req.body || {}).invite;
+    if (r.v.kind === 'termin' && iv && (req.body || {}).active !== false) for (const id of ids) await inv.send(db.prepare('SELECT * FROM aw_event WHERE id = ?').get(id), iv === true ? {} : iv, req.user);
     res.json({ ids });
-  });
+  }));
   admin.put('/events/:id', P, (req, res) => {
     const e = db.prepare('SELECT * FROM aw_event WHERE id = ?').get(int(req.params.id)); if (!e) return bad(res, 'Nicht gefunden.', 404);
     const r = evInput({ ...e, ...(req.body || {}) }); if (r.error) return bad(res, r.error);
@@ -250,8 +301,16 @@ function activate(ctx) {
     const b = req.body || {};
     const off = b.active !== undefined ? !b.active : b.cancelled !== undefined ? Boolean(b.cancelled) : Boolean(e.cancelled);
     const perm = r.v.kind === 'termin' ? 0 : b.permanent !== undefined ? (b.permanent ? 1 : 0) : e.permanent;
-    if (e.kind === 'termin' && r.v.kind !== 'termin') db.prepare("DELETE FROM aw_signup WHERE event_id = ? AND answer = 'nein'").run(e.id);   // Absagen gibt es nur bei Terminen
-    db.prepare(`UPDATE aw_event SET ${k.map(x => `${x} = ?`).join(', ')}, cancelled = ?, permanent = ? WHERE id = ?`).run(...k.map(x => r.v[x]), off ? 1 : 0, perm, e.id);
+    const br = bringInput(b.bring); if (br.error) return bad(res, br.error);
+    const before = { ...e, date: deD(e.date), deadline: e.deadline ? deD(e.deadline) : null, bring: e.kind === 'termin' ? bringText(bringOf(e.id)) : [], invite: inv.specLabel(e.invite) };
+    try {
+      db.transaction(() => {
+        if (e.kind === 'termin' && r.v.kind !== 'termin') { db.prepare("DELETE FROM aw_signup WHERE event_id = ? AND answer = 'nein'").run(e.id); dropBring(e.id); inv.dropEvent(e.id); }   // Absagen und Mitbringliste gibt es nur bei Terminen
+        if (r.v.kind === 'termin' && br.v) saveBring(e.id, br.v);
+        db.prepare(`UPDATE aw_event SET ${k.map(x => `${x} = ?`).join(', ')}, cancelled = ?, permanent = ? WHERE id = ?`).run(...k.map(x => r.v[x]), off ? 1 : 0, perm, e.id);
+      })();
+    } catch (x) { if (x.status) return bad(res, x.message); throw x; }
+    if (r.v.kind === 'termin') { const d = ctx.auditDiff(EV_LABELS, before, { ...r.v, date: deD(r.v.date), deadline: r.v.deadline ? deD(r.v.deadline) : null, bring: bringText(bringOf(e.id)), invite: inv.specLabel(r.v.invite) }); if (d) ctx.audit(req.user, 'Termin geändert', `${e.title} ${deD(e.date)}: ${d}`); }
     res.json({ ok: true });
   });
   /* aktivieren / deaktivieren: deaktivierte Einsätze stehen nicht am Tablet und nicht in der Mitglieder-App, es gibt keine Erinnerungen */
@@ -265,7 +324,7 @@ function activate(ctx) {
   admin.delete('/events/:id', P, (req, res) => {
     const e = db.prepare('SELECT * FROM aw_event WHERE id = ?').get(int(req.params.id)); if (!e) return bad(res, 'Nicht gefunden.', 404);
     if (db.prepare('SELECT 1 FROM aw_entry WHERE event_id = ?').get(e.id)) return bad(res, 'Zu diesem Einsatz gibt es schon Stunden – stattdessen deaktivieren.');
-    db.prepare('DELETE FROM aw_signup WHERE event_id = ?').run(e.id); db.prepare('DELETE FROM aw_extern WHERE event_id = ?').run(e.id); db.prepare('DELETE FROM aw_event WHERE id = ?').run(e.id);
+    dropBring(e.id); inv.dropEvent(e.id); db.prepare('DELETE FROM aw_signup WHERE event_id = ?').run(e.id); db.prepare('DELETE FROM aw_extern WHERE event_id = ?').run(e.id); db.prepare('DELETE FROM aw_event WHERE id = ?').run(e.id);
     res.json({ ok: true });
   });
   admin.post('/events/:id/signup', P, (req, res) => {
@@ -275,17 +334,25 @@ function activate(ctx) {
     if (b.remove) db.prepare('DELETE FROM aw_signup WHERE event_id = ? AND member_id = ?').run(e.id, mid);
     else if (e.kind === 'termin') {   // Verwaltung trägt die Antwort eines Mitglieds ein (z. B. telefonisch): Zusage mit Personen oder Absage
       const ans = b.answer === 'nein' ? 'nein' : 'ja', persons = ans === 'ja' ? Math.max(1, Math.min(MAX_PERSONS, int(b.persons) || 1)) : 0;
-      db.prepare("INSERT INTO aw_signup(event_id, member_id, answer, persons) VALUES (?,?,?,?) ON CONFLICT(event_id, member_id) DO UPDATE SET answer = excluded.answer, persons = excluded.persons").run(e.id, mid, ans, persons);
-      ctx.audit(req.user, 'Termin: Antwort eingetragen', `${db.prepare('SELECT name FROM members WHERE id = ?').get(mid).name}: ${e.title} ${deD(e.date)} – ${ans === 'ja' ? `kommt${persons > 1 ? ` mit ${persons} Personen` : ''}` : 'kommt nicht'}`);
+      // Mitbringliste: nur mitgeschickt wird geändert (Antwort/Personen ändern lässt den Eintrag stehen); bei „kommt nicht“ fällt er weg
+      const old = db.prepare('SELECT bring_id, bring_text FROM aw_signup WHERE event_id = ? AND member_id = ?').get(e.id, mid) || {};
+      const bid = ans !== 'ja' ? null : b.bring_id === undefined ? old.bring_id || null : int(b.bring_id) || null;
+      const btx = !bid ? null : b.bring_text === undefined ? old.bring_text || null : txt(b.bring_text, 60) || null;
+      if (bid && bid !== old.bring_id) { const err = bringCheck(e, mid, bid); if (err) return bad(res, err); }
+      db.prepare("INSERT INTO aw_signup(event_id, member_id, answer, persons, bring_id, bring_text) VALUES (?,?,?,?,?,?) ON CONFLICT(event_id, member_id) DO UPDATE SET answer = excluded.answer, persons = excluded.persons, bring_id = excluded.bring_id, bring_text = excluded.bring_text").run(e.id, mid, ans, persons, bid, btx);
+      const bl = bid ? db.prepare('SELECT label FROM aw_bring WHERE id = ?').get(bid).label : '';
+      ctx.audit(req.user, 'Termin: Antwort eingetragen', `${db.prepare('SELECT name FROM members WHERE id = ?').get(mid).name}: ${e.title} ${deD(e.date)} – ${ans === 'ja' ? `kommt${persons > 1 ? ` mit ${persons} Personen` : ''}${bl ? `, bringt ${bl}${btx ? ` (${btx})` : ''}` : ''}` : 'kommt nicht'}`);
     } else db.prepare('INSERT OR IGNORE INTO aw_signup(event_id, member_id) VALUES (?,?)').run(e.id, mid);
     res.json({ ok: true });
   });
   /* Termin: wer kommt (mit Personen), wer nicht, wer hat noch nicht geantwortet – nur für die Verwaltung */
   const answersOf = id => {
-    const rows = db.prepare('SELECT s.member_id, m.name, s.answer, s.persons, s.note FROM aw_signup s JOIN members m ON m.id = s.member_id WHERE s.event_id = ? ORDER BY name_key(m.name, m.kind)').all(id);
-    const answered = new Set(rows.map(r => r.member_id));
-    return { yes: rows.filter(r => r.answer === 'ja'), no: rows.filter(r => r.answer === 'nein'),
-      none: db.prepare('SELECT m.id AS member_id, m.name FROM members m WHERE ' + ACTIVE + ' ORDER BY name_key(m.name, m.kind)').all().filter(r => !answered.has(r.member_id)) };
+    const rows = db.prepare('SELECT s.member_id, m.name, s.answer, s.persons, s.note, s.bring_id, s.bring_text, b.label AS bring_label FROM aw_signup s JOIN members m ON m.id = s.member_id LEFT JOIN aw_bring b ON b.id = s.bring_id WHERE s.event_id = ? ORDER BY name_key(m.name, m.kind)').all(id);
+    const answered = new Set(rows.map(r => r.member_id)), yes = rows.filter(r => r.answer === 'ja');
+    // Übersicht je Posten: wer bringt was (Namen nur für die Verwaltung)
+    const bring = bringOf(id).map(p => ({ ...p, who: yes.filter(r => r.bring_id === p.id).map(r => ({ member_id: r.member_id, name: r.name, text: r.bring_text || '' })) }));
+    return { yes, no: rows.filter(r => r.answer === 'nein'), bring,
+      none: (set => db.prepare('SELECT m.id AS member_id, m.name FROM members m WHERE ' + ACTIVE + ' ORDER BY name_key(m.name, m.kind)').all().filter(r => !answered.has(r.member_id) && (!set || set.has(r.member_id))))(inv.invitedSet(db.prepare('SELECT * FROM aw_event WHERE id = ?').get(id))) };
   };
   admin.get('/events/:id/answers', P, (req, res) => {
     const e = db.prepare("SELECT * FROM aw_event WHERE id = ? AND kind = 'termin'").get(int(req.params.id)); if (!e) return bad(res, 'Nicht gefunden.', 404);
@@ -295,14 +362,16 @@ function activate(ctx) {
     const e = db.prepare("SELECT * FROM aw_event WHERE id = ? AND kind = 'termin'").get(int(req.params.id)); if (!e) return bad(res, 'Nicht gefunden.', 404);
     const a = answersOf(e.id);
     const wb = ctx.xlsx.book();
-    const ws = ctx.xlsx.sheet(wb, 'Antworten', [{ header: 'Name', width: 30 }, { header: 'Antwort', width: 18 }, { header: 'Personen', width: 11 }, { header: 'Anmerkung', width: 40 }], [
-      ...a.yes.map(r => [lf(r.name), 'kommt', r.persons, r.note || '']), ...a.no.map(r => [lf(r.name), 'kommt nicht', '', r.note || '']), ...a.none.map(r => [lf(r.name), 'keine Antwort', '', ''])]);
+    const bt = r => (r.bring_label ? `${r.bring_label}${r.bring_text ? ': ' + r.bring_text : ''}` : '');
+    const ws = ctx.xlsx.sheet(wb, 'Antworten', [{ header: 'Name', width: 30 }, { header: 'Antwort', width: 18 }, { header: 'Personen', width: 11 }, { header: 'Bringt mit', width: 34 }, { header: 'Anmerkung', width: 40 }], [
+      ...a.yes.map(r => [lf(r.name), 'kommt', r.persons, bt(r), r.note || '']), ...a.no.map(r => [lf(r.name), 'kommt nicht', '', '', r.note || '']), ...a.none.map(r => [lf(r.name), 'keine Antwort', '', '', ''])]);
     ws.addRow([]); ws.addRow(['Zusagen insgesamt', '', a.yes.reduce((x, r) => x + r.persons, 0)]).font = { bold: true };
     await ctx.xlsx.send(res, `Termin_${e.title.replace(/[^\w\-äöüÄÖÜß ]/g, '').replace(/ /g, '_')}.xlsx`, wb);
   }));
   /** Termin: Mitglieder, die noch nicht geantwortet haben, per Push um Antwort bitten (beim Anlegen: Einladung) */
   function askOpen(e, first) {
-    const ids = db.prepare('SELECT m.id FROM members m WHERE ' + ACTIVE + ' AND NOT EXISTS (SELECT 1 FROM aw_signup s WHERE s.event_id = ? AND s.member_id = m.id)').all(e.id).map(r => r.id);
+    const set = inv.invitedSet(e);   // nur Eingeladene
+    const ids = db.prepare('SELECT m.id FROM members m WHERE ' + ACTIVE + ' AND NOT EXISTS (SELECT 1 FROM aw_signup s WHERE s.event_id = ? AND s.member_id = m.id)').all(e.id).map(r => r.id).filter(id => !set || set.has(id));
     if (ids.length) ctx.push.send(ids, 'termin', { title: `${first ? 'Neuer Termin' : 'Bitte antworten'}: ${e.title}`, body: `${WDL[isoDow(e.date)]}, ${deD(e.date)}${e.start ? ' ab ' + e.start + ' Uhr' : ''}${e.deadline ? ` · Antwort bis ${deD(e.deadline)}` : ''}`, url: './#arbeitseinsatz', tag: `aw-termin-${e.id}` }).catch(() => {});
     return ids.length;
   }
@@ -614,25 +683,54 @@ function activate(ctx) {
   /** Info an die Verwaltung (Einstellungen → „Absagen an“) */
   function tellAdmins(subject, lines) {
     const to = cfg().notify; if (!to || !ctx.mail.ready()) return;
-    ctx.mail.send({ to, subject: `${subject} – ${ctx.getSetting('club_name', 'Verein')}`, text: [...lines, '', 'Die Dienstpläne siehst du in der Verwaltung unter „Dienste & Termine“.'].join('\n') }).catch(() => {});
+    ctx.mail.send(MAILS.admins(to, subject, lines)).catch(() => {});
   }
+  /* Mails des Moduls – dieselben Beschreibungen für Versand und Muster (Einstellungen › E-Mails, hooks.mailArten unten) */
+  const MAILS = {
+    admins: (to, subject, lines) => ({ mailart: 'arbeitseinsatz.hinweis', to, subject: `${subject} – ${ctx.getSetting('club_name', 'Verein')}`, text: [...lines, '', 'Die Dienstpläne siehst du in der Verwaltung unter „Dienste & Termine“.'].join('\n') }),
+    /** s: Dienst (title, kind, date, start, place), planTitle: Name des Dienstplans */
+    erinnerung: (to, s, planTitle, club) => ({ mailart: 'arbeitseinsatz.erinnerung', to, subject: `Erinnerung: ${s.title} morgen`, text: [`Hallo,`, '', `du hast dich für morgen eingetragen: ${KIND[s.kind]} „${s.title}“${planTitle ? ` (${planTitle})` : ''} am ${deD(s.date)}${s.start ? ` um ${s.start} Uhr` : ''}${s.place ? `, ${s.place}` : ''}.`, '', `Falls etwas dazwischenkommt: ${cfg().contact ? `bitte bei ${cfg().contact} melden.` : 'bitte beim Verein melden.'}`, '', 'Danke für deine Hilfe!', club].join('\n') }),
+    /** f: Familie/Person { name, members, done, target }, o: Jahr { label, to } */
+    stunden: (to, f, o, c, club) => ({ mailart: 'arbeitseinsatz.stunden', to, subject: `Arbeitsstunden ${o.label} – ${club}`, text: [`Hallo ${f.name},`, '', `${f.members.length > 1 ? 'eure Familie hat' : 'du hast'} in ${o.label} bisher ${hm(f.done)} von ${hm(f.target)} Arbeitsstunden geleistet.`,
+      `Bis ${deD(o.to)} ist noch Zeit – offene Einsätze und Thekendienste findest du in der Mitglieder-App unter „Dienste“.`, c.rate_cents ? `Nicht geleistete Stunden berechnen wir mit ${euro(c.rate_cents)} je Stunde.` : '', '', 'Viele Grüße', club].filter((x, i, a) => x || a[i - 1]).join('\n') }),
+  };
+  const MUSTER_AN = 'max.mustermann@beispiel.de', clubN = () => ctx.getSetting('club_name', 'Verein');
+  ctx.hooks.mailArten = () => [
+    { id: 'termin', name: 'Einladung zu einem Termin', anlass: 'Unter Termine › „Einladen“ – an Eingeladene ohne Push, mit den Knöpfen „Ich komme“ und „Ich komme nicht“.', empfaenger: 'eingeladene Mitglieder mit E-Mail-Adresse',
+      muster: () => inv.muster(), vorschau: p => inv.vorschau(p) },
+    { id: 'hinweis', name: 'Hinweis an die Verwaltung (Dienste)', anlass: 'Wenn sich jemand in der Mitglieder-App aus einem Dienst austrägt oder eine Aufgabe zurückgibt.', empfaenger: 'Adresse unter „Absagen an“', auto: true,
+      muster: () => MAILS.admins(MUSTER_AN, `Absage: Thekendienst ${deD(addDays(today(), 3))}`, ['Max Mustermann hat sich in der Mitglieder-App ausgetragen:', '', 'Sommerfest · Thekendienst', `${WDL[isoDow(addDays(today(), 3))]}, ${deD(addDays(today(), 3))} · 18:00–21:00 Uhr`, 'Jetzt 2 von 3 Helfer eingetragen.']) },
+    { id: 'erinnerung', name: 'Erinnerung an einen Dienst', anlass: 'Am Tag vor einem Dienst, für den sich jemand eingetragen hat.', empfaenger: 'eingetragenes Mitglied', auto: true,
+      muster: () => MAILS.erinnerung(MUSTER_AN, { title: 'Thekendienst', kind: 'theke', date: addDays(today(), 1), start: '18:00', place: 'Vereinsheim' }, 'Sommerfest', clubN()) },
+    { id: 'stunden', name: 'Stand der Arbeitsstunden', anlass: 'Einmal im Jahr am eingestellten Tag, wenn noch Arbeitsstunden fehlen.', empfaenger: 'Mitglied bzw. Oberhaupt der Familie', auto: true,
+      muster: () => MAILS.stunden(MUSTER_AN, { name: 'Max Mustermann', members: [1], done: 240, target: 600 }, { label: today().slice(0, 4), to: `${today().slice(0, 4)}-12-31` }, { rate_cents: 1500 }, clubN()) },
+    { id: 'aufgabe', name: 'Erinnerung an eine Aufgabe', anlass: 'Kurz vor der Frist einer Aufgabe und noch einmal, wenn sie überfällig ist.', empfaenger: 'zuständiges Mitglied', auto: true,
+      muster: () => aufg.mailOf(MUSTER_AN, 'Aufgabe: Hecke schneiden', `eine Aufgabe von dir ist bald fällig: „Hecke schneiden“ bis ${deD(addDays(today(), 3))}.`, clubN()) },
+  ];
   /** Termin: Antwortfrist (bis einschließlich dieses Tages) – ohne Frist bis zum Ende des Termins */
   const deadlineOk = e => !e.deadline || today() <= e.deadline;
   /** Mitglieder sehen nur die Summe der Personen – Namen und Absagen sieht die Verwaltung */
   const personsYes = id => db.prepare("SELECT COALESCE(SUM(persons), 0) n FROM aw_signup WHERE event_id = ? AND answer = 'ja'").get(id).n;
   /** Antworten zu mehreren Terminen auf einmal: Summe der Zusagen je Termin und die eigene Antwort */
   const termInfo = (ids, member) => {
-    const q = ids.map(() => '?').join(','), total = new Map(), mine = new Map();
-    if (!ids.length) return { total, mine };
+    const q = ids.map(() => '?').join(','), total = new Map(), mine = new Map(), bring = new Map(ids.map(i => [i, []]));
+    if (!ids.length) return { total, mine, bring };
     for (const r of db.prepare(`SELECT event_id, COALESCE(SUM(persons), 0) n FROM aw_signup WHERE answer = 'ja' AND event_id IN (${q}) GROUP BY event_id`).all(...ids)) total.set(r.event_id, r.n);
-    for (const r of db.prepare(`SELECT event_id, answer, persons, note FROM aw_signup WHERE member_id = ? AND event_id IN (${q})`).all(member, ...ids)) mine.set(r.event_id, r);
-    return { total, mine };
+    for (const r of db.prepare(`SELECT event_id, answer, persons, note, bring_id, bring_text FROM aw_signup WHERE member_id = ? AND event_id IN (${q})`).all(member, ...ids)) mine.set(r.event_id, r);
+    // Mitbringliste ohne Namen: je Posten, was schon kommt (nur der Text) und wie viele noch gesucht sind
+    const posts = new Map();
+    for (const r of db.prepare(`SELECT id, event_id, label, need FROM aw_bring WHERE event_id IN (${q}) ORDER BY sort, id`).all(...ids)) { const p = { id: r.id, label: r.label, need: r.need, taken: 0, items: [] }; posts.set(r.id, p); bring.get(r.event_id).push(p); }
+    if (posts.size) for (const r of db.prepare(`SELECT bring_id, bring_text FROM aw_signup WHERE answer = 'ja' AND event_id IN (${q}) AND bring_id IS NOT NULL ORDER BY id`).all(...ids)) { const p = posts.get(r.bring_id); if (p) { p.taken++; p.items.push(r.bring_text || ''); } }
+    return { total, mine, bring };
   };
   const termApp = (e, id, info) => {
-    const mine = info ? info.mine.get(e.id) : db.prepare('SELECT answer, persons, note FROM aw_signup WHERE event_id = ? AND member_id = ?').get(e.id, id), total = info ? info.total.get(e.id) || 0 : personsYes(e.id);
-    const free = e.slots ? Math.max(0, e.slots - total + (mine && mine.answer === 'ja' ? mine.persons : 0)) : null;
-    return { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end, place: e.place, note: e.note, slots: e.slots, deadline: e.deadline, persons_total: total, free, answer: mine ? mine.answer : null,
-      persons: mine && mine.answer === 'ja' ? mine.persons : 0, my_note: mine ? mine.note || '' : '', can: deadlineOk(e), ics: ctx.calendarLink({ uid: `aw-${e.id}`, date: e.date, start: e.start, end: e.end, title: e.title, place: e.place, note: e.note }) };
+    info = info || termInfo([e.id], id);
+    const mine = info.mine.get(e.id), total = info.total.get(e.id) || 0, ja = Boolean(mine && mine.answer === 'ja');
+    const free = e.slots ? Math.max(0, e.slots - total + (ja ? mine.persons : 0)) : null;
+    // „Zahl der Zusagen zeigen“ aus: die App bekommt die Summe gar nicht erst (bei Höchstzahl bleibt „noch n Plätze frei“)
+    return { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end, place: e.place, note: e.note, slots: e.slots, deadline: e.deadline, persons_total: e.show_count ? total : null, free, answer: mine ? mine.answer : null,
+      persons: ja ? mine.persons : 0, my_note: mine ? mine.note || '' : '', can: deadlineOk(e),
+      bring: info.bring.get(e.id) || [], my_bring: ja ? mine.bring_id || null : null, my_bring_text: ja ? mine.bring_text || '' : '', ics: ctx.calendarLink({ uid: `aw-${e.id}`, date: e.date, start: e.start, end: e.end, title: e.title, place: e.place, note: e.note }) };
   };
   M.get('/me', ar(async (req, res) => {
     const id = req.member.id, y = yearOf(today());
@@ -642,7 +740,8 @@ function activate(ctx) {
     let tg = 0; if (hrs) for (const x of ids) tg += (await target(x, y)).minutes;
     const done = hrs ? doneMinutes(ids, y) : 0, open = hrs ? openMinutes(ids, y) : 0;
     const mine = hrs ? await target(id, y) : null;
-    const terminRows = db.prepare("SELECT * FROM aw_event WHERE kind = 'termin' AND cancelled = 0 AND date >= ? ORDER BY date, start LIMIT 60").all(today()).filter(isOpen).slice(0, 40);
+    const ic = inv.cache();
+    const terminRows = db.prepare("SELECT * FROM aw_event WHERE kind = 'termin' AND cancelled = 0 AND date >= ? ORDER BY date, start LIMIT 60").all(today()).filter(e => isOpen(e) && inv.canSee(e, id, ic)).slice(0, 40);   // nur Termine, zu denen das Mitglied eingeladen ist
     const tinfo = termInfo(terminRows.map(e => e.id), id);
     const termine = terminRows.map(e => termApp(e, id, tinfo));
     const planRows = db.prepare('SELECT * FROM aw_plan WHERE published = 1 AND to_date >= ? ORDER BY from_date LIMIT 10').all(today());
@@ -683,21 +782,31 @@ function activate(ctx) {
     res.json({ ok: true });
   }));
   /* Termin: „Ich komme“ (mit Personen) oder „Ich komme nicht“ – änderbar bis zur Antwortfrist */
-  M.post('/answer', rateLimit('awans', 60, 60000), (req, res) => {
-    const b = req.body || {}, mid = req.member.id;
-    const e = db.prepare("SELECT * FROM aw_event WHERE id = ? AND kind = 'termin' AND cancelled = 0").get(int(b.event_id));
-    if (!e || !isOpen(e)) return bad(res, 'Dieser Termin ist nicht (mehr) offen.');
-    if (b.answer !== 'ja' && b.answer !== 'nein') return bad(res, 'Bitte „Ich komme“ oder „Ich komme nicht“ wählen.');
-    if (!deadlineOk(e)) return bad(res, `Die Antwortfrist ist am ${deD(e.deadline)} abgelaufen. Bitte melde dich bei ${cfg().contact || 'der Vereinsleitung'}.`);
+  /** Antwort eines Mitglieds speichern (App und persönlicher Link aus der E-Mail) → { error } | { ok } – wer nicht eingeladen ist, kann nicht antworten */
+  function saveAnswer(e, member, b, via) {
+    const mid = member.id;
+    if (!e || !isOpen(e) || !inv.canSee(e, mid)) return { error: 'Dieser Termin ist nicht (mehr) offen.' };
+    if (b.answer !== 'ja' && b.answer !== 'nein') return { error: 'Bitte „Ich komme“ oder „Ich komme nicht“ wählen.' };
+    if (!deadlineOk(e)) return { error: `Die Antwortfrist ist am ${deD(e.deadline)} abgelaufen. Bitte melde dich bei ${cfg().contact || 'der Vereinsleitung'}.` };
     const persons = b.answer === 'ja' ? Math.max(1, Math.min(MAX_PERSONS, int(b.persons) || 1)) : 0;
-    const old = db.prepare('SELECT answer, persons FROM aw_signup WHERE event_id = ? AND member_id = ?').get(e.id, mid);
+    const old = db.prepare('SELECT answer, persons, bring_id, bring_text FROM aw_signup WHERE event_id = ? AND member_id = ?').get(e.id, mid);
     if (b.answer === 'ja' && e.slots) {
       const free = e.slots - personsYes(e.id) + (old && old.answer === 'ja' ? old.persons : 0);
-      if (persons > free) return bad(res, free > 0 ? `Leider sind nur noch ${free} ${free === 1 ? 'Platz' : 'Plätze'} frei.` : 'Leider schon voll.');
+      if (persons > free) return { error: free > 0 ? `Leider sind nur noch ${free} ${free === 1 ? 'Platz' : 'Plätze'} frei.` : 'Leider schon voll.' };
     }
-    db.prepare("INSERT INTO aw_signup(event_id, member_id, answer, persons, note) VALUES (?,?,?,?,?) ON CONFLICT(event_id, member_id) DO UPDATE SET answer = excluded.answer, persons = excluded.persons, note = excluded.note")
-      .run(e.id, mid, b.answer, persons, txt(b.note, 100) || null);
-    if (!old || old.answer !== b.answer || old.persons !== persons) ctx.audit({ username: 'app', name: req.member.name }, 'Termin: Antwort', `${req.member.name}: ${e.title} ${deD(e.date)} – ${b.answer === 'ja' ? `kommt${persons > 1 ? ` mit ${persons} Personen` : ''}` : 'kommt nicht'}`);
+    // Mitbringliste: bei „Ich komme nicht“ fällt der Eintrag weg; ohne Posten kein Text. Prüfen und Schreiben ohne await dazwischen – zwei gleichzeitige Zusagen können einen vollen Posten nicht überbuchen
+    const bid = b.answer === 'ja' ? int(b.bring_id) || null : null, btx = bid ? txt(b.bring_text, 60) || null : null;
+    if (bid && !(old && old.answer === 'ja' && old.bring_id === bid)) { const err = bringCheck(e, mid, bid); if (err) return { error: err }; }   // eigener Eintrag bleibt, auch wenn der Posten inzwischen verkleinert wurde
+    db.prepare("INSERT INTO aw_signup(event_id, member_id, answer, persons, note, bring_id, bring_text) VALUES (?,?,?,?,?,?,?) ON CONFLICT(event_id, member_id) DO UPDATE SET answer = excluded.answer, persons = excluded.persons, note = excluded.note, bring_id = excluded.bring_id, bring_text = excluded.bring_text")
+      .run(e.id, mid, b.answer, persons, txt(b.note, 100) || null, bid, btx);
+    const bl = bid ? db.prepare('SELECT label FROM aw_bring WHERE id = ?').get(bid).label : '';
+    if (!old || old.answer !== b.answer || old.persons !== persons || (old.bring_id || null) !== bid || (old.bring_text || null) !== btx) ctx.audit({ username: via, name: member.name }, 'Termin: Antwort', `${member.name}${via === 'link' ? ' (Link aus der E-Mail)' : ''}: ${e.title} ${deD(e.date)} – ${b.answer === 'ja' ? `kommt${persons > 1 ? ` mit ${persons} Personen` : ''}${bl ? `, bringt ${bl}${btx ? ` (${btx})` : ''}` : ''}` : 'kommt nicht'}`);
+    return { ok: true };
+  }
+  M.post('/answer', rateLimit('awans', 60, 60000), (req, res) => {
+    const b = req.body || {};
+    const r = saveAnswer(db.prepare("SELECT * FROM aw_event WHERE id = ? AND kind = 'termin' AND cancelled = 0").get(int(b.event_id)), req.member, b, 'app');
+    if (r.error) return bad(res, r.error);
     res.json({ ok: true });
   });
   M.post('/report', rateLimit('awrep', 20, 3600000), (req, res) => {
@@ -721,13 +830,13 @@ function activate(ctx) {
     return out;
   };
   /* Mitglied löschen: kommende Einsätze und noch nicht bestätigte Stunden sperren (bestätigte Stunden sind Verlauf) */
-  ctx.hooks.privacyRecord = () => [{ purpose: 'Arbeitseinsätze und Dienste planen, Arbeitsstunden nachweisen und abrechnen', data: 'Name, Anmeldungen, geleistete Stunden, Befreiungen, Vorgaben', persons: 'Mitglieder; externe Helfer nur mit Namen' },
+  ctx.hooks.privacyRecord = () => [{ purpose: 'Arbeitseinsätze und Dienste planen, Arbeitsstunden nachweisen und abrechnen', data: 'Name, Anmeldungen, Antworten auf Termine (Personen, Anmerkung, was man mitbringt), geleistete Stunden, Befreiungen, Vorgaben', persons: 'Mitglieder; externe Helfer nur mit Namen' },
     { purpose: 'Aufgaben des Vorstands zuteilen und die Erledigung festhalten', data: 'Name der zugeteilten Person, Aufgabe, Frist, Erledigt-Vermerk, kurze Rückmeldung', persons: 'Mitglieder mit einer zugeteilten Aufgabe' }];
   ctx.hooks.retention = aufg.retention;
-  ctx.hooks.memberRemoved = aufg.memberRemoved;
+  ctx.hooks.memberRemoved = (fromId, intoId) => { inv.memberRemoved(fromId, intoId); return aufg.memberRemoved(fromId, intoId); };   // Aufgaben und einzeln Eingeladene
   /* Datenauskunft: Anmeldungen, Stunden, Befreiung und eigene Vorgaben */
   ctx.hooks.memberData = id => ({
-    anmeldungen: db.prepare('SELECT e.date AS datum, e.title AS einsatz, s.created_at AS angemeldet FROM aw_signup s JOIN aw_event e ON e.id = s.event_id WHERE s.member_id = ? ORDER BY e.date').all(id),
+    anmeldungen: db.prepare("SELECT e.date AS datum, e.title AS einsatz, s.created_at AS angemeldet, CASE WHEN e.kind = 'termin' THEN s.answer END AS antwort, CASE WHEN e.kind = 'termin' AND s.answer = 'ja' THEN s.persons END AS personen, s.note AS anmerkung, b.label AS bringt, s.bring_text AS bringt_was FROM aw_signup s JOIN aw_event e ON e.id = s.event_id LEFT JOIN aw_bring b ON b.id = s.bring_id WHERE s.member_id = ? ORDER BY e.date").all(id),
     stunden: db.prepare('SELECT date AS datum, minutes AS minuten, text, status, source AS quelle, reason AS grund FROM aw_entry WHERE member_id = ? ORDER BY date').all(id),
     befreiung: db.prepare('SELECT note AS grund, until_date AS bis FROM aw_exempt WHERE member_id = ?').get(id) || null,
     vorgaben: db.prepare('SELECT year AS jahr, minutes AS minuten, note AS grund FROM aw_target WHERE member_id = ? ORDER BY year').all(id),
@@ -745,13 +854,13 @@ function activate(ctx) {
      samt Zahl der freien Dienste bis „until“, die zählen – Antippen springt zu den freien Diensten */
   const HF = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }), hh = m => `${HF.format((m || 0) / 60)} h`;
   ctx.hooks.forMe = async (id, { until }) => {
-    const d = today(), now = nowTs().slice(11, 16);
+    const d = today(), now = nowTs().slice(11, 16), ic = inv.cache();
     const next = db.prepare(`SELECT e.*, s.persons FROM aw_signup s JOIN aw_event e ON e.id = s.event_id WHERE s.member_id = ? AND s.answer = 'ja' AND e.cancelled = 0 AND e.permanent = 0 AND e.date >= ? AND e.date <= ? ORDER BY e.date, e.start IS NULL, e.start LIMIT 6`).all(id, d, until)
-      .filter(e => e.date > d || !e.end || e.end > now).slice(0, 5).map(e => ({ at: e.date, start: e.start || '', end: e.end || '', title: e.title, sub: [e.place, e.kind === 'termin' && e.persons > 1 ? `${e.persons} Personen` : ''].filter(Boolean).join(' · '),
+      .filter(e => (e.date > d || !e.end || e.end > now) && (e.kind !== 'termin' || inv.canSee(e, id, ic))).slice(0, 5).map(e => ({ at: e.date, start: e.start || '', end: e.end || '', title: e.title, sub: [e.place, e.kind === 'termin' && e.persons > 1 ? `${e.persons} Personen` : ''].filter(Boolean).join(' · '),
         ...(e.kind === 'termin' ? { focus: 'termin' } : {}) }));
     // Termine ohne Antwort, Frist noch nicht abgelaufen: ein Hinweis über alle künftigen Termine (ohne Zeitgrenze, ohne Knöpfe) – Antippen springt in den Reiter „Termine“
     const open = db.prepare(`SELECT e.* FROM aw_event e WHERE e.kind = 'termin' AND e.cancelled = 0 AND e.date >= ? AND NOT EXISTS (SELECT 1 FROM aw_signup s WHERE s.event_id = e.id AND s.member_id = ?)
-      ORDER BY COALESCE(e.deadline, e.date), e.date, e.start IS NULL, e.start`).all(d, id).filter(e => isOpen(e) && deadlineOk(e));
+      ORDER BY COALESCE(e.deadline, e.date), e.date, e.start IS NULL, e.start`).all(d, id).filter(e => isOpen(e) && deadlineOk(e) && inv.canSee(e, id, ic));
     const ask = open.length ? [{ title: open.length === 1 ? 'Termine: 1 Antwort offen' : `Termine: ${open.length} Antworten offen`,
       sub: [open[0].title, open[0].deadline ? `Antwort bis ${deD(open[0].deadline).slice(0, 6)}` : `am ${deD(open[0].date).slice(0, 6)}`].join(' · '), focus: 'termin:' + open[0].id, tr: true }] : [];
     const y = yearOf(d);
@@ -771,7 +880,7 @@ function activate(ctx) {
   };
   /* Kalender-Abo der Mitglieder-App: eigene Dienste und zugesagte Termine (ohne dauerhafte Dienste) */
   ctx.hooks.calendarEvents = (id, { from, to }) => db.prepare(`SELECT e.* FROM aw_signup s JOIN aw_event e ON e.id = s.event_id WHERE s.member_id = ? AND s.answer = 'ja' AND e.cancelled = 0 AND e.permanent = 0 AND e.date >= ? AND e.date <= ? ORDER BY e.date, e.start LIMIT 300`)
-    .all(id, from, to).map(e => ({ uid: `aw-${e.id}`, date: e.date, start: e.start || '', end: e.end || '', title: e.kind === 'termin' ? e.title : `${KIND[e.kind] || 'Dienst'}: ${e.title}`, place: e.place || '' }));
+    .all(id, from, to).filter((ic => e => e.kind !== 'termin' || inv.canSee(e, id, ic))(inv.cache())).map(e => ({ uid: `aw-${e.id}`, date: e.date, start: e.start || '', end: e.end || '', title: e.kind === 'termin' ? e.title : `${KIND[e.kind] || 'Dienst'}: ${e.title}`, place: e.place || '' }));
   ctx.hooks.pushEvents = () => [
     { id: 'erinnerung', label: 'Erinnerung an den Dienst', desc: 'Am Vortag eines Einsatzes oder Thekendienstes, für den du eingetragen bist.', default: true },
     { id: 'aufgabe', label: 'Erinnerung an eine Aufgabe', desc: 'Kurz vor der Frist einer Aufgabe, die dir der Vorstand zugeteilt hat, und einmal, wenn die Frist abgelaufen ist.', default: true },
@@ -826,14 +935,16 @@ function activate(ctx) {
           ctx.push.send([s.member_id], 'erinnerung', { title: `Morgen: ${s.title}`, body: `${KIND[s.kind] || 'Dienst'} am ${WDL[isoDow(s.date)]}${s.start ? ' ab ' + s.start + ' Uhr' : ''}${s.place ? ' · ' + s.place : ''}`, url: './#arbeitseinsatz', tag: `aw-${s.id}` }).catch(() => {});
           const m = mailOk ? await mailOf(s.member_id) : null;
           if (!m || !m.email) continue;
-          await ctx.mail.send({ to: m.email, subject: `Erinnerung: ${s.title} morgen`, text: [`Hallo,`, '', `du hast dich für morgen eingetragen: ${KIND[s.kind]} „${s.title}“${s.plan_id ? ` (${(db.prepare('SELECT title FROM aw_plan WHERE id = ?').get(s.plan_id) || {}).title || ''})` : ''} am ${deD(s.date)}${s.start ? ` um ${s.start} Uhr` : ''}${s.place ? `, ${s.place}` : ''}.`, '', `Falls etwas dazwischenkommt: ${cfg().contact ? `bitte bei ${cfg().contact} melden.` : 'bitte beim Verein melden.'}`, '', 'Danke für deine Hilfe!', club].join('\n') }).catch(() => {});
+          await ctx.mail.send(MAILS.erinnerung(m.email, s, s.plan_id ? (db.prepare('SELECT title FROM aw_plan WHERE id = ?').get(s.plan_id) || {}).title || '' : '', club)).catch(() => {});
         }
       }
       // Termine: Erinnerung am Vortag an alle, die zugesagt haben, und eine Bitte um Antwort an alle ohne Antwort, wenn die Frist (sonst der Termin) morgen oder heute ist
       {
         const tm = addDays(today(), 1);
+        const ic = inv.cache();
         for (const s of db.prepare("SELECT e.*, s.id AS signup_id, s.member_id, s.persons FROM aw_signup s JOIN aw_event e ON e.id = s.event_id WHERE e.kind = 'termin' AND e.date = ? AND e.cancelled = 0 AND s.answer = 'ja' AND s.reminded = 0").all(tm)) {
           db.prepare('UPDATE aw_signup SET reminded = 1 WHERE id = ?').run(s.signup_id);
+          if (!inv.canSee(s, s.member_id, ic)) continue;   // nicht mehr eingeladen
           ctx.push.send([s.member_id], 'termin', { title: `Morgen: ${s.title}`, body: `${WDL[isoDow(s.date)]}${s.start ? ' ab ' + s.start + ' Uhr' : ''}${s.place ? ' · ' + s.place : ''}${s.persons > 1 ? ` · ${s.persons} Personen` : ''}`, url: './#arbeitseinsatz', tag: `aw-t-${s.id}` }).catch(() => {});
         }
         for (const e of db.prepare("SELECT * FROM aw_event WHERE kind = 'termin' AND cancelled = 0 AND asked = 0 AND COALESCE(deadline, date) BETWEEN ? AND ?").all(today(), tm)) {
@@ -846,8 +957,7 @@ function activate(ctx) {
         const o = await overview(yearOf(today()));
         for (const f of o.families.filter(x => x.target > x.done)) {
           const m = await mailOf(f.head); if (!m || !m.email) continue;
-          await ctx.mail.send({ to: m.email, subject: `Arbeitsstunden ${o.label} – ${club}`, text: [`Hallo ${f.name},`, '', `${f.members.length > 1 ? 'eure Familie hat' : 'du hast'} in ${o.label} bisher ${hm(f.done)} von ${hm(f.target)} Arbeitsstunden geleistet.`,
-            `Bis ${deD(o.to)} ist noch Zeit – offene Einsätze und Thekendienste findest du in der Mitglieder-App unter „Dienste“.`, c.rate_cents ? `Nicht geleistete Stunden berechnen wir mit ${euro(c.rate_cents)} je Stunde.` : '', '', 'Viele Grüße', club].filter((x, i, a) => x || a[i - 1]).join('\n') }).catch(() => {});
+          await ctx.mail.send(MAILS.stunden(m.email, f, o, c, club)).catch(() => {});
           await new Promise(r => setTimeout(r, 200));
         }
       }

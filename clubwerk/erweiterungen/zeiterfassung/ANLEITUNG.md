@@ -121,7 +121,7 @@ Am **1. jedes Monats ab 6 Uhr** schickt Clubwerk den Nachweis des Vormonats an d
 - **Empfänger:** die E-Mail-Adresse der Kassiererin. Mehrere Adressen trennt ihr mit Komma.
 - **Speichern:** übernimmt den Empfänger.
 - **Testmail senden:** schickt eine Probe-Mail an den Empfänger, ohne einen Nachweis zu verschicken.
-- **[Vormonat] jetzt senden:** schickt den Nachweis des Vormonats sofort, nach einer Rückfrage. Nützlich, wenn ihr einen Fehler korrigiert habt und die Kassiererin den neuen Stand braucht.
+- **[Vormonat] jetzt senden:** schickt den Nachweis des Vormonats sofort, nach einer Rückfrage. Sie zeigt den Nachweis mit Anhängen genau so, wie er ankommt; „An mich senden“ schickt ihn als Testmail an deine eigene Adresse. Nützlich, wenn ihr einen Fehler korrigiert habt und die Kassiererin den neuen Stand braucht.
 
 Über der Karte steht ein Balken mit dem Stand: grün mit Datum und Empfänger, wenn der letzte Nachweis verschickt wurde, rot bei einem Fehler, gelb, wenn noch kein Postfach eingerichtet ist (dann sind „Testmail senden“ und „jetzt senden“ ausgegraut). Der Versand läuft über das gemeinsame Vereinspostfach unter Einstellungen › Postfach.
 

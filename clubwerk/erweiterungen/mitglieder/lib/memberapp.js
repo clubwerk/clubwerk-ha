@@ -35,14 +35,62 @@ function register(sh) {
     return C.geschaeftsjahr.exitDate(day, Math.max(0, parseInt(S('notice_months', '3'), 10) || 0));
   }
 
+  /* E-Mails dieser Datei – je eine Funktion für Versand, Vorschau und Muster (Mailarten mitglieder.vorstand-hinweis, datenauskunft, kuendigung-eingang, aenderung-bestaetigt, aenderung-abgelehnt) */
+  const boardMsg = (to, subject, lines) => ({ mailart: 'mitglieder.vorstand-hinweis', to, subject, text: lines.join('\n') });
   const notifyBoard = async (subject, lines) => {
     const to = S('notify_to'); if (!to || !C.mail.ready()) return;
-    try { await C.mail.send({ to, subject, text: lines.join('\n') }); } catch (e) { console.error('Mitgliederverwaltung: Benachrichtigung', e.message); }
+    try { await C.mail.send(boardMsg(to, subject, lines)); } catch (e) { console.error('Mitgliederverwaltung: Benachrichtigung', e.message); }
   };
-  const mailMember = async (id, subject, lines, attachments, log) => {
+  const memberMsg = (mailart, p, id, subject, lines, attachments, log) => ({ mailart, to: p.email, subject, text: [`Guten Tag ${[p.first_name, p.last_name].filter(Boolean).join(' ') || p.name},`, '', ...lines, '', `Viele Grüße`, club().name].join('\n'), attachments,
+    log: log ? { ...log, memberId: id, name: p.name } : undefined });
+  const mailMember = async (mailart, id, subject, lines, attachments, log) => {
     const p = personRow(id); if (!p || !p.email || !C.mail.ready()) return false;
-    try { await C.mail.send({ to: p.email, subject, text: [`Guten Tag ${[p.first_name, p.last_name].filter(Boolean).join(' ') || p.name},`, '', ...lines, '', `Viele Grüße`, club().name].join('\n'), attachments, log: log ? { ...log, memberId: id, name: personRow(id).name } : undefined }); return true; } catch (e) { return false; }
+    try { await C.mail.send(memberMsg(mailart, p, id, subject, lines, attachments, log)); return true; } catch (e) { return false; }   // mailart-ok: memberMsg setzt die übergebene Mailart
   };
+  /* Texte der Mails beim Übernehmen bzw. Ablehnen einer Mitteilung aus der App (Versand und Vorschau gemeinsam) */
+  const AUSK_LINES = ['anbei findest du alle Daten, die der Verein zu dir gespeichert hat (Auskunft nach Art. 15 DSGVO):', '',
+    '• als PDF zum Lesen', '• als Datei (JSON) zum Weiterverwenden', '', 'Die IBAN steht hier aus Sicherheitsgründen nur gekürzt. Fragen zur Auskunft beantwortet dir der Vorstand.'];
+  const kuendLines = (names, date) => [`Ihre Kündigung für ${names.join(', ')} ist am ${deD(today())} bei uns eingegangen.`, `Nach unserer Satzung endet die Mitgliedschaft voraussichtlich zum ${deD(date)}. Der Vorstand bestätigt den Austritt noch einmal.`];
+  const ACCEPT_LINES = { daten: ['Ihre neuen Kontaktdaten haben wir übernommen. Danke für die Mitteilung!'], name: ['Ihren neuen Namen haben wir übernommen. Danke für die Mitteilung!'] };
+  const bankLines = (iban, ref) => [`Ihre neue Bankverbindung (IBAN ${sepa.maskIban(iban)}) haben wir übernommen.`, `Mandatsreferenz: ${ref}`, `Gläubiger-ID: ${S('creditor_id') || '–'}`, '', 'Künftige Lastschriften ziehen wir von diesem Konto ein. Das unterschriebene Mandat liegt bei.'];
+  const mandatePdf = (c, d, p, ref) => pdf.mandate(club(), { person: p, name: p.name, member_no: p.member_no, holder: d.holder, iban: d.iban, bic: d.bic, bank: d.bank, mandate_ref: ref, signed_at: d.signed_at, signature: c.signature, sha256: d.sha256 });
+  const acceptSubject = c => `${KIND[c.kind]} bestätigt – ${club().name}`;
+  const rejectLines = (c, reason) => [`Ihre Mitteilung „${KIND[c.kind]}“ vom ${deD(c.created_at.slice(0, 10))} konnten wir leider nicht übernehmen.`, reason ? `Grund: ${reason}` : 'Bitte sprechen Sie uns kurz an.'];
+  const changeLog = (c, user) => ({ art: 'antrag', by: user || null, perm: c.kind === 'bank' ? 'mitglieder_bank' : undefined });   // Bankwechsel: im Verlauf nur mit dem Recht „Bankdaten“
+  const AUSK_MUSTER = () => ({ erstellt: nowTs(), hinweis: 'Diese Auskunft enthält alle Daten, die der Verein zu dir gespeichert hat.', person: { name: 'Max Mustermann', mitgliedsnummer: '1001', eintritt: '01.04.2019', email: sh.MUSTER_AN } });
+  const sampleP = { first_name: 'Max', last_name: 'Mustermann', name: 'Max Mustermann', email: sh.MUSTER_AN, member_no: '1001' };
+  /** Mitteilung für die Vorschau: offen, eigene Abteilung, Bankwechsel nur mit „Bankdaten“ */
+  const changeFor = (q, req, kinds) => {
+    const c = db.prepare("SELECT * FROM mv_change WHERE id = ? AND status = 'offen'").get(int(q.change));
+    if (!c || !kinds.includes(c.kind)) throw sh.fehler('Diese Mitteilung gibt es nicht (mehr).', 404);
+    sh.vorschauDarf(req, c.member_id);
+    if (c.kind === 'bank' && !req.user.perms.includes('mitglieder_bank')) throw sh.fehler('Bankverbindungen bearbeiten darf nur, wer das Recht „Bankdaten“ hat.', 403);
+    const p = personRow(c.member_id); if (!p) throw sh.fehler('Mitglied nicht gefunden.', 404);
+    return { c, p, d: JSON.parse(c.data || '{}') };
+  };
+  sh.mailArten.push(
+    { id: 'vorstand-hinweis', name: 'Hinweis an den Vorstand', anlass: 'Wenn ein Mitglied in der App etwas meldet (Daten, Name, Bankverbindung, Kündigung, Bescheinigung) oder eine Abteilungsleitung einen Antrag befürwortet.', empfaenger: 'Adresse unter Mitglieder › Einstellungen › „Benachrichtigung an“', auto: true, recht: ['mitglieder'],
+      muster: () => boardMsg('vorstand@beispiel.de', 'Mitglieder-App: Datenänderung von Max Mustermann', ['Max Mustermann hat in der Mitglieder-App neue Daten gemeldet:', '', 'Straße: Musterweg 1 → Lindenallee 12', 'Telefon: – → 01234 567890', '', 'Bitte in der Verwaltung unter Mitglieder → Änderungen übernehmen.']) },
+    { id: 'datenauskunft', name: 'Datenauskunft (Art. 15 DSGVO)', anlass: 'Wenn ein Mitglied in der App „Meine Daten anfordern“ wählt – mit PDF und Datei (JSON).', empfaenger: 'Mitglied', auto: true, recht: ['mitglieder'],
+      muster: async () => memberMsg('mitglieder.datenauskunft', sampleP, null, `Deine Datenauskunft – ${club().name}`, AUSK_LINES,
+        [{ filename: 'Datenauskunft_1001.pdf', content: await pdf.auskunft(club(), AUSK_MUSTER()), contentType: 'application/pdf' }, { filename: 'Datenauskunft_1001.json', content: JSON.stringify(AUSK_MUSTER(), null, 2), contentType: 'application/json' }]) },
+    { id: 'kuendigung-eingang', name: 'Eingangsbestätigung der Kündigung', anlass: 'Sofort, wenn ein Mitglied in der App kündigt.', empfaenger: 'Mitglied', auto: true, recht: ['mitglieder'],
+      muster: () => memberMsg('mitglieder.kuendigung-eingang', sampleP, null, `Eingangsbestätigung Ihrer Kündigung – ${club().name}`, kuendLines(['Max Mustermann'], noticeDate())) },
+    { id: 'aenderung-bestaetigt', name: 'Mitteilung aus der App übernommen', anlass: 'Unter Mitglieder › Anträge, wenn eine Daten-, Namens- oder Bankänderung aus der App übernommen wird.', empfaenger: 'Mitglied', recht: ['mitglieder'],
+      muster: () => memberMsg('mitglieder.aenderung-bestaetigt', sampleP, null, `${KIND.daten} bestätigt – ${club().name}`, ACCEPT_LINES.daten),
+      vorschau: async (q, req) => {
+        const { c, p, d } = changeFor(q, req, ['daten', 'name', 'bank']);
+        if (!p.email) return [];
+        if (c.kind !== 'bank') return [memberMsg('mitglieder.aenderung-bestaetigt', p, c.member_id, acceptSubject(c), ACCEPT_LINES[c.kind], undefined, changeLog(c, req.user))];
+        const ref = store.mandateRefFor(p.member_no || String(c.member_id));
+        return [memberMsg('mitglieder.aenderung-bestaetigt', p, c.member_id, acceptSubject(c), bankLines(d.iban, ref), [{ filename: `SEPA-Mandat ${ref}.pdf`, content: await mandatePdf(c, d, p, ref) }], changeLog(c, req.user))];
+      } },
+    { id: 'aenderung-abgelehnt', name: 'Mitteilung aus der App abgelehnt', anlass: 'Unter Mitglieder › Anträge, wenn eine Mitteilung aus der App abgelehnt wird (mit Grund).', empfaenger: 'Mitglied', recht: ['mitglieder'],
+      muster: () => memberMsg('mitglieder.aenderung-abgelehnt', sampleP, null, `Ihre Mitteilung (${KIND.daten}) – ${club().name}`, rejectLines({ kind: 'daten', created_at: today() }, 'Die neue Adresse ist unvollständig.')),
+      vorschau: (q, req) => {
+        const { c, p } = changeFor(q, req, ['daten', 'name', 'bank', 'kuendigung']);
+        return p.email ? [memberMsg('mitglieder.aenderung-abgelehnt', p, c.member_id, `Ihre Mitteilung (${KIND[c.kind]}) – ${club().name}`, rejectLines(c, txt(q.reason, 300)), undefined, changeLog(c, req.user))] : [];
+      } });
 
   /* ================================================================ Mitglieder-App */
   function me(id) {
@@ -212,8 +260,7 @@ function register(sh) {
     const out = await sh.auskunft(id, { perms: ['mitglieder_bank', 'mitglieder_finanzen', 'mitglieder_dokumente'] });
     if (out.bankverbindung && out.bankverbindung.iban) out.bankverbindung = { ...out.bankverbindung, iban: sepa.maskIban(out.bankverbindung.iban) };
     const name = `Datenauskunft_${p.member_no || id}`;
-    const sent = await mailMember(id, `Deine Datenauskunft – ${club().name}`, ['anbei findest du alle Daten, die der Verein zu dir gespeichert hat (Auskunft nach Art. 15 DSGVO):', '',
-      '• als PDF zum Lesen', '• als Datei (JSON) zum Weiterverwenden', '', 'Die IBAN steht hier aus Sicherheitsgründen nur gekürzt. Fragen zur Auskunft beantwortet dir der Vorstand.'],
+    const sent = await mailMember('mitglieder.datenauskunft', id, `Deine Datenauskunft – ${club().name}`, AUSK_LINES,
       [{ filename: `${name}.pdf`, content: await pdf.auskunft(club(), out), contentType: 'application/pdf' }, { filename: `${name}.json`, content: JSON.stringify(out, null, 2), contentType: 'application/json' }]);
     if (!sent) return bad(res, 'Die E-Mail konnte gerade nicht verschickt werden. Bitte später noch einmal versuchen.');
     sentAusk.set(id, [...recent, Date.now()]);
@@ -256,7 +303,7 @@ function register(sh) {
     const date = noticeDate();
     const names = who.map(m => (personRow(m) || {}).name).filter(Boolean);
     db.prepare("INSERT INTO mv_change(member_id, kind, data) VALUES (?, 'kuendigung', ?)").run(id, JSON.stringify({ members: who, names, exit_date: date, reason: txt(b.reason, 300) || null, received: today() }));
-    const sent = await mailMember(id, `Eingangsbestätigung Ihrer Kündigung – ${club().name}`, [`Ihre Kündigung für ${names.join(', ')} ist am ${deD(today())} bei uns eingegangen.`, `Nach unserer Satzung endet die Mitgliedschaft voraussichtlich zum ${deD(date)}. Der Vorstand bestätigt den Austritt noch einmal.`]);
+    const sent = await mailMember('mitglieder.kuendigung-eingang', id, `Eingangsbestätigung Ihrer Kündigung – ${club().name}`, kuendLines(names, date));
     notifyBoard(`Mitglieder-App: Kündigung von ${p.name}`, [`${p.name} hat in der Mitglieder-App gekündigt (${names.join(', ')}).`, `Frühester Austritt nach Satzung: ${deD(date)}.`, b.reason ? `Grund: ${txt(b.reason, 300)}` : '', '', 'Bitte in der Verwaltung unter Mitglieder → Änderungen bestätigen.']);
     C.audit(null, 'Mitglieder-App: Kündigung eingereicht', names.join(', '));
     res.json({ ok: true, exit_date: date, mailed: sent });
@@ -334,14 +381,14 @@ function register(sh) {
       for (const k of Object.keys(d)) if (CHANGE_FIELDS.includes(k) && pick.includes(k)) fields[k] = d[k];
       if (fields.email && !mailOk(fields.email)) return bad(res, 'Die E-Mail-Adresse ist ungültig.');
       savePerson(c.member_id, fields, `${by} (aus der App)`);
-      mailLines = ['Ihre neuen Kontaktdaten haben wir übernommen. Danke für die Mitteilung!'];
+      mailLines = ACCEPT_LINES.daten;
     } else if (c.kind === 'name') {
       const fields = {};
       for (const k of ['first_name', 'last_name']) if (d[k]) fields[k] = one(d[k], 60);
       const before = personRow(c.member_id);
       savePerson(c.member_id, fields, `${by} (aus der App)`);
       sh.afterNameChange(c.member_id, before, { mode: b.name_change, holder: Boolean(b.holder_follow), bankPerm: req.user.perms.includes('mitglieder_bank'), by: `${by} (aus der App)`, user: req.user });
-      mailLines = ['Ihren neuen Namen haben wir übernommen. Danke für die Mitteilung!'];
+      mailLines = ACCEPT_LINES.name;
     } else if (c.kind === 'bank') {
       if (!req.user.perms.includes('mitglieder_bank')) return bad(res, 'Bankverbindungen übernehmen darf nur, wer das Recht „Bankdaten“ hat.', 403);
       const no = p.member_no || String(c.member_id);
@@ -352,9 +399,9 @@ function register(sh) {
         mandate_first_used = NULL, mandate_last_used = NULL, mandate_notified = NULL, mandate_revoked = NULL, updated_at = excluded.updated_at`).run(c.member_id, d.holder, d.iban, d.bic, d.bank, ref, sigDate, nowTs());
       if (p.payment !== 'lastschrift') savePerson(c.member_id, { payment: 'lastschrift' }, by);
       store.hist(c.member_id, `${by} (aus der App)`, 'Bankverbindung', null, `${sepa.maskIban(d.iban)}, Mandat ${ref}`);
-      const buf = await pdf.mandate(club(), { person: p, name: p.name, member_no: p.member_no, holder: d.holder, iban: d.iban, bic: d.bic, bank: d.bank, mandate_ref: ref, signed_at: d.signed_at, signature: c.signature, sha256: d.sha256 });
+      const buf = await mandatePdf(c, d, p, ref);
       try { saveDocument(c.member_id, buf, { kind: 'mandat', title: `SEPA-Mandat ${ref}.pdf`, filename: `SEPA-Mandat ${ref}.pdf`, user: by }); } catch (e) { console.error('Mandat speichern:', e.message); }
-      mailLines = [`Ihre neue Bankverbindung (IBAN ${sepa.maskIban(d.iban)}) haben wir übernommen.`, `Mandatsreferenz: ${ref}`, `Gläubiger-ID: ${S('creditor_id') || '–'}`, '', 'Künftige Lastschriften ziehen wir von diesem Konto ein. Das unterschriebene Mandat liegt bei.'];
+      mailLines = bankLines(d.iban, ref);
       attachments = [{ filename: `SEPA-Mandat ${ref}.pdf`, content: buf }];
     } else if (c.kind === 'kuendigung') {
       const date = fees.isDate(b.exit_date) ? b.exit_date : d.exit_date;
@@ -364,7 +411,7 @@ function register(sh) {
       mailRes = await sh.exitMail.afterExit(c.member_id, req.user, b.mail, { exit_date: date, notice_date: d.received || c.created_at.slice(0, 10), names: (d.members || [c.member_id]).map(personRow).filter(Boolean).map(sh.exitMail.fullName) }, 'Kündigung aus der Mitglieder-App bestätigt');
     }
     db.prepare("UPDATE mv_change SET status = 'übernommen', reviewed_by = ?, reviewed_at = ?, signature = CASE WHEN kind = 'bank' THEN NULL ELSE signature END WHERE id = ?").run(by, nowTs(), c.id);
-    const mailed = c.kind === 'kuendigung' ? Boolean(mailRes && mailRes.sent) : await mailMember(c.member_id, `${KIND[c.kind]} bestätigt – ${club().name}`, mailLines, attachments, { art: 'antrag', by: req.user, perm: c.kind === 'bank' ? 'mitglieder_bank' : undefined });   // Bankwechsel: im Verlauf nur mit dem Recht „Bankdaten“
+    const mailed = c.kind === 'kuendigung' ? Boolean(mailRes && mailRes.sent) : await mailMember('mitglieder.aenderung-bestaetigt', c.member_id, acceptSubject(c), mailLines, attachments, changeLog(c, req.user));
     C.audit(req.user, `Mitglied: ${KIND[c.kind]} aus der App übernommen`, c.kind === 'name' ? (personRow(c.member_id) || p).name : p.name);   // Namensänderung: der heutige Name, nicht der frühere
     res.json({ ok: true, mailed, ...(c.kind === 'kuendigung' ? { mail: mailRes } : {}) });
   }));
@@ -383,7 +430,7 @@ function register(sh) {
       C.audit(req.user, `Mitglied: ${KIND[c.kind]} abgelehnt`, `${p.name || ''} (gemeldet von ${c.created_by || '–'})`);
       return res.json({ ok: true });
     }
-    const mailed = (req.body || {}).notify === false ? false : await mailMember(c.member_id, `Ihre Mitteilung (${KIND[c.kind]}) – ${club().name}`, [`Ihre Mitteilung „${KIND[c.kind]}“ vom ${deD(c.created_at.slice(0, 10))} konnten wir leider nicht übernehmen.`, reason ? `Grund: ${reason}` : 'Bitte sprechen Sie uns kurz an.'], undefined, { art: 'antrag', by: req.user, perm: c.kind === 'bank' ? 'mitglieder_bank' : undefined });
+    const mailed = (req.body || {}).notify === false ? false : await mailMember('mitglieder.aenderung-abgelehnt', c.member_id, `Ihre Mitteilung (${KIND[c.kind]}) – ${club().name}`, rejectLines(c, reason), undefined, changeLog(c, req.user));
     C.audit(req.user, `Mitglied: ${KIND[c.kind]} aus der App abgelehnt`, p.name);
     res.json({ ok: true, mailed });
   }));

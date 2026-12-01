@@ -61,7 +61,7 @@ function render({ subject, text = undefined, card = undefined, preheader = undef
     cardHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;background:${soft};border:1px solid ${line};border-radius:12px;">
       <tr><td style="padding:16px 18px;">
         ${card.title ? `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:17px;font-weight:700;line-height:1.35;color:#1f2723;margin:0 0 ${rows.length ? 10 : 0}px;">${esc(card.title)}</div>` : ''}
-        ${rows.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.map(([k, v]) => String(v).length > 36   // langer Wert (Hinweis, Beschreibung): Bezeichnung darüber, Wert in voller Breite – nicht in der schmalen Spalte
+        ${rows.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.map(([k, v]) => String(v).length > 36 || String(k).length > 18   // langer Wert oder lange Bezeichnung (z. B. „Gläubiger-Identifikationsnummer“): Bezeichnung darüber, Wert in voller Breite – sonst wird die Karte am Handy breiter als der Bildschirm
           ? `<tr><td colspan="2" style="padding:6px 0 0;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13.5px;font-weight:400;line-height:1.45;color:#5b6660;">${esc(k)}</td></tr>
           <tr><td colspan="2" style="padding:2px 0 4px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14.5px;font-weight:600;line-height:1.45;color:#1f2723;">${esc(v)}</td></tr>`
           : `<tr>
@@ -82,6 +82,10 @@ function render({ subject, text = undefined, card = undefined, preheader = undef
       <td align="center" style="border-radius:12px;background:${c};"><a href="${esc(btn.url)}" style="display:block;padding:18px 16px;min-height:16px;font-family:${F};font-size:17px;font-weight:700;line-height:1.2;color:#ffffff;text-align:center;text-decoration:none;border-radius:12px;">${esc(btn.label || 'Öffnen')}</a></td></tr></table>${btn.note ? `<div style="margin:0 0 18px;font-family:${F};font-size:12.5px;line-height:1.45;color:#5b6660;text-align:center;">${esc(btn.note)}</div>` : ''}`
     : btn && /^https?:\/\//i.test(String(btn.url || '')) ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 6px;"><tr>
       <td style="border-radius:10px;background:${c};"><a href="${esc(btn.url)}" style="display:inline-block;padding:12px 20px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;line-height:1;color:#ffffff;text-decoration:none;border-radius:10px;">${esc(btn.label || 'Öffnen')}</a></td></tr></table>` : '';
+  /* Zwei (oder mehr) Knöpfe nebeneinander, z. B. „Ich komme“ / „Ich komme nicht“: card.buttons = [{ label, url, outline }] – outline = Umriss statt gefüllt */
+  const btns = card && Array.isArray(card.buttons) ? card.buttons.filter(b => b && b.label && /^https?:\/\//i.test(String(b.url || ''))).slice(0, 3) : [];
+  const btnsHtml = btns.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 18px;"><tr>${btns.map((b, i) => `${i ? '<td width="4%" style="width:4%;font-size:0;line-height:0;">&nbsp;</td>' : ''}
+      <td align="center" width="${Math.floor((100 - 4 * (btns.length - 1)) / btns.length)}%" style="border-radius:12px;${b.outline ? `background:#ffffff;border:2px solid ${c};` : `background:${c};border:2px solid ${c};`}"><a href="${esc(b.url)}" style="display:block;padding:14px 6px;font-family:${F};font-size:15px;font-weight:700;line-height:1.2;color:${b.outline ? c : '#ffffff'};text-align:center;text-decoration:none;border-radius:12px;">${esc(b.label)}</a></td>`).join('')}</tr></table>` : '';
   const pre = preheader || (card && card.title) || '';
   const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(subject)}</title>
 <style>.cw-user p{margin:0 0 14px}.cw-user h2{font-size:18px;margin:18px 0 8px}.cw-user h3{font-size:16px;margin:16px 0 6px}.cw-user ul,.cw-user ol{margin:0 0 14px;padding-left:22px}.cw-user blockquote{margin:0 0 14px;padding:2px 0 2px 14px;border-left:3px solid ${line};color:#5b6660}.cw-user hr{border:0;border-top:1px solid #edf1ef;margin:16px 0}.cw-user a{color:${c}}.cw-user img{max-width:100%;height:auto}.cw-user table{max-width:100%}.cw-user pre{white-space:pre-wrap}</style></head>
@@ -95,7 +99,7 @@ ${pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc
       <div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">${(() => { const top = wide && card.buttonTop;   // breiter Knopf gleich nach der Anrede
         const main = htmlBody != null ? `<div class="cw-user" style="font-size:15px;line-height:1.55;color:#1f2723;overflow-wrap:anywhere;word-break:break-word;">${htmlBody}</div>`
           : card && (card.before != null || card.after != null) ? body(card.before) + (top ? btnHtml : '') + stepsHtml + cardHtml + body(card.after) : stepsHtml + cardHtml + body(text);
-        return top ? main : main.includes('<!--SIG-->') ? main.replace('<!--SIG-->', btnHtml) : main + btnHtml; })()}</div></td></tr>
+        return top ? main : main.includes('<!--SIG-->') ? main.replace('<!--SIG-->', btnHtml + btnsHtml) : main + btnHtml + btnsHtml; })()}</div></td></tr>
     <tr><td style="padding:18px 26px 22px;border-top:1px solid #edf1ef;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;font-weight:400;line-height:1.5;color:#8a948f;">
       ${esc(require('./i18n').tr(footer || 'Diese Nachricht wurde automatisch von {0} verschickt.', lang)).split('{0}').join(esc(club))}</td></tr>
   </table>
@@ -103,4 +107,4 @@ ${pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc
   return { html, attachments: att };
 }
 
-module.exports = { render, esc };
+module.exports = { render, esc, logo };

@@ -1,6 +1,6 @@
 {
  "hinweis": "Erzeugt von werkzeuge/verwaltung-index.js – nicht von Hand bearbeiten",
- "version": "2.21.0",
+ "version": "2.23.0",
  "varianten": [
   {
    "wenn": {},
@@ -47,6 +47,20 @@
      {
       "key": "aw-einsaetze",
       "title": "Einsätze",
+      "perm": "arbeitseinsatz",
+      "group": {
+       "key": "arbeitseinsatz",
+       "label": "Dienste & Termine",
+       "icon": "arbeit",
+       "order": 3
+      }
+     }
+    ],
+    [
+     "registerPage",
+     {
+      "key": "aw-termine",
+      "title": "Termine",
       "perm": "arbeitseinsatz",
       "group": {
        "key": "arbeitseinsatz",
@@ -113,14 +127,20 @@
        "page": "aw-einsaetze",
        "btn": "+ Neuer Einsatz",
        "kind": "aktion",
-       "words": "Arbeitseinsatz Thekendienst Einzeltermin Termin"
+       "words": "Arbeitseinsatz Thekendienst Dienst Helfer"
       },
       {
        "label": "Termin mit Zu- und Absage anlegen",
-       "page": "aw-einsaetze",
-       "btn": "+ Neuer Einsatz",
+       "page": "aw-termine",
+       "btn": "+ Neuer Termin",
        "kind": "aktion",
-       "words": "Termin Weihnachtsfeier Versammlung Feier Einladung Zusage Absage Antwort Teilnehmerliste"
+       "words": "Termin Weihnachtsfeier Versammlung Feier Einladung Zusage Absage Antwort Teilnehmerliste Mitbringliste"
+      },
+      {
+       "label": "Mitglieder zu einem Termin einladen",
+       "page": "aw-termine",
+       "kind": "aktion",
+       "words": "Einladung einladen E-Mail Push Antwort-Link Abteilung eingeladen"
       },
       {
        "label": "Aufgabe anlegen und zuteilen",

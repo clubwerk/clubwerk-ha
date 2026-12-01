@@ -64,14 +64,40 @@ function register(sh) {
   A.get('/protocols/:id/signatures', P, (req, res) => sigsRes(res, db.prepare('SELECT * FROM sl_protocol WHERE id = ?').get(int(req.params.id))));
 
   /* ---------- E-Mail ---------- */
+  /** Mails des Moduls – dieselben für Versand, Vorschau und Muster (Mailarten schluessel.protokoll, schluessel.erinnerung). name: „Nachname, Vorname“ */
+  function protocolMail(to, name, no, buf, subject, intro) {
+    const club = ctx.getSetting('club_name', 'Verein'), cc = cfg().cc;
+    return { mailart: 'schluessel.protokoll', to, cc: cc || undefined, subject: `${subject} ${no} – ${club}`, vorschauName: name.split(', ').reverse().join(' '),
+      text: [`Guten Tag ${name.split(', ').reverse().join(' ')},`, '', intro, '', `Das Protokoll ${no} finden Sie als PDF im Anhang. Bitte bewahren Sie es auf.`, '', 'Viele Grüße', club].join('\n'),
+      attachments: buf ? [{ filename: `Schluessel-${no}.pdf`, content: buf }] : undefined };
+  }
+  function remindMail(to, name, pieces, due) {
+    const club = ctx.getSetting('club_name', 'Verein');
+    return { mailart: 'schluessel.erinnerung', to, subject: `Erinnerung: Schlüssel zurückgeben – ${club}`, vorschauName: name.split(', ').reverse().join(' '), text: [`Guten Tag ${name.split(', ').reverse().join(' ')},`, '',
+      `bitte geben Sie folgende Schlüssel des ${club} zurück: ${pieces}.`, due ? `Vereinbart war die Rückgabe bis ${deD(due)}.` : '', 'Melden Sie sich gern beim Vorstand, wenn Sie Fragen haben.', '', 'Viele Grüße', club].filter(x => x !== '').join('\n') };
+  }
+  const MUSTER_AN = 'max.mustermann@beispiel.de', mItems = [{ ident: 'H1', label: '3', name: 'Haupttor', opens: 'Tor zur Anlage' }, { ident: 'V2', label: '1', name: 'Vereinsheim', opens: 'Eingang, Küche' }];
+  ctx.hooks.mailArten = () => [
+    { id: 'protokoll', name: 'Protokoll zur Schlüsselübergabe', anlass: 'Nach jeder Ausgabe, Rücknahme, Verlustmeldung oder Stornierung (Einstellung „Protokoll per E-Mail“).', empfaenger: 'Empfänger/in, dazu die Kopie-Adresse', auto: true,
+      muster: async () => {
+        let buf = null;
+        try { buf = await pdf.build({ no: 'S-2026-042', at: nowTs(), kind: 'ausgabe', title: 'Schlüsselübergabe', club: clubInfo(), person: 'Mustermann, Max', contactShown: '', issuedBy: 'Erika Beispiel', items: mItems, extra: [['Rückgabe bis', 'unbefristet, spätestens beim Austritt'], ['Pfand', 'kein Pfand']], terms: renderTerms(''), sigs: [], sha256: '' }); } catch (e) { console.error('Schlüssel – Muster-PDF:', e.message); }
+        return protocolMail(MUSTER_AN, 'Mustermann, Max', 'S-2026-042', buf, 'Schlüsselübergabe', `Sie haben vom ${ctx.getSetting('club_name', 'Verein')} folgende Schlüssel erhalten: ${mItems.map(pieceText).join(', ')}.`);
+      } },
+    { id: 'erinnerung', name: 'Erinnerung: Schlüssel zurückgeben', anlass: 'Wenn die Verwaltung an die Rückgabe von Schlüsseln erinnert.', empfaenger: 'Person mit den Schlüsseln', recht: ['schluessel'],
+      muster: () => remindMail(MUSTER_AN, 'Mustermann, Max', mItems.map(pieceText).join(', '), today()),
+      vorschau: async p => {
+        const i = db.prepare('SELECT * FROM sl_issue WHERE id = ?').get(int(p.id));
+        if (!i || i.status !== 'ausgegeben') throw Object.assign(new Error('Diese Ausgabe ist nicht mehr offen.'), { status: 404 });
+        const to = await emailOf(i); if (!to) throw Object.assign(new Error('Zu dieser Person gibt es keine E-Mail-Adresse.'), { status: 400 });
+        return [remindMail(to, personName(i), openItems(itemsOf(i.id)).map(pieceText).join(', '), i.due)];
+      } },
+  ];
   async function mailProtocol(i, p, buf, subject, intro) {
     try {
       if (!cfg().mail_on || !ctx.mail.ready()) return false;
       const to = await emailOf(i); if (!to) return false;
-      const club = ctx.getSetting('club_name', 'Verein'), cc = cfg().cc;
-      await ctx.mail.send({ to, cc: cc || undefined, subject: `${subject} ${p.no} – ${club}`,
-        text: [`Guten Tag ${personName(i).split(', ').reverse().join(' ')},`, '', intro, '', `Das Protokoll ${p.no} finden Sie als PDF im Anhang. Bitte bewahren Sie es auf.`, '', 'Viele Grüße', club].join('\n'),
-        attachments: [{ filename: `Schluessel-${p.no}.pdf`, content: buf }] });
+      await ctx.mail.send(protocolMail(to, personName(i), p.no, buf, subject, intro));
       return true;
     } catch (e) { console.error('Schlüssel – Mail:', e.message); return false; }
   }
@@ -285,9 +311,7 @@ function register(sh) {
     const i = openIssue(req), items = openItems(itemsOf(i.id));
     const to = await emailOf(i); if (!to) throw fail('Zu dieser Person gibt es keine E-Mail-Adresse.');
     if (!ctx.mail.ready()) throw fail('Es ist noch kein Postfach eingerichtet (Einstellungen › Postfach).');
-    const club = ctx.getSetting('club_name', 'Verein');
-    await ctx.mail.send({ to, subject: `Erinnerung: Schlüssel zurückgeben – ${club}`, text: [`Guten Tag ${personName(i).split(', ').reverse().join(' ')},`, '',
-      `bitte geben Sie folgende Schlüssel des ${club} zurück: ${items.map(pieceText).join(', ')}.`, i.due ? `Vereinbart war die Rückgabe bis ${deD(i.due)}.` : '', 'Melden Sie sich gern beim Vorstand, wenn Sie Fragen haben.', '', 'Viele Grüße', club].filter(x => x !== '').join('\n') });
+    await ctx.mail.send(remindMail(to, personName(i), items.map(pieceText).join(', '), i.due));
     db.prepare('UPDATE sl_issue SET remind_at = ? WHERE id = ?').run(nowTs(), i.id);
     audit(req.user, 'Schlüssel: Erinnerung geschickt', who(i));
     return { ok: true };

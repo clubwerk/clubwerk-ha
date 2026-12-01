@@ -47,7 +47,7 @@ Die Karte sagt, was jetzt zu tun ist, und hat den passenden Knopf dazu. Der Weg 
 
 #### Überfällige Spiele
 
-Erscheint nur, wenn Spiele nach ihrer Frist noch offen sind. Pro Zeile schickt die Glocke eine **Erinnerung** (Push in die App und E-Mail, wenn die Mitgliederverwaltung eine Adresse kennt). „Alle erinnern“ erinnert alle auf einmal.
+Erscheint nur, wenn Spiele nach ihrer Frist noch offen sind. Pro Zeile schickt die Glocke eine **Erinnerung** (Push in die App und E-Mail, wenn die Mitgliederverwaltung eine Adresse kennt). „Alle erinnern“ erinnert alle auf einmal, **Vorschau** daneben zeigt vorher jede dieser E-Mails.
 
 #### Saison
 
@@ -106,6 +106,7 @@ Filter oben: **Offen**, **Überfällig**, **Gewertet** und **Alle**, je mit Zahl
 
 - **Wertung:** „Gespielt“ (Satz für Satz, z. B. 6:4 3:6 10:7), „Kampflos (w. o.)“ (dann wählt ihr den Gewinner), „Aufgabe“ (wer aufgegeben hat, plus der Stand) oder „Ausgefallen (zählt nicht)“.
 - **Erinnerung schicken:** Erinnert beide Spieler, solange das Spiel offen ist.
+- **Vorschau:** Die Vorschau zeigt die E-Mail genau so, wie sie ankommt (am Handy und am PC, hell und dunkel); „An mich senden“ schickt sie als Testmail an deine eigene Adresse.
 - **Ergebnis löschen:** Das Spiel ist danach wieder offen.
 
 Unmögliche Ergebnisse (6:5, 8:5, Match-Tiebreak 9:7 …) lehnt Clubwerk ab. Spieler können ihr Ergebnis nur einmal selbst eintragen; korrigieren könnt danach nur ihr. Ist die Saison abgeschlossen, lässt sich nichts mehr ändern.

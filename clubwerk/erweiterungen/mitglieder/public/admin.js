@@ -150,6 +150,26 @@
     return d;
   }
   const pickFile = accept => window.CWPick.file(accept);   // Dateifeld im DOM (iOS-Safari), siehe theme-init.js
+  /* ---------- E-Mail-Vorschau (zentraler Baustein GK.mailVorschau, Server src/mailarten.js – genau die Mail, die gleich rausgeht) ---------- */
+  const ART = k => 'mitglieder.' + k;
+  /** Knopf „Vorschau“ in einem Fenster: die E-Mail erscheint darunter im selben Fenster – Eingaben bleiben erhalten. opts() bei jedem Klick neu (z. B. mit dem eingetragenen Grund) */
+  function mailPrevIn(btn, host, opts) {
+    if (!btn || !host) return;
+    btn.onclick = () => { host.classList.remove('hidden'); $('dialog').classList.add('wide'); GK.mailVorschau.einbetten(host, opts()); };
+  }
+  /** Rückfrage mit Vorschau der E-Mail: { title, text, reason (Beschriftung des Grund-Felds), ok, danger, art, params(grund) } → null | { reason } */
+  /* Vorschau steht vor „Abbrechen“: ein roter Knopf (Ablehnen) hat links nur den unauffälligen „Abbrechen“ neben sich (Prüfstand-Regel B-4) */
+  function mailAsk(o) {
+    return new Promise(resolve => {
+      dialog(`<h2>${esc(GK.T(o.title))}</h2>${o.text ? `<p class="muted" style="white-space:pre-line;margin-top:0">${esc(GK.T(o.text))}</p>` : ''}
+        ${o.reason ? `<label class="f">${esc(GK.T(o.reason))}<input id="maWhy" maxlength="300"></label>` : ''}<div id="maMv" class="hidden" style="margin-top:14px"></div>
+        <div class="btns"><button class="btn" id="maPrev" type="button">Vorschau</button><button class="btn ghost" id="maX" type="button">Abbrechen</button><button class="btn ${o.danger ? 'danger' : 'primary'}" id="maOk" type="button">${esc(GK.T(o.ok))}</button></div>`);
+      const why = () => ($('maWhy') ? $('maWhy').value : '');
+      mailPrevIn($('maPrev'), $('maMv'), () => ({ art: o.art, params: o.params(why()) }));
+      $('maX').onclick = () => { closeDialog(); resolve(null); };
+      $('maOk').onclick = () => { const r = { reason: why() }; closeDialog(); resolve(r); };
+    });
+  }
   /** Rückfrage im selben Fenster (kein zweites Fenster): Titel, Text und Knopf; „Abbrechen“ führt zurück.
    *  o.safe: harmloser Schritt (grüner Knopf statt rot), o.html: Felder unter dem Text (z. B. ein Datum) */
   function confirmIn(title, text, okLabel, onOk, back, o = {}) {
@@ -456,7 +476,7 @@
   /** Vor- oder Nachname geändert (Stammdaten speichern, Namensänderung aus der App übernehmen): Namensänderung – der bisherige Name bleibt als
    *  „früherer Name“ – oder nur eine Korrektur? Heißt der Kontoinhaber bisher genau so (holder, nur mit dem Recht „Bankdaten“): „auch ändern?“
    *  was/now: { first, last } – angezeigt als „Nachname, Vorname“ (Bisher | Neu wie beim Umzug) · → { name_change, holder_follow } oder null bei Abbruch */
-  function askName(title, was, now, holder, okLabel = 'Speichern') {
+  function askName(title, was, now, holder, okLabel = 'Speichern', mail = null) {   // mail: { art, params } – Knopf „Vorschau“ der E-Mail an das Mitglied
     return new Promise(resolve => {
       const lf = n => [n.last, n.first].filter(Boolean).join(', ') || '–', newName = [now.first, now.last].filter(Boolean).join(' ');
       dialog(`<h2>${esc(GK.T(title))}</h2>
@@ -464,7 +484,9 @@
         <div class="mv-tkopts"><label class="chk"><input type="radio" name="nmKind" value="aenderung" checked><span><b>Namensänderung</b><br><span class="muted s">Zum Beispiel nach Hochzeit oder Scheidung. Der bisherige Name bleibt als „früherer Name“ beim Mitglied, die Suche findet es auch darunter.</span></span></label>
           <label class="chk"><input type="radio" name="nmKind" value="korrektur"><span><b>Korrektur</b><br><span class="muted s">Nur ein Tippfehler. Es wird kein früherer Name gemerkt. Soll ein bisheriger Name gar nicht mehr erscheinen: als Namensänderung speichern und danach unter „Frühere Namen“ entfernen.</span></span></label></div>
         ${holder ? `<h4 class="mv-sub" style="margin-top:18px">Konto &amp; Mandat</h4><div class="mv-tkopts"><label class="chk"><input type="checkbox" id="nmHolder" checked><span><b>Kontoinhaber auch auf den neuen Namen ändern?</b><br><span class="muted s" translate="no">${esc(holder)} → ${esc(newName)}</span><br><span class="muted s">Mandatsreferenz und Mandat bleiben gültig, es braucht kein neues Mandat.</span></span></label></div>` : ''}
-        <div class="btns"><button class="btn ghost" id="nmX" type="button">Abbrechen</button><button class="btn primary" id="nmOk" type="button">${esc(GK.T(okLabel))}</button></div>`);
+        ${mail ? '<div id="nmMv" class="hidden" style="margin-top:14px"></div>' : ''}
+        <div class="btns"><button class="btn ghost" id="nmX" type="button">Abbrechen</button>${mail ? '<button class="btn" id="nmPrev" type="button">Vorschau</button>' : ''}<button class="btn primary" id="nmOk" type="button">${esc(GK.T(okLabel))}</button></div>`);
+      if (mail) mailPrevIn($('nmPrev'), $('nmMv'), () => mail);
       $('nmX').onclick = () => { closeDialog(); resolve(null); };
       $('nmOk').onclick = () => { const r = { name_change: ($('dialog').querySelector('[name=nmKind]:checked') || {}).value || 'aenderung', holder_follow: Boolean($('nmHolder') && $('nmHolder').checked) }; closeDialog(); resolve(r); };
     });
@@ -659,9 +681,14 @@
         <p>${esc(GK.T('An {0}', [w.to]))}${w.via ? ` ${esc(GK.T('(Oberhaupt)'))}` : ''}.${w.last ? ` ${esc(GK.T('Zuletzt gesendet am {0}.', [deTime(w.last.at)]))}` : ''}</p>
         ${w.app.ok || !/Adresse der Mitglieder-App|nicht verfügbar/.test(w.app.reason) ? `<div class="mv-cons"><label class="chk" style="align-items:flex-start"><input type="checkbox" id="wlApp" ${w.app.ok ? '' : 'disabled'} style="margin-top:3px;flex:none"> <span><b>Einladung zur Mitglieder-App mitsenden</b><br><span class="muted s">${esc(w.app.ok ? GK.T('Persönlicher Link zum Freischalten am Handy – ein schon gekoppeltes Handy verliert den Zugang.') : w.app.reason)}</span></span></label>
           <label class="chk" id="wlGuideL" style="display:none;margin-left:30px"><input type="checkbox" id="wlGuide" checked> Anleitung als PDF anhängen</label></div>` : ''}
-        <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="wlOk">Senden</button></div>`);
+        <div id="wlMv" class="hidden" style="margin-top:14px"></div>
+        <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn" id="wlPrev" type="button">Vorschau</button><button class="btn primary" id="wlOk">Senden</button></div>`);
       $('c').onclick = closeDialog;
-      if ($('wlApp')) $('wlApp').onchange = () => { $('wlGuideL').style.display = $('wlApp').checked ? '' : 'none'; };
+      const wlOpts = () => ({ art: ART('willkommen'), params: { id: p.id, app: Boolean($('wlApp') && $('wlApp').checked), guide: Boolean($('wlGuide') && $('wlGuide').checked) } });
+      mailPrevIn($('wlPrev'), $('wlMv'), wlOpts);
+      const wlAgain = () => { if (!$('wlMv').classList.contains('hidden')) GK.mailVorschau.einbetten($('wlMv'), wlOpts()); };
+      if ($('wlGuide')) $('wlGuide').onchange = wlAgain;
+      if ($('wlApp')) $('wlApp').onchange = () => { $('wlGuideL').style.display = $('wlApp').checked ? '' : 'none'; wlAgain(); };
       $('wlOk').onclick = () => GK.busy($('wlOk'), async () => {
         try { const x = await api(`member/${p.id}/welcome`, 'POST', { app: Boolean($('wlApp') && $('wlApp').checked), guide: Boolean($('wlGuide') && $('wlGuide').checked) }); closeDialog(); toast(GK.T(x.app ? 'Willkommens-E-Mail mit Einladung zur App an {0} geschickt.' : 'Willkommens-E-Mail an {0} geschickt.', [x.to])); welcomeCard(box, p).catch(fail); }
         catch (e) { fail(e); }
@@ -1100,11 +1127,13 @@
       <p class="muted s" id="xmTo" style="margin:6px 0 0"></p>
       <div id="xmEdit" class="mv-grid" style="--c:1;margin-top:10px;display:none">
         <label class="f">Betreff<input id="xmSub" maxlength="200" translate="no"></label>
-        <label class="f">Text<textarea id="xmTxt" style="min-height:180px" maxlength="6000" translate="no"></textarea></label></div>`;
+        <label class="f">Text<textarea id="xmTxt" style="min-height:180px" maxlength="6000" translate="no"></textarea></label></div>
+      <div class="row" id="xmPrevRow" style="margin-top:10px"><button class="btn small" id="xmPrev" type="button">Vorschau der E-Mail</button></div><div id="xmMv" class="hidden" style="margin-top:10px"></div>`;
     const q = s => box.querySelector(s), mode = () => (q('input[name=xmMode]:checked') || {}).value || 'standard';
+    mailPrevIn(q('#xmPrev'), q('#xmMv'), () => ({ art: ART('austritt'), params: { id: memberId, ...ctxOf(), ...(mode() === 'custom' ? { subject: q('#xmSub').value, text: q('#xmTxt').value } : {}) } }));
     let edited = false, data = null;
     q('#xmSub').oninput = q('#xmTxt').oninput = () => { edited = true; };
-    const show = () => { q('#xmEdit').style.display = mode() === 'custom' ? '' : 'none'; };
+    const show = () => { q('#xmEdit').style.display = mode() === 'custom' ? '' : 'none'; q('#xmPrevRow').style.display = mode() === 'none' ? 'none' : ''; if (mode() === 'none') q('#xmMv').classList.add('hidden'); };
     box.querySelectorAll('input[name=xmMode]').forEach(r => { r.onchange = () => { show(); if (mode() === 'custom' && !edited) load(); }; });
     async function load() {
       try {
@@ -1466,7 +1495,17 @@
     el.querySelectorAll('[data-ap]').forEach(b => { b.onclick = () => reviewApplication(+b.dataset.ap, () => showApplications(el).catch(fail)); });
     el.querySelectorAll('[data-acode]').forEach(b => { b.onclick = async () => { try { const r = await api(`applications/${b.dataset.acode}/code`, 'POST', {}); showCode(r.code); } catch (e) { fail(e); } }; });
     el.querySelectorAll('[data-cok]').forEach(b => { b.onclick = () => acceptChange(changes.find(c => c.id === +b.dataset.cok), () => { loadMeta().then(() => showApplications(el)).catch(fail); }); });
-    el.querySelectorAll('[data-cno]').forEach(b => { b.onclick = async () => { const cc = changes.find(c => c.id === +b.dataset.cno); const r = await askText(cc && cc.kind === 'bescheinigung' ? `Bescheinigung ${cc.cert.year} für ${GK.lastFirst(cc.name)} ablehnen?\n${cc.cert.to ? GK.T('Das Familienoberhaupt bekommt eine E-Mail mit dem Grund (optional):') : GK.T('Das Mitglied bekommt eine E-Mail mit dem Grund (optional):')}` : cc && cc.scope ? `${cc.label} ablehnen?${cc.kind === 'eintritt' ? '\nDas angelegte Mitglied wird wieder entfernt.' : ''}\nGrund (nur intern, optional):` : 'Änderung ablehnen?\nDas Mitglied bekommt eine E-Mail mit dem Grund (optional):', ''); if (r == null) return; try { await api(`changes/${b.dataset.cno}/reject`, 'POST', { reason: r }); toast('Abgelehnt.'); showApplications(el).catch(fail); } catch (e) { fail(e); } }; });
+    el.querySelectorAll('[data-cno]').forEach(b => { b.onclick = async () => { const cc = changes.find(c => c.id === +b.dataset.cno);
+      // Ablehnen mit E-Mail an das Mitglied: Rückfrage mit Grund und Vorschau der E-Mail (Meldungen der Abteilungsleitung gehen nur intern)
+      if (cc && !cc.scope) {
+        const cert = cc.kind === 'bescheinigung';
+        const a = await mailAsk({ title: cert ? GK.T('Bescheinigung {0} für {1} ablehnen?', [cc.cert.year, GK.lastFirst(cc.name)]) : GK.T('Änderung ablehnen?'), text: cert && cc.cert.to ? 'Das Familienoberhaupt bekommt eine E-Mail mit dem Grund.' : 'Das Mitglied bekommt eine E-Mail mit dem Grund.',
+          reason: 'Grund (optional)', ok: 'Ablehnen', danger: true, art: ART(cert ? 'bescheinigung-abgelehnt' : 'aenderung-abgelehnt'), params: why => ({ change: cc.id, reason: why }) });
+        if (!a) return;
+        try { await api(`changes/${b.dataset.cno}/reject`, 'POST', { reason: a.reason }); toast('Abgelehnt.'); showApplications(el).catch(fail); } catch (e) { fail(e); }
+        return;
+      }
+      const r = await askText(cc && cc.kind === 'bescheinigung' ? `Bescheinigung ${cc.cert.year} für ${GK.lastFirst(cc.name)} ablehnen?\n${cc.cert.to ? GK.T('Das Familienoberhaupt bekommt eine E-Mail mit dem Grund (optional):') : GK.T('Das Mitglied bekommt eine E-Mail mit dem Grund (optional):')}` : cc && cc.scope ? `${cc.label} ablehnen?${cc.kind === 'eintritt' ? '\nDas angelegte Mitglied wird wieder entfernt.' : ''}\nGrund (nur intern, optional):` : 'Änderung ablehnen?\nDas Mitglied bekommt eine E-Mail mit dem Grund (optional):', ''); if (r == null) return; try { await api(`changes/${b.dataset.cno}/reject`, 'POST', { reason: r }); toast('Abgelehnt.'); showApplications(el).catch(fail); } catch (e) { fail(e); } }; });
   }
   const SRC = { verwaltung: 'Verwaltung', tablet: 'Tablet', online: 'online' };
   const ARCH_ST = { 'übernommen': ['g', 'übernommen'], abgelehnt: ['', 'abgelehnt'], 'zurückgezogen': ['', 'zurückgezogen'] };
@@ -1627,15 +1666,18 @@
         <div class="err" id="ceErr"></div>`}
       </div></div>
       <div class="preview"><iframe src="${BASE}changes/${c.id}/preview.pdf" title="Vorschau der Bescheinigung"></iframe></div></div>
-      <div class="btns">${can ? `<button class="btn danger" id="ceNo" style="margin-right:auto">Ablehnen</button><button class="btn ghost" id="c">Später</button><button class="btn primary" id="ceOk" ${x.stamp ? '' : 'disabled'}>Unterschreiben & senden</button>` : '<button class="btn primary" id="c">Schließen</button>'}</div>`, true);
+      ${can && x.mail ? '<div id="ceMv" class="hidden" style="margin-top:14px"></div>' : ''}
+      <div class="btns">${can ? `<button class="btn danger" id="ceNo" style="margin-right:auto">Ablehnen</button>${x.mail ? '<button class="btn" id="cePrev" type="button">Vorschau der E-Mail</button>' : ''}<button class="btn ghost" id="c">Später</button><button class="btn primary" id="ceOk" ${x.stamp ? '' : 'disabled'}>Unterschreiben & senden</button>` : '<button class="btn primary" id="c">Schließen</button>'}</div>`, true);
     $('c').onclick = closeDialog;
     if (!can) return;
+    mailPrevIn($('cePrev'), $('ceMv'), () => ({ art: ART('bescheinigung'), params: { change: c.id } }));
     const pad = window.CWSign.mount($('ceSig'));
     document.querySelector('[data-sg-clr="ceSig"]').onclick = () => pad.clear();
     $('ceNo').onclick = () => {
-      $('dialog').innerHTML = `<h2>Bescheinigung ablehnen?</h2><p class="muted s" style="margin-top:0"><span translate="no">${esc(GK.lastFirst(c.name))} · ${esc(x.year)}</span><br>${x.to ? 'Das Familienoberhaupt bekommt eine E-Mail mit dem Grund.' : 'Das Mitglied bekommt eine E-Mail mit dem Grund.'}</p><label class="f">Grund<input id="ceWhy" maxlength="300" placeholder="z. B. Im Jahr 2025 noch kein Mitglied"></label>
-        <div class="btns"><button class="btn ghost" id="cfX">Zurück</button><button class="btn danger" id="cfOk">Ablehnen</button></div>`;
+      $('dialog').innerHTML = `<h2>Bescheinigung ablehnen?</h2><p class="muted s" style="margin-top:0"><span translate="no">${esc(GK.lastFirst(c.name))} · ${esc(x.year)}</span><br>${x.to ? 'Das Familienoberhaupt bekommt eine E-Mail mit dem Grund.' : 'Das Mitglied bekommt eine E-Mail mit dem Grund.'}</p><label class="f">Grund<input id="ceWhy" maxlength="300" placeholder="z. B. Im Jahr 2025 noch kein Mitglied"></label>${x.mail ? '<div id="ceNoMv" class="hidden" style="margin-top:14px"></div>' : ''}
+        <div class="btns">${x.mail ? '<button class="btn" id="ceNoPrev" type="button">Vorschau</button>' : ''}<button class="btn ghost" id="cfX">Zurück</button><button class="btn danger" id="cfOk">Ablehnen</button></div>`;
       $('cfX').onclick = () => certDialog(c, after);
+      mailPrevIn($('ceNoPrev'), $('ceNoMv'), () => ({ art: ART('bescheinigung-abgelehnt'), params: { change: c.id, reason: val('ceWhy') } }));
       $('cfOk').onclick = () => GK.busy($('cfOk'), async () => { try { const r = await api(`changes/${c.id}/reject`, 'POST', { reason: val('ceWhy') }); closeDialog(); toast(r.mailed ? 'Abgelehnt – das Mitglied hat eine E-Mail bekommen.' : 'Abgelehnt.'); after(); } catch (e) { fail(e); } });
     };
     // Pflichtfelder vorab prüfen: Meldung direkt am Feld (GK.formError) – gleiche Texte wie am Server. Gelesen wird der Feldwert selbst, auch nach Autofill ohne input-Ereignis.
@@ -1667,12 +1709,13 @@
       return;
     }
     if (c.kind === 'daten') {
-      if (!await ask(`Änderung von ${c.name} übernehmen?\n\n${c.rows.map(r => `${FIELD[r.field] || r.field}: ${r.old || '–'} → ${r.new || '–'}`).join('\n')}`, { ok: 'Übernehmen', danger: false })) return;
+      if (!await mailAsk({ title: GK.T('Änderung von {0} übernehmen?', [GK.lastFirst(c.name)]), text: c.rows.map(r => `${GK.T(FIELD[r.field] || r.field)}: ${r.old || '–'} → ${r.new || '–'}`).join('\n'), ok: 'Übernehmen',
+        art: ART('aenderung-bestaetigt'), params: () => ({ change: c.id }) })) return;
       try { await api(`changes/${c.id}/accept`, 'POST', {}); toast('Übernommen.'); after(); } catch (e) { fail(e); }
       return;
     }
     if (c.kind === 'name') {
-      const nm = await askName(GK.T('Namensänderung von {0}', [GK.lastFirst(c.name)]), c.names.old, c.names.new, c.holder && c.holder.old, 'Übernehmen');
+      const nm = await askName(GK.T('Namensänderung von {0}', [GK.lastFirst(c.name)]), c.names.old, c.names.new, c.holder && c.holder.old, 'Übernehmen', { art: ART('aenderung-bestaetigt'), params: { change: c.id } });
       if (nm === null) return;
       try { await api(`changes/${c.id}/accept`, 'POST', nm); toast('Übernommen.'); after(); } catch (e) { fail(e); }
       return;
@@ -1681,8 +1724,10 @@
       dialog(`<h2>Neue Bankverbindung von ${esc(c.name)}</h2><table class="tbl mv-diff"><tr><th>Feld</th><th>bisher</th><th>neu</th></tr>${c.rows.map(r => `<tr><td>${esc(FIELD[r.field] || r.field)}</td><td>${esc(r.old || '–')}</td><td><b>${esc(r.new || '–')}</b></td></tr>`).join('')}</table>
         <p style="margin:14px 0 6px">Unterschrift (${deTime(c.signed_at)}):</p><img class="mv-sig" src="${BASE}changes/${c.id}/signature" alt="Unterschrift">
         <p class="muted s">Beim Übernehmen entsteht ein neues SEPA-Mandat mit neuer Referenz (Erstlastschrift). Das unterschriebene Mandat wird als PDF abgelegt und dem Mitglied geschickt.</p>
-        <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="cbOk">Übernehmen</button></div>`);
+        <div id="cbMv" class="hidden" style="margin-top:14px"></div>
+        <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn" id="cbPrev" type="button">Vorschau</button><button class="btn primary" id="cbOk">Übernehmen</button></div>`);
       $('c').onclick = closeDialog;
+      mailPrevIn($('cbPrev'), $('cbMv'), () => ({ art: ART('aenderung-bestaetigt'), params: { change: c.id } }));
       $('cbOk').onclick = () => GK.busy($('cbOk'), async () => { try { await api(`changes/${c.id}/accept`, 'POST', {}); closeDialog(); toast('Neue Bankverbindung übernommen.'); after(); } catch (e) { fail(e); } });
       return;
     }
@@ -2108,15 +2153,17 @@
     dialog(`<h2>${k.kind === 'getraenke' ? 'Verkaufs-Einzug' : 'Einzug'} zum ${deDate(k.collection_date)}</h2>
       ${fresh ? `<div class="banner g"><span>Einzug erstellt${k.kind === 'getraenke' ? ', die Verkaufskonten sind abgerechnet' : ''}. Jetzt <b>1.</b> die Vorabinformation verschicken, <b>2.</b> die SEPA-Datei herunterladen und im Online-Banking hochladen. Kam nach 1–2 Wochen nichts zurück: „Zahlung erfolgt“.</span></div>` : ''}
       <div class="row" style="gap:6px;margin:-4px 0 12px">${pill(k.status === 'gebucht' ? ['g', 'verbucht'] : k.status === 'verworfen' ? ['', 'verworfen'] : ['a', 'erstellt'])}<span class="pill">${k.count} Lastschriften · ${euro(k.cents)}</span>${k.prenotified_at ? `<span class="pill g">Vorabinfo ${deTime(k.prenotified_at)}</span>` : '<span class="pill a">Vorabinfo fehlt</span>'}</div>
-      <div class="toolbar"><a class="btn primary" href="${BASE}collections/${id}/xml" download>SEPA-Datei herunterladen</a><button class="btn" id="kMail">Vorabinformation per E-Mail</button><a class="btn" href="${BASE}collections/${id}/letters.pdf" target="_blank">Briefe für Mitglieder ohne E-Mail</a>
+      <div class="toolbar"><a class="btn primary" href="${BASE}collections/${id}/xml" download>SEPA-Datei herunterladen</a><button class="btn" id="kMail">Vorabinformation per E-Mail</button>${k.rows.some(r => r.email) ? '<button class="btn" id="kPrev" type="button">Vorschau der Vorabinformation</button>' : ''}<a class="btn" href="${BASE}collections/${id}/letters.pdf" target="_blank">Briefe für Mitglieder ohne E-Mail</a>
         ${open ? '<button class="btn" id="kBooked">Zahlung erfolgt (alle ohne Rücklastschrift)</button><button class="btn danger" id="kDel">Verwerfen</button>' : ''}</div>
       ${open ? '<p class="muted s" style="margin:0 0 10px">Erst buchen, wenn keine Rücklastschrift mehr kommt (meist nach 1–2 Wochen). Rückläufer vorher unten beim Zahler erfassen. Einzelne Posten lassen sich auch unter „Offene Posten → Im Einzug“ buchen.</p>' : ''}
       <div class="scroll" style="max-height:56vh"><table class="tbl kompakt k-name-voll"><tr><th>Zahler</th><th>E-Mail</th><th>Posten</th><th class="r">Betrag</th><th></th></tr>
         ${k.rows.map(r => `<tr class="${r.returned ? 'off' : ''}"><td><b>${esc(GK.lastFirst(r.name))}</b>${r.member_no ? `<div class="muted s">Nr. ${esc(r.member_no)}</div>` : ''}</td><td class="s">${esc(r.email || '–')}</td><td class="s" translate="no">${esc(r.texts)}</td><td class="r">${euro(r.cents)}</td>
           <td class="r">${k.status !== 'verworfen' ? `<button class="btn small danger" data-ret="${r.member_id}">Rücklastschrift</button>` : ''}</td></tr>`).join('')}
         ${k.returnedOnly.map(r => `<tr class="off"><td><b>${esc(GK.lastFirst(r.name))}</b></td><td></td><td class="s">zurückgebucht</td><td></td><td></td></tr>`).join('')}</table></div>
+      <div id="kMv" class="hidden" style="margin-top:14px"></div>
       <div class="btns"><button class="btn primary" id="c">Schließen</button></div>`, true);
     $('c').onclick = () => { closeDialog(); again(); };
+    mailPrevIn($('kPrev'), $('kMv'), () => ({ art: ART('vorabinfo'), params: { collection: id } }));
     const back = () => collectionDetail(id, again).catch(fail);
     $('kMail').onclick = () => confirmIn(`Vorabinformation an ${k.rows.filter(r => r.email).length} Zahler schicken?`, `Jede/r bekommt Betrag, Termin, Mandatsreferenz und Gläubiger-ID.${k.rows.some(r => !r.email) ? ` ${k.rows.filter(r => !r.email).length} ohne E-Mail – für sie gibt es die Briefe als PDF.` : ''}`, 'Senden', async () => {
       try { const r = await api(`collections/${id}/prenotify`, 'POST', {}); toast(`${r.sent} E-Mails verschickt${r.missing.length ? `, ${r.missing.length} ohne E-Mail` : ''}${r.failed.length ? `, ${r.failed.length} fehlgeschlagen` : ''}.`, r.failed.length > 0); back(); } catch (e) { fail(e); }
@@ -2160,10 +2207,10 @@
     const lv = d.levels.map((l, i) => `${esc(T(l.title))} ${esc(T(i ? '{0} Tage danach' : '{0} Tage nach Fälligkeit', [l.days]))}${l.fee_cents ? ` (${euro(l.fee_cents)})` : ''}`).join(' · ');
     const head = (h, btns) => `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0;flex:1 1 180px;min-width:0;line-height:1.25">${h}</h3>${btns ? `<div class="row">${btns}</div>` : ''}</div>`;
     el.innerHTML = `${warn ? `<div class="banner a"><span>${esc(warn)}</span></div>` : hint ? `<div class="banner g"><span>${esc(hint)}</span></div>` : ''}
-      <div class="card">${head('Rechnungen (Zahlungsart Rechnung/bar)', `<button class="btn" id="iSend" ${payers.length ? '' : 'disabled'}>Ausgewählte per E-Mail senden</button>`)}
+      <div class="card">${head('Rechnungen (Zahlungsart Rechnung/bar)', `<button class="btn" id="iPrev" ${payers.length ? '' : 'disabled'}>Vorschau</button><button class="btn" id="iSend" ${payers.length ? '' : 'disabled'}>Ausgewählte per E-Mail senden</button>`)}
         ${payers.length ? `<table class="tbl kompakt"><tr><th>Zahler</th><th class="r">Posten</th><th class="r">offen</th><th></th></tr>${payers.map(p => `<tr><td><label class="chk"><input type="checkbox" data-inv="${p.id}" checked aria-label="auswählen"> <b>${esc(GK.lastFirst(p.name))}</b></label>${p.blocked ? ' <span class="pill a">nach 2 Rücklastschriften</span>' : ''}</td><td class="r k-lbl" data-label="Posten">${p.n}</td><td class="r">${euro(p.cents)}</td>
           <td class="r"><a class="btn small" href="${BASE}invoice.pdf?member=${p.id}" target="_blank">PDF</a></td></tr>`).join('')}</table>` : '<p class="empty">Keine offenen Rechnungen.</p>'}</div>
-      <div class="card">${head('Mahnungen – jetzt fällig', `<button class="btn" id="dPdf" ${letters.length ? '' : 'disabled'}>Briefe als PDF</button><button class="btn primary" id="dSend" ${mails.length ? '' : 'disabled'}>E-Mails senden</button>`)}
+      <div class="card">${head('Mahnungen – jetzt fällig', `<button class="btn" id="dPdf" ${letters.length ? '' : 'disabled'}>Briefe als PDF</button><button class="btn" id="dPrev" ${mails.length ? '' : 'disabled'}>Vorschau</button><button class="btn primary" id="dSend" ${mails.length ? '' : 'disabled'}>E-Mails senden</button>`)}
         ${d.due.length ? `<table class="tbl kompakt"><tr><th>Zahler und Schreiben</th><th>fällig seit</th><th class="r">Posten</th><th class="r">offen</th><th class="r">Gebühr</th><th></th></tr>
           ${d.due.map(x => `<tr><td><label class="chk" style="align-items:flex-start"><input type="checkbox" data-dun="${x.member_id}" checked aria-label="auswählen" style="margin-top:2px"> <span><b>${esc(GK.lastFirst(x.name))}</b>${x.email ? '' : ' <span class="pill a">Brief</span>'}<span class="muted s" style="display:block;font-weight:400">${esc(x.title)}</span></span></label></td>
             <td class="nw k-lbl" data-label="seit">${deDate(x.oldest)}</td><td class="r k-lbl" data-label="Posten">${x.items.filter(i => i.cents > 0).length}</td><td class="r k-lbl" data-label="offen">${euro(x.net)}</td><td class="r k-lbl" data-label="Gebühr">${money(x.fee)}</td>
@@ -2179,7 +2226,7 @@
     const sel = () => [...el.querySelectorAll('[data-dun]')].filter(c => c.checked).map(c => d.due.find(x => x.member_id === +c.dataset.dun));
     const upd = () => {
       const s2 = sel(), m = s2.filter(x => x.email).length, l = s2.filter(x => !x.email);
-      $('dSend').disabled = !m; $('dSend').textContent = m ? `E-Mails senden (${m})` : 'E-Mails senden';
+      $('dSend').disabled = !m; $('dPrev').disabled = !m; $('dSend').textContent = m ? `E-Mails senden (${m})` : 'E-Mails senden';
       $('dPdf').disabled = !l.length; $('dPdf').textContent = l.length ? `Briefe als PDF (${l.length})` : 'Briefe als PDF';
     };
     el.querySelectorAll('[data-dun]').forEach(c => { c.onchange = upd; }); upd();
@@ -2201,6 +2248,9 @@
         $('dPrinted').onclick = () => GK.busy($('dPrinted'), async () => { try { const r = await api('dunning/printed', 'POST', { items: items(list) }); closeDialog(); after(r, `${r.done} ${r.done === 1 ? 'Brief' : 'Briefe'} gebucht`); again(); } catch (x) { fail(x); } });
       }, 400, $('dPdf'));
     };
+    $('dPrev').onclick = () => { const list = sel().filter(x => x.email); if (list.length) GK.mailVorschau({ art: ART('mahnung'), params: { ids: list.map(x => x.member_id) }, titel: GK.T('Vorschau: Mahnungen') }).catch(fail); };
+    const invIds = () => [...el.querySelectorAll('[data-inv]')].filter(c => c.checked).map(c => +c.dataset.inv);
+    $('iPrev').onclick = () => { const ids = invIds(); if (ids.length) GK.mailVorschau({ art: ART('rechnung'), params: { member_ids: ids }, titel: GK.T('Vorschau: Rechnungen') }).catch(fail); };
     $('iSend').onclick = async () => {
       const ids = [...el.querySelectorAll('[data-inv]')].filter(c => c.checked).map(c => +c.dataset.inv);
       if (!ids.length) return;
@@ -2376,13 +2426,11 @@
   /** Einstellungen › Karten „Willkommens-E-Mail“ und „Austrittsbestätigung“: Betreff und Text mit Platzhaltern (Chips fügen an der Schreibstelle ein),
    *  Vorschau, Standard wiederherstellen. Bei der Willkommens-E-Mail kommen SEPA-Block und Hinweis auf den Anhang immer fest dazu. */
   const TPL = {
-    welcome: { api: 'welcome-template', pre: 'wt', title: 'Willkommens-E-Mail',
+    welcome: { api: 'welcome-template', art: 'willkommen', pre: 'wt', title: 'Willkommens-E-Mail',
       intro: 'Geht an neue Mitglieder: beim Annehmen einer Beitrittserklärung, beim Anlegen (Häkchen „Willkommens-E-Mail senden“) und über den Knopf am Mitglied. Bei Lastschrift hängt Clubwerk Mandatsreferenz und Gläubiger-ID immer selbst an, die Beitrittserklärung als PDF, wenn sie hochgeladen ist.',
-      sample: 'Mit Beispielwerten (Anna Beispiel, Lastschrift). Der Block mit Mandatsreferenz und Gläubiger-ID kommt bei Lastschrift immer dazu.',
       reset: 'Standardtext wiederherstellen?\n\nBetreff und Text der Willkommens-E-Mail werden auf den mitgelieferten Text zurückgesetzt.' },
-    exit: { api: 'exit-template', pre: 'at', title: 'Austrittsbestätigung',
+    exit: { api: 'exit-template', art: 'austritt', pre: 'at', title: 'Austrittsbestätigung',
       intro: 'Geht an das Mitglied, wenn ihr einen Austritt eintragt oder eine Kündigung aus der Mitglieder-App bzw. einen Austritt der Abteilungsleitung bestätigt. Im Fenster wählt ihr jedes Mal: Standardtext senden, vor dem Versenden anpassen oder keine E-Mail. Ohne eigene Adresse geht sie an das Familienoberhaupt, sonst an den Zahler.',
-      sample: 'Mit Beispielwerten (Anna Beispiel, Austritt zum Jahresende).',
       reset: 'Standardtext wiederherstellen?\n\nBetreff und Text der Austrittsbestätigung werden auf den mitgelieferten Text zurückgesetzt.' },
   };
   async function tplCard(box, k) {
@@ -2403,13 +2451,8 @@
       $(id('Warn')).style.display = u.length ? '' : 'none'; $(id('Warn')).querySelector('span').textContent = u.length ? GK.T('Unbekannte Platzhalter: {0} – sie bleiben so im Text stehen. Erlaubt sind {1}.', [u.join(', '), t.placeholders.join(', ')]) : ''; return u; };
     $(id('Sub')).addEventListener('input', warn); $(id('Txt')).addEventListener('input', warn); warn();
     $(id('Ph')).querySelectorAll('[data-ph]').forEach(b => { b.onclick = () => { const f = last, a = f.selectionStart ?? f.value.length, e = f.selectionEnd ?? a; f.value = f.value.slice(0, a) + b.dataset.ph + f.value.slice(e); f.focus(); f.setSelectionRange(a + b.dataset.ph.length, a + b.dataset.ph.length); f.dispatchEvent(new Event('input', { bubbles: true })); }; });
-    $(id('Prev')).onclick = () => GK.busy($(id('Prev')), async () => {
-      try { const v = await api(c.api + '/preview', 'POST', { subject: $(id('Sub')).value, text: $(id('Txt')).value });
-        dialog(`<h2>Vorschau</h2><p class="muted s" style="margin-top:0">${esc(GK.T(c.sample))}</p>
-          <div class="mv-mailprev" translate="no" style="border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:12px"><p style="margin:0 0 10px"><b>${esc(v.subject)}</b></p><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(v.text)}</div></div>
-          <div class="btns"><button class="btn primary" id="c">Schließen</button></div>`);
-        $('c').onclick = closeDialog; } catch (e) { fail(e); }
-    });
+    // Vorschau mit dem Text im Feld (auch ungespeichert) und Beispielwerten – dieselbe Mail wie beim Versand (GK.mailVorschau)
+    $(id('Prev')).onclick = () => GK.mailVorschau({ art: ART(c.art), params: { subject: $(id('Sub')).value, text: $(id('Txt')).value }, titel: GK.T('Vorschau: {0}', [GK.T(c.title)]) }).catch(fail);
     const put = async body => { try { await api(c.api, 'PUT', body); GK.clean && GK.clean(); toast('Gespeichert.'); tplCard(box, k).catch(fail); } catch (e) { if (e.status === 409 || /Unbekannte Platzhalter/.test(e.message)) { if (await ask(`${e.message}\n\nTrotzdem speichern?`, { ok: 'Trotzdem speichern' })) return put({ ...body, force: true }); return; } fail(e); } };
     $(id('Save')).onclick = () => GK.busy($(id('Save')), () => put({ subject: $(id('Sub')).value, text: $(id('Txt')).value }));
     $(id('Reset')).onclick = async () => { if (!await ask(GK.T(c.reset), { ok: 'Wiederherstellen' })) return; put({ reset: true }); };

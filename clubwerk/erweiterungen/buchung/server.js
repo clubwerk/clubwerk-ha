@@ -271,40 +271,57 @@ function activate(ctx) {
       ctx.push.send(ids, pushEv, { title: kind === 'storno' ? `Storniert: ${r0.name} ${deD(b.date)}` : kind === 'aenderung' ? `Geändert: ${r0.name} ${deD(b.date)}` : `${nameOf(b.member_id)} hat dich eingetragen`, body: `${r0.name} am ${WD[isoDow(b.date)]} ${deD(b.date)} um ${b.start} Uhr${kind === 'storno' && reason ? ' – ' + reason : ''}`, url: './#buchung', tag: `buchung-${pushEv}-${b.id}` }).catch(() => {});
     }
     if (!cfg().notify_partners || (budget != null && !mailBudget.take('m' + budget, ids.length))) return;   // keine Mail (abgeschaltet oder Tageslimit)
-    const r = resource(b.resource_id) || { name: 'Platz' };
-    const when = `${r.name} am ${WD[isoDow(b.date)]} ${deD(b.date)} um ${b.start} Uhr`;
-    const head = kind === 'storno' ? `Storniert: ${when}` : kind === 'aenderung' ? `Geändert: ${when}` : when;
-    const ro = old ? resource(old.resource_id) || r : null;
-    const intro = kind === 'storno' ? `${by ? nameOf(by) : 'Der Verein'} hat diese Buchung storniert${reason ? ` (Grund: ${reason})` : ''}:`
-      : kind === 'aenderung' ? `${by ? nameOf(by) : 'Der Verein'} hat die Buchung geändert${old && (old.date !== b.date || old.start !== b.start || old.end !== b.end || old.resource_id !== b.resource_id) ? ` (vorher: ${ro.name}, ${WD[isoDow(old.date)]} ${deD(old.date)} · ${old.start}–${old.end} Uhr)` : ''}. So sieht sie jetzt aus:`
-      : `${nameOf(b.member_id)} hat dich als Mitspieler eingetragen:`;
-    const outro = kind === 'storno' ? 'Der Platz ist damit wieder frei.' : 'Viel Spaß beim Spielen! Alle Buchungen siehst du in der Mitglieder-App unter „Plätze“.';
-    const code = kind === 'storno' ? null : pc.mailRow(b), rows = [...summaryRows(b), ...(code ? [code] : [])];   // Platzcode fürs Tor (nie in der Storno-Mail)
-    notify(ids, head, [intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', outro], null, { heading: kind === 'storno' ? 'Buchung storniert' : kind === 'aenderung' ? 'Buchung geändert' : 'Du bist als Mitspieler eingetragen', intro, title: when, rows, outro,
-      calendar: kind === 'storno' ? null : calendarFor(b) }).catch(() => {});
+    notify(ids, ...playersParts(b, kind, { by, reason, old })).catch(() => {});
   }
+  /** Inhalt der Mitspieler-Mail (Buchung, Änderung, Storno) – für Versand und Vorschau */
+  function playersParts(b, kind, { by = null, reason = '', old = null } = {}) {
+    const r = resource(b.resource_id) || { name: 'Platz' };
+    const ro = old ? resource(old.resource_id) || r : null;
+    const moved = old && (old.date !== b.date || old.start !== b.start || old.end !== b.end || old.resource_id !== b.resource_id) ? `${ro.name}, ${WD[isoDow(old.date)]} ${deD(old.date)} · ${old.start}–${old.end} Uhr` : '';
+    const code = kind === 'storno' ? null : pc.mailRow(b), rows = [...summaryRows(b), ...(code ? [code] : [])];   // Platzcode fürs Tor (nie in der Storno-Mail)
+    return TEXTE.players(kind, { rName: r.name, wd: WD[isoDow(b.date)], date: b.date, start: b.start, byName: by ? nameOf(by) : '', bookerName: nameOf(b.member_id), reason, moved, rows, calendar: kind === 'storno' ? null : calendarFor(b) });
+  }
+  /* Texte der Mails an Mitglieder – aus festen Werten, damit Versand, Vorschau und Muster (Einstellungen › E-Mails) dieselben sind.
+     Jede liefert [Betreff, Zeilen, Infokarte, Mailart] für notify() */
+  const TEXTE = {
+    players(kind, { rName, wd, date, start, byName, bookerName, reason, moved, rows, calendar }) {
+      const when = `${rName} am ${wd} ${deD(date)} um ${start} Uhr`;
+      const head = kind === 'storno' ? `Storniert: ${when}` : kind === 'aenderung' ? `Geändert: ${when}` : when;
+      const intro = kind === 'storno' ? `${byName || 'Der Verein'} hat diese Buchung storniert${reason ? ` (Grund: ${reason})` : ''}:`
+        : kind === 'aenderung' ? `${byName || 'Der Verein'} hat die Buchung geändert${moved ? ` (vorher: ${moved})` : ''}. So sieht sie jetzt aus:`
+        : `${bookerName} hat dich als Mitspieler eingetragen:`;
+      const outro = kind === 'storno' ? 'Der Platz ist damit wieder frei.' : 'Viel Spaß beim Spielen! Alle Buchungen siehst du in der Mitglieder-App unter „Plätze“.';
+      return [head, [intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', outro], null, { heading: kind === 'storno' ? 'Buchung storniert' : kind === 'aenderung' ? 'Buchung geändert' : 'Du bist als Mitspieler eingetragen', intro, title: when, rows, outro,
+        calendar }, kind === 'storno' ? 'buchung.storno' : kind === 'aenderung' ? 'buchung.aenderung' : 'buchung.mitspieler'];
+    },
+    sperre: (rn, wd, date, start, end, grund) => [`Buchung storniert: ${rn} ${deD(date)}`, [`Deine Buchung ${rn} am ${deD(date)} um ${start} Uhr musste leider storniert werden.`, `Grund: ${grund}`], 'storno',
+      { intro: 'Deine Buchung musste leider storniert werden:', title: `${rn} · ${wd} ${deD(date)}`, rows: [['Platz', rn], ['Wann', `${wd}, ${deD(date)} · ${start}–${end} Uhr`], ['Grund', grund]], outro: '' }, 'buchung.sperre'],
+    platzcode: (when, rows, calendar) => { const intro = 'Du hast am Tablet gebucht. Mit diesem Code öffnest du das Tor:';
+      return [`Platzcode: ${when}`, [intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', 'Gib den Code an deine Gäste weiter. Den Code siehst du auch in der Mitglieder-App unter „Plätze“.'], null,
+        { heading: 'Dein Platzcode', intro, title: when, rows, outro: 'Gib den Code an deine Gäste weiter. Den Code siehst du auch in der Mitglieder-App unter „Plätze“.', calendar }, 'buchung.platzcode']; },
+    fuerdich: (when, byName, rows, calendar) => { const intro = `${byName} hat für dich gebucht:`;
+      return [`Für dich gebucht: ${when}`, [intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', `Ändern oder stornieren kann die Buchung auch ${byName.split(' ')[0]}.`], 'einladung',
+        { heading: 'Für dich gebucht', intro, title: when, rows, outro: 'Viel Spaß beim Spielen!', calendar }, 'buchung.fuerdich']; },
+    warteliste: (rName, wd, date, start, end) => [`Frei geworden: ${rName} ${deD(date)}`, [`Du stehst auf der Warteliste – ${rName} am ${wd} ${deD(date)} um ${start} Uhr ist jetzt frei.`, '', 'Schnell sein lohnt sich: Gebucht ist erst, wenn du in der Mitglieder-App unter „Plätze“ zugreifst.'], 'warteliste',
+      { intro: 'Du stehst auf der Warteliste – dieser Termin ist jetzt frei:', title: `${rName} · ${wd} ${deD(date)}`, rows: [['Platz', rName], ['Wann', `${wd}, ${deD(date)} · ${start}–${end} Uhr`]], outro: 'Schnell sein lohnt sich: Gebucht ist erst, wenn du in der Mitglieder-App buchst.' }, 'buchung.warteliste'],
+  };
   /** „Deine Buchung musste leider storniert werden“ (Platzsperre, Mannschaftsspiel …) an die Buchende/den Buchenden */
   function notifyLockCancel(b, grund) {
     const rn = (resource(b.resource_id) || { name: 'Platz' }).name, wd = WD[isoDow(b.date)];
-    notify([b.member_id], `Buchung storniert: ${rn} ${deD(b.date)}`, [`Deine Buchung ${rn} am ${deD(b.date)} um ${b.start} Uhr musste leider storniert werden.`, `Grund: ${grund}`], 'storno',
-      { intro: 'Deine Buchung musste leider storniert werden:', title: `${rn} · ${wd} ${deD(b.date)}`, rows: [['Platz', rn], ['Wann', `${wd}, ${deD(b.date)} · ${b.start}–${b.end} Uhr`], ['Grund', grund]], outro: '' }).catch(() => {});
+    notify([b.member_id], ...TEXTE.sperre(rn, wd, b.date, b.start, b.end, grund)).catch(() => {});
   }
   /** Buchung am Tablet: der Buchende hat den Platzcode nur auf dem Bildschirm gesehen – kurze Mail mit Code (nur an ihn, ohne Push) */
   function mailTabletCode(id) {
     const b = db.prepare('SELECT * FROM bk_booking WHERE id = ?').get(id), code = b && pc.mailRow(b); if (!code) return;
     const r = resource(b.resource_id) || { name: 'Platz' }, when = `${r.name} am ${WD[isoDow(b.date)]} ${deD(b.date)} um ${b.start} Uhr`, rows = [...summaryRows(b), code];
-    const intro = 'Du hast am Tablet gebucht. Mit diesem Code öffnest du das Tor:';
-    notify([b.member_id], `Platzcode: ${when}`, [intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', 'Gib den Code an deine Gäste weiter. Den Code siehst du auch in der Mitglieder-App unter „Plätze“.'], null,
-      { heading: 'Dein Platzcode', intro, title: when, rows, outro: 'Gib den Code an deine Gäste weiter. Den Code siehst du auch in der Mitglieder-App unter „Plätze“.', calendar: calendarFor(b) }).catch(() => {});
+    notify([b.member_id], ...TEXTE.platzcode(when, rows, calendarFor(b))).catch(() => {});
   }
   /** „Max hat für dich gebucht“ – an das Mitglied, für das gebucht wurde (Push und E-Mail, auch ohne Handy) */
   function mailBookedFor(b, by) {
     const r = resource(b.resource_id) || { name: 'Platz' };
     const when = `${r.name} am ${WD[isoDow(b.date)]} ${deD(b.date)} um ${b.start} Uhr`;
-    const intro = `${nameOf(by)} hat für dich gebucht:`;
     const code = pc.mailRow(b), rows = [...summaryRows(b), ...(code ? [code] : [])];
-    notify([b.member_id], `Für dich gebucht: ${when}`, [intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', `Ändern oder stornieren kann die Buchung auch ${nameOf(by).split(' ')[0]}.`], 'einladung',
-      { heading: 'Für dich gebucht', intro, title: when, rows, outro: 'Viel Spaß beim Spielen!', calendar: calendarFor(b) }).catch(() => {});
+    notify([b.member_id], ...TEXTE.fuerdich(when, nameOf(by), rows, calendarFor(b))).catch(() => {});
   }
   const guestLabel = g => `${g.name} (${g.partner ? 'Gast, Partnerverein' : 'Gast'})`;
   const feeOf = (r, c = null) => (r.guest_fee_cents != null ? r.guest_fee_cents : (c || cfg()).guest_fee_cents);   // c: Einstellungen, wenn schon geladen
@@ -514,21 +531,25 @@ function activate(ctx) {
   }
 
   /** E-Mail an Mitglieder (Adresse aus der Mitgliederverwaltung) */
-  async function notify(ids, subject, lines, pushEvent = null, card = null) {
+  /** eine Mitteilung an ein Mitglied (a = Adresse aus der Mitgliederverwaltung) – Versand und Vorschau */
+  function notifyMail(a, subject, lines, card, mailart) {
+    const hi = `Hallo ${String(a.name || '').split(' ')[0]},`, club = ctx.getSetting('club_name', 'Verein');
+    // card = { title, rows, intro, outro }: gestaltete Infokarte in der HTML-Mail (Textfassung bleibt wie bisher)
+    // Kalender: Knopf „Zu deinem Kalender hinzufügen“ in der Infokarte (Link auf die .ics-Datei) – kein Anhang
+    const cal = card && card.calendar;
+    const mc = card ? { heading: card.heading, before: [hi, '', card.intro || ''].join('\n'), title: card.title, rows: card.rows, after: [card.outro || '', '', 'Viele Grüße', club].join('\n'),
+      calendar: cal ? { url: cal.url } : null } : null;
+    const calLine = cal ? ['', `Zu deinem Kalender hinzufügen: ${cal.url}`] : [];
+    return { mailart: mailart || 'buchung.mitteilung', to: a.email, subject: `${subject} – ${club}`, text: [hi, '', ...lines, ...calLine, '', 'Viele Grüße', club].join('\n'), card: mc, vorschauName: a.name || '' };
+  }
+  async function notify(ids, subject, lines, pushEvent = null, card = null, mailart = null) {
     if (pushEvent && ctx.push) ctx.push.send(ids, pushEvent, { title: subject, body: String((lines || []).find(l => l && !/^Hallo/.test(l)) || ''), url: './#buchung', tag: `buchung-${pushEvent}` }).catch(() => {});
     if (!ctx.mail.ready() || !mv()) return 0;
     let n = 0;
     for (const id of ids) {
       const a = await hook('memberAddress', id).catch(() => null);
       if (!a || !a.email) continue;
-      const hi = `Hallo ${String(a.name || '').split(' ')[0]},`, club = ctx.getSetting('club_name', 'Verein');
-      // card = { title, rows, intro, outro }: gestaltete Infokarte in der HTML-Mail (Textfassung bleibt wie bisher)
-      // Kalender: Knopf „Zu deinem Kalender hinzufügen“ in der Infokarte (Link auf die .ics-Datei) – kein Anhang
-      const cal = card && card.calendar;
-      const mc = card ? { heading: card.heading, before: [hi, '', card.intro || ''].join('\n'), title: card.title, rows: card.rows, after: [card.outro || '', '', 'Viele Grüße', club].join('\n'),
-        calendar: cal ? { url: cal.url } : null } : null;
-      const calLine = cal ? ['', `Zu deinem Kalender hinzufügen: ${cal.url}`] : [];
-      try { await ctx.mail.send({ to: a.email, subject: `${subject} – ${club}`, text: [hi, '', ...lines, ...calLine, '', 'Viele Grüße', club].join('\n'), card: mc }); n++; } catch (e) { console.error('Plätze: E-Mail nicht versendet:', e.message); }
+      try { await ctx.mail.send(notifyMail(a, subject, lines, card, mailart)); n++; } catch (e) { console.error('Plätze: E-Mail nicht versendet:', e.message); }
     }
     return n;
   }
@@ -636,7 +657,7 @@ function activate(ctx) {
     for (const w of ws) {
       if (!free(r, w.date, tm(w.start), tm(w.end))) continue;
       db.prepare('UPDATE bk_wait SET notified_at = ? WHERE id = ?').run(nowTs(), w.id);
-      notify([w.member_id], `Frei geworden: ${r.name} ${deD(w.date)}`, [`Du stehst auf der Warteliste – ${r.name} am ${WD[isoDow(w.date)]} ${deD(w.date)} um ${w.start} Uhr ist jetzt frei.`, '', 'Schnell sein lohnt sich: Gebucht ist erst, wenn du in der Mitglieder-App unter „Plätze“ zugreifst.'], 'warteliste', { intro: 'Du stehst auf der Warteliste – dieser Termin ist jetzt frei:', title: `${r.name} · ${WD[isoDow(w.date)]} ${deD(w.date)}`, rows: [['Platz', r.name], ['Wann', `${WD[isoDow(w.date)]}, ${deD(w.date)} · ${w.start}–${w.end} Uhr`]], outro: 'Schnell sein lohnt sich: Gebucht ist erst, wenn du in der Mitglieder-App buchst.' }).catch(() => {});
+      notify([w.member_id], ...TEXTE.warteliste(r.name, WD[isoDow(w.date)], w.date, w.start, w.end)).catch(() => {});
     }
   }
 
@@ -1797,6 +1818,39 @@ function activate(ctx) {
     { id: 'gast_live', label: 'Plätze: Gästebuchung auf PayPal Live umgestellt', level: 'a', push: 'Die Gästebuchung wurde auf PayPal Live umgestellt.' },
     { id: 'gast_schluessel', label: 'Plätze: neuer Schlüssel für die Gästebuchung', level: 'a', push: 'Für die Gästebuchung wurde ein neuer Schlüssel erzeugt.' },
     { id: 'gast_gesperrt', label: 'Plätze: Gästebuchung wartet nach dem Neustart auf die Anmeldung', level: 'a', push: 'Gästebuchung pausiert – bitte in der Verwaltung anmelden.' }];
+  /* Mailarten (Einstellungen › E-Mails, Vorschau vor dem Storno): Muster mit erfundenen Werten über dieselben Texte (TEXTE, notifyMail, Gästebuchung: gastMail) */
+  const MUSTER = { name: 'Max Mustermann', email: 'max.mustermann@beispiel.de' };
+  const mDay = () => addDays(today(), 2), mWd = () => WD[isoDow(mDay())], mPlatz = () => (resources()[0] || { name: 'Platz 1' }).name;
+  const mRows = (extra = []) => [['Platz', mPlatz()], ['Wann', `${mWd()}, ${deD(mDay())} · 18:00–19:00 Uhr`], ['Gebucht von', 'Mustermann, Max'], ['Spieler', 'Mustermann, Max; Beispiel, Erika'], ...extra];
+  const mCal = { url: 'https://app.dein-verein.de/kalender/e/muster.ics' };
+  const mWhen = () => `${mPlatz()} am ${mWd()} ${deD(mDay())} um 18:00 Uhr`;
+  const asMail = parts => notifyMail(MUSTER, parts[0], parts[1], parts[3], parts[4]);
+  const mPlayers = kind => asMail(TEXTE.players(kind, { rName: mPlatz(), wd: mWd(), date: mDay(), start: '18:00', byName: kind === 'buchung' ? '' : 'Erika Beispiel', bookerName: 'Erika Beispiel', reason: kind === 'storno' ? 'Turnier' : '',
+    moved: kind === 'aenderung' ? `${mPlatz()}, ${mWd()} ${deD(mDay())} · 17:00–18:00 Uhr` : '', rows: kind === 'storno' ? mRows() : mRows([['Platzcode', '4711']]), calendar: kind === 'storno' ? null : mCal }));
+  const failE = (m, status) => Object.assign(new Error(m), { status });
+  ctx.hooks.mailArten = () => [
+    { id: 'mitspieler', name: 'Als Mitspieler eingetragen', anlass: 'Wenn jemand ein Mitglied bei einer Buchung als Mitspieler einträgt (Einstellung „Mitspieler bekommen eine E-Mail“).', empfaenger: 'Mitspieler', auto: true, muster: () => mPlayers('buchung') },
+    { id: 'aenderung', name: 'Buchung geändert', anlass: 'Wenn eine Buchung verschoben oder geändert wird.', empfaenger: 'Mitspieler und ggf. Bucher', auto: true, muster: () => mPlayers('aenderung') },
+    { id: 'storno', name: 'Buchung storniert', anlass: 'Wenn eine Buchung storniert wird – in der App oder von der Verwaltung.', empfaenger: 'Bucher und Mitspieler', recht: ['buchung_stornieren'],
+      muster: () => mPlayers('storno'), vorschau: async (p, req) => {
+        const b = db.prepare("SELECT * FROM bk_booking WHERE id = ? AND status = 'aktiv' AND type = 'buchung'").get(int(p.id));
+        if (!b) throw failE('Diese Buchung gibt es nicht (mehr).', 404);
+        if (!may(req, 'buchung_stornieren')) throw failE('Buchungen stornieren darf nur, wer das Recht „Stornieren“ (Modul Plätze) hat.', 403);
+        if (!cfg().notify_partners || !ctx.mail.ready() || !mv()) return [];   // wie mailPlayers: ohne die Einstellung geht keine Mail raus
+        const parts = playersParts(b, 'storno', { reason: txt(p.reason, 160) }), out = [];
+        for (const id of new Set([...(b.member_id ? [b.member_id] : []), ...J(b.partners, [])])) { const a = await hook('memberAddress', id).catch(() => null); if (a && a.email) out.push(notifyMail(a, parts[0], parts[1], parts[3], parts[4])); }
+        return out;
+      } },
+    { id: 'sperre', name: 'Buchung wegen Sperre storniert', anlass: 'Wenn eine Platzsperre, ein Mannschaftsspiel oder eine Serie eine Buchung verdrängt.', empfaenger: 'Bucher', auto: true,
+      muster: () => asMail(TEXTE.sperre(mPlatz(), mWd(), mDay(), '18:00', '19:00', 'Platzpflege')) },
+    { id: 'platzcode', name: 'Platzcode nach Buchung am Tablet', anlass: 'Nach einer Buchung am Tablet, wenn der Platz Tore mit Code hat.', empfaenger: 'Bucher', auto: true,
+      muster: () => asMail(TEXTE.platzcode(mWhen(), mRows([['Platzcode', '4711']]), mCal)) },
+    { id: 'fuerdich', name: 'Für dich gebucht', anlass: 'Wenn jemand für ein anderes Mitglied bucht.', empfaenger: 'Mitglied, für das gebucht wurde', auto: true,
+      muster: () => asMail(TEXTE.fuerdich(mWhen(), 'Erika Beispiel', mRows([['Platzcode', '4711']]), mCal)) },
+    { id: 'warteliste', name: 'Platz frei geworden (Warteliste)', anlass: 'Wenn ein Termin von der Warteliste frei wird.', empfaenger: 'Mitglied auf der Warteliste', auto: true,
+      muster: () => asMail(TEXTE.warteliste(mPlatz(), mWd(), mDay(), '18:00', '19:00')) },
+    ...gast.mailArten(),
+  ];
   /* Push-Anlässe (der Vorstand gibt frei, das Mitglied wählt je Handy) */
   ctx.hooks.pushEvents = () => [
     { id: 'einladung', label: 'Als Mitspieler eingetragen', desc: 'Jemand hat dich bei einer Buchung als Mitspieler eingetragen.', default: true },

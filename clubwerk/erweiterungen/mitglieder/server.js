@@ -1392,6 +1392,17 @@ function activate(ctx) {
   /* ---------- weitere Teile ---------- */
   shared = { auskunft, LABEL, C: ctx, store, sepa, fees, personRow, bankRow, mandateState, listRows, createPerson, savePerson, saveDocument, deleteDocumentFile, consentList, settingsView, txt, one, mailOk, euro, deD, uname, ar, exitMember, zusatzFor, inScope, reenterMember, afterNameChange, holderIs };
   Object.assign(shared, { DOC_KIND, docDir: () => DOC_DIR, otherDocuments, docFile: d => { const f = path.join(DOC_DIR, path.basename(d.file)); return fs.existsSync(f) ? f : null; } });
+  /* E-Mail-Arten des Moduls (Einstellungen › E-Mails, Vorschau vor dem Senden – src/mailarten.js): jede lib meldet ihre Arten hier an */
+  shared.mailArten = [];
+  shared.MUSTER_AN = 'max.mustermann@beispiel.de';
+  shared.fehler = (msg, status = 400) => Object.assign(new Error(msg), { status });
+  /** Vorschau für ein Mitglied: Abteilungsbeschränkung wie bei den Adressen des Moduls (Abteilungsadmin nur eigene Abteilung(en)) */
+  shared.vorschauDarf = (req, id) => {
+    const depts = req.user ? scopeOf(req) : null;
+    if (depts && !(depts.length && inScope(Number(id), depts))) throw shared.fehler('Nur Mitglieder deiner Abteilung(en).', 403);
+  };
+  /** Vorschau nur für die Vereinsverwaltung (Geld, Bescheinigungen): Abteilungsadmins nicht */
+  shared.vorschauVerein = req => { if (req.user && scopeOf(req)) throw shared.fehler('Das macht die Vereinsverwaltung.', 403); };
   require('./lib/dokzip').register(shared);   // Dokumente als ZIP (je Mitglied und gesammelt)
   require('./lib/money').register(shared);
   require('./lib/abgerechnet').register(shared);   // „Abgerechnet bis“ für alle setzen (braucht runPreview aus money)
@@ -1424,6 +1435,7 @@ function activate(ctx) {
   /* Kennzahlen & Warnungen für die Übersicht */
   /* Einrichtungs-Assistent (Verein › Einrichtung): eigene Schritte – zeigen auf die vorhandenen Karten, done prüft die eigenen Daten */
   /* Probe-Wiederherstellung: Zählerstände (nur Anzahlen) */
+  ctx.hooks.mailArten = () => shared.mailArten;
   ctx.hooks.probeCounts = () => [{ label: 'Mitglieder', n: ctx.db.prepare("SELECT COUNT(*) n FROM mv_person").get().n }, { label: 'Offene Posten', n: ctx.db.prepare("SELECT COUNT(*) n FROM mv_charge WHERE status = 'offen'").get().n }, { label: 'Lastschriftläufe', n: ctx.db.prepare("SELECT COUNT(*) n FROM mv_collection").get().n }];
   /* Datenqualität (Einstellungen › Datenqualität, src/datenqualitaet.js): nur Anzahlen und höchstens 5 Namen, keine Tresor-Inhalte */
   ctx.hooks.healthChecks = () => {
@@ -1723,7 +1735,7 @@ function activate(ctx) {
       // ohne eigenen Beitrag: der Familienbeitrag des Oberhaupts (family_of), sonst – wie früher – der Beitrag des Zahlers
       const famFee = !fee && p.family_of ? fam.get(p.family_of) || null : null;
       const payerFee = famFee || (!fee && p.payer_id ? own.get(payer.get(id)) || null : null);
-      out.set(id, { id, name: p.name, email: p.email, birth_date: p.birth_date, status: store.isExited(p) ? 'ausgetreten' : p.status, entry_date: p.entry_date, exit_date: p.exit_date, payer: payer.get(id), family_of: p.family_of || null, departments: depts.get(id) || [],
+      out.set(id, { id, name: p.name, first_name: p.first_name || null, email: p.email, birth_date: p.birth_date, status: store.isExited(p) ? 'ausgetreten' : p.status, entry_date: p.entry_date, exit_date: p.exit_date, payer: payer.get(id), family_of: p.family_of || null, departments: depts.get(id) || [],
         fee: fee ? { id: fee.id, name: fee.name, work_minutes: fee.work_minutes } : payerFee ? { id: payerFee.id, name: payerFee.name, work_minutes: payerFee.work_minutes, viaPayer: true, viaFamily: Boolean(famFee) } : null });
     }
     return out;

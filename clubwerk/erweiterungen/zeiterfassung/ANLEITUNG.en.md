@@ -121,7 +121,7 @@ On the **1st of every month from 6 am**, Clubwerk sends the report for the previ
 - **Recipients:** the treasurer’s email address. Separate several addresses with commas.
 - **Save:** stores the recipient.
 - **Send test email:** sends a trial email to the recipient without sending a report.
-- **Send [last month] now:** sends last month’s report immediately, after a confirmation. Useful if you have corrected a mistake and the treasurer needs the new figures.
+- **Send [last month] now:** sends last month’s report immediately, after a confirmation that shows the report with its attachments exactly as it arrives; “Send to me” sends it as a test email to your own address. Useful if you have corrected a mistake and the treasurer needs the new figures.
 
 A bar above the card shows the state: green with date and recipient when the last report was sent, red after an error, yellow if no mailbox is set up yet (then “Send test email” and “Send now” are greyed out). Sending uses the shared club mailbox under Settings › Mailbox.
 

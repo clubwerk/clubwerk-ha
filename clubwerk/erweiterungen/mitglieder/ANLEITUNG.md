@@ -21,6 +21,8 @@ Alle anderen Module arbeiten mit denselben Personen. Ohne dieses Modul gibt es �
 
 ## Verwaltung {#verwaltung}
 
+> Tipp: Neben jedem Knopf, der eine E-Mail verschickt (Willkommen, Austritt, Rechnungen, Mahnungen, Vorabinformation, Bescheinigung, Antworten auf Mitteilungen aus der App), steht **Vorschau**. Sie zeigt die E-Mail genau so, wie sie beim Mitglied ankommt – mit dessen echten Werten, bei mehreren Empfängern zum Durchblättern, als Handy oder PC, hell oder dunkel. **An mich senden** schickt dieselbe Mail als Testmail mit „[Test]“ im Betreff an deine eigene Adresse. Die Vorschau verschickt nichts und bucht nichts.
+
 ### Reiter „Mitglieder“ {#mitglieder}
 
 ![Die Mitgliederliste, hier gefiltert auf „Hofmann“: Reiter oben, Knöpfe rechts, Warnkasten, Filter und die Liste.](bild: seite=mitglieder; fuelle=#mvQ::Hofmann)
@@ -153,7 +155,7 @@ Je Einwilligung ein Häkchen mit Datum („seit …“), z. B. für Fotos. Welch
 #### Weitere Karten und Knöpfe
 
 - **Tablet-PIN:** zeigt, ob das Mitglied eine PIN hat. „PIN zurücksetzen“ löscht sie; beim nächsten Mal legt das Mitglied am Tablet eine neue fest. Das Mitglied kann am Tablet „Andere dürfen für mich buchen“ einschalten (dann geht Buchen ohne PIN, aber ohne Einsicht); in der Kontenverwaltung steht dazu die Pille „Buchen ohne PIN erlaubt“, und der Vorstand kann es dort ausschalten.
-- **Willkommens-E-Mail:** zeigt, wann sie zuletzt gesendet wurde und an welche Adresse sie geht. „Willkommens-E-Mail senden …“ fragt nach und bietet dabei an, die Einladung zur Mitglieder-App mitzuschicken. Jeder Versand steht im Verlauf des Mitglieds und im Protokoll. Jede so gesendete Mail steht mit vollem Text unter Nachrichten › Gesendet › Automatisch.
+- **Willkommens-E-Mail:** zeigt, wann sie zuletzt gesendet wurde und an welche Adresse sie geht. „Willkommens-E-Mail senden …“ fragt nach und bietet dabei an, die Einladung zur Mitglieder-App mitzuschicken. Jeder Versand steht im Verlauf des Mitglieds und im Protokoll. Im Fenster zeigt **Vorschau** die Mail, wie sie ankommt (mit Einladung zur App, wenn das Häkchen gesetzt ist; der persönliche Link ist dort ein Platzhalter). Jede so gesendete Mail steht genau so, wie sie verschickt wurde, unter Nachrichten › Gesendet › Automatisch.
 
 ![Karte „Willkommens-E-Mail“ am Mitglied.](bild: seite=mitglieder/mitglied/7; tab=stamm; tabkey=detail_mitglied; ziel=#sWel)
 
@@ -206,7 +208,7 @@ Zwei Karten nebeneinander. Mit „+ Ehrung“ und „+ Amt“ tragt ihr Bezeichn
 
 Der Knopf **Austritt …** rechts in der Reiterzeile trägt den Austritt ein: Datum (vorgeschlagen ist der früheste Termin nach Kündigungsfrist und Geschäftsjahr, gerechnet ab dem Eingang der Kündigung), Eingang der Kündigung, Grund und auf Wunsch das Kündigungsschreiben als Datei. Ihr entscheidet, ob Beiträge und Abteilungen zum Austritt enden und ob Angehörige mit austreten. Das Häkchen **Angehörige mit austreten lassen** nennt alle, die über das Mitglied zahlen oder zu seiner Familie gehören; mit Häkchen treten sie zum selben Tag aus, ihre Beiträge und Abteilungen enden wie beim Mitglied. Ohne Häkchen fragt Clubwerk nach, bevor das Mitglied allein austritt. Tritt das letzte Kind oder der Partner einer Familie aus, weist das Fenster darauf hin, dass das Oberhaupt danach allein im Familienbeitrag ist. Ein Mitglied, über das noch andere zahlen, lässt sich nicht anonymisieren. Bis zum Austrittstag bleibt alles wie bisher. Danach verschwindet das Mitglied am Tablet und in der App; die Daten bleiben bis zum Anonymisieren. Ein noch nicht wirksamer Austritt lässt sich mit **Austritt zurücknehmen** widerrufen, ein vollzogener mit **Wiedereintritt …** (das Mitglied bekommt eine neue Nummer und braucht bei Lastschrift ein neues Mandat).
 
-Unter **Bestätigung an das Mitglied** wählt ihr, ob das Mitglied eine E-Mail bekommt: **Standardtext senden** (vorgewählt, Text aus Einstellungen › „Austrittsbestätigung“), **Vor dem Versenden anpassen** (Betreff und Text mit den eingesetzten Werten erscheinen im Fenster und lassen sich nur für dieses Mal ändern) oder **Keine E-Mail** (z. B. bei einem Todesfall). Darunter steht, an welche Adresse die Mail geht; ohne eigene Adresse geht sie an das Familienoberhaupt, sonst an den Zahler. Fehlt eine Adresse oder ist kein Postfach eingerichtet, bleibt nur „Keine E-Mail“ mit dem Grund. Der Versand steht im Verlauf des Mitglieds und im Protokoll; klappt er nicht, ist der Austritt trotzdem eingetragen und die Meldung nennt den Grund. Meldet eine Abteilungsleitung den Austritt, wählt die Vereinsverwaltung beim Bestätigen. Jede so gesendete Mail steht mit vollem Text unter Nachrichten › Gesendet › Automatisch.
+Unter **Bestätigung an das Mitglied** wählt ihr, ob das Mitglied eine E-Mail bekommt: **Standardtext senden** (vorgewählt, Text aus Einstellungen › „Austrittsbestätigung“), **Vor dem Versenden anpassen** (Betreff und Text mit den eingesetzten Werten erscheinen im Fenster und lassen sich nur für dieses Mal ändern) oder **Keine E-Mail** (z. B. bei einem Todesfall). Darunter steht, an welche Adresse die Mail geht; ohne eigene Adresse geht sie an das Familienoberhaupt, sonst an den Zahler. Fehlt eine Adresse oder ist kein Postfach eingerichtet, bleibt nur „Keine E-Mail“ mit dem Grund. Der Versand steht im Verlauf des Mitglieds und im Protokoll; klappt er nicht, ist der Austritt trotzdem eingetragen und die Meldung nennt den Grund. Meldet eine Abteilungsleitung den Austritt, wählt die Vereinsverwaltung beim Bestätigen. **Vorschau der E-Mail** zeigt sie darunter genau so, wie sie ankommt (auch mit dem angepassten Text). Jede so gesendete Mail steht genau so, wie sie verschickt wurde, unter Nachrichten › Gesendet › Automatisch.
 
 ### Mitglied › Zahlung & Familie {#mitglied-zahlung}
 
@@ -303,7 +305,7 @@ Anträge mit Code, die noch nicht unterschrieben sind. „Neuer Code“ erzeugt 
 
 Wünsche aus der Mitglieder-App und Meldungen der Abteilungsleitungen:
 
-- **Datenänderung** (z. B. neue Anschrift): „Übernehmen“ zeigt alt und neu zur Bestätigung, „Ablehnen“ schickt dem Mitglied auf Wunsch eine E-Mail mit Grund.
+- **Datenänderung** (z. B. neue Anschrift): „Übernehmen“ zeigt alt und neu zur Bestätigung, „Ablehnen“ schickt dem Mitglied auf Wunsch eine E-Mail mit Grund. In beiden Fenstern zeigt **Vorschau** die E-Mail an das Mitglied (beim Ablehnen mit dem eingetragenen Grund).
 - **Namensänderung:** das Mitglied meldet einen neuen Vor- oder Nachnamen. „Übernehmen“ zeigt bisher und neu und fragt wie in den Stammdaten nach Namensänderung oder Korrektur und gegebenenfalls nach dem Kontoinhaber. Der bisherige Name bleibt als früherer Name; das Mitglied bekommt eine Bestätigung per E-Mail.
 - **Neue Bankverbindung:** mit der Unterschrift des Mitglieds. Beim Übernehmen entsteht ein neues Mandat (Erstlastschrift); das unterschriebene Mandat wird als PDF abgelegt und dem Mitglied geschickt.
 - **Kündigung:** Clubwerk schlägt den frühestmöglichen Austrittstag vor: das Ende des Geschäftsjahres unter Einhaltung der Kündigungsfrist (Frist 0 und Geschäftsjahr = Kalenderjahr: Kündigung bis 31.12. → Austritt zum 31.12.; Frist 3 Monate: Eingang bis 30.09.). Dasselbe Datum nennt die App beim Kündigen und die Eingangsbestätigung per E-Mail. Ein angefangenes Beitragsjahr wird voll berechnet; ihr bestätigt oder ändert ihn. Beim Bestätigen wählt ihr wie beim Austritt: Standardtext senden, vor dem Versenden anpassen oder keine E-Mail.
@@ -318,7 +320,7 @@ Wünsche aus der Mitglieder-App und Meldungen der Abteilungsleitungen:
 
 Rechts seht ihr die Bescheinigung als PDF-Vorschau. Sie enthält nur, was der Verein kennt: Name, Geburtsdatum, Anschrift, „Mitglied seit“, Status (aktiv, passiv …), die Abteilungen in diesem Jahr und den Zeitraum der Mitgliedschaft im gewählten Jahr – keine Aussage über Training oder Teilnahme. Oben steht euer Briefkopf aus Einstellungen › Verein (Logo, Name, Anschrift; Telefon, E-Mail und Webseite in der Fußzeile).
 
-Links tragt ihr **Name** und **Funktion** ein (Clubwerk merkt sich eure Funktion für das nächste Mal) und unterschreibt mit Finger oder Maus im Feld; „Löschen“ fängt neu an. Die Unterschrift steht nur auf dieser Bescheinigung und wird sonst nirgends gespeichert. **Unterschreiben & senden** erzeugt das PDF mit Ort, Datum, Vereinsstempel und Unterschrift, legt es unter Dokumente des Mitglieds ab, schickt es per E-Mail und zeigt es in der App. Bei einer Familie geht die E-Mail an das Familienoberhaupt. Ohne Vereinsstempel lässt sich nicht unterschreiben – das Fenster weist darauf hin. Name, Funktion und Unterschrift sind Pflicht: Fehlt etwas, steht die Meldung rot direkt am Feld. Lässt sich die E-Mail nicht senden, sagt das Fenster es; die Bescheinigung liegt dann trotzdem in der App.
+Links tragt ihr **Name** und **Funktion** ein (Clubwerk merkt sich eure Funktion für das nächste Mal) und unterschreibt mit Finger oder Maus im Feld; „Löschen“ fängt neu an. Die Unterschrift steht nur auf dieser Bescheinigung und wird sonst nirgends gespeichert. **Unterschreiben & senden** erzeugt das PDF mit Ort, Datum, Vereinsstempel und Unterschrift, legt es unter Dokumente des Mitglieds ab, schickt es per E-Mail und zeigt es in der App. **Vorschau der E-Mail** zeigt die Mail vorher (das PDF im Anhang dort noch ohne Unterschrift). Bei einer Familie geht die E-Mail an das Familienoberhaupt. Ohne Vereinsstempel lässt sich nicht unterschreiben – das Fenster weist darauf hin. Name, Funktion und Unterschrift sind Pflicht: Fehlt etwas, steht die Meldung rot direkt am Feld. Lässt sich die E-Mail nicht senden, sagt das Fenster es; die Bescheinigung liegt dann trotzdem in der App.
 
 Unterschreiben dürft ihr nur mit dem Recht „Mitglieder“ ohne Einschränkung auf eine Abteilung. Abteilungsleitungen sehen die Anfragen ihrer Abteilung mit Vorschau, unterschreiben und ablehnen aber nicht.
 
@@ -455,7 +457,7 @@ Hier schaltet ihr ein, wo man Mitglied werden kann: **am Tablet** („Mitglied w
 
 ![Karte „Willkommens-E-Mail“.](bild: seite=mv-einstellungen; ziel=#eWel)
 
-Betreff und Text der Mail, die neue Mitglieder bekommen – beim Annehmen einer Beitrittserklärung, beim Anlegen mit dem Häkchen und über den Knopf am Mitglied. Die **Platzhalter** setzt ihr per Klick an der Schreibstelle ein: {Vorname}, {Nachname}, {Mitgliedsnummer}, {Verein}, {Eintritt}, {Beitrag}. Unbekannte Platzhalter meldet Clubwerk, bevor gespeichert wird; Betreff und Text dürfen nicht leer sein. **Vorschau …** zeigt die Mail mit Beispielwerten. Bei Lastschrift hängt Clubwerk Mandatsreferenz und Gläubiger-ID immer selbst an – dieser Teil lässt sich nicht ändern. **Standardtext wiederherstellen …** setzt den mitgelieferten Text wieder ein. Der Text wird nicht übersetzt; er geht so hinaus, wie ihr ihn schreibt. Jede Änderung steht mit Vorher und Nachher im Protokoll.
+Betreff und Text der Mail, die neue Mitglieder bekommen – beim Annehmen einer Beitrittserklärung, beim Anlegen mit dem Häkchen und über den Knopf am Mitglied. Die **Platzhalter** setzt ihr per Klick an der Schreibstelle ein: {Vorname}, {Nachname}, {Mitgliedsnummer}, {Verein}, {Eintritt}, {Beitrag}. Unbekannte Platzhalter meldet Clubwerk, bevor gespeichert wird; Betreff und Text dürfen nicht leer sein. **Vorschau …** zeigt die Mail mit dem Text im Feld (auch ungespeichert) und Beispielwerten genau so, wie sie ankommt. Bei Lastschrift hängt Clubwerk Mandatsreferenz und Gläubiger-ID immer selbst an – dieser Teil lässt sich nicht ändern. **Standardtext wiederherstellen …** setzt den mitgelieferten Text wieder ein. Der Text wird nicht übersetzt; er geht so hinaus, wie ihr ihn schreibt. Jede Änderung steht mit Vorher und Nachher im Protokoll.
 
 #### Austrittsbestätigung
 
@@ -571,7 +573,7 @@ Ein Einzug fasst die fälligen Posten je Zahler zu **einer Lastschrift** zusamme
 In der Liste stehen Termin, Status (erstellt, verbucht, verworfen), Zahl der Lastschriften, Summe und ob die Vorabinformation raus ist. **Details** öffnet den Einzug:
 
 - **SEPA-Datei herunterladen:** die Datei (pain.008.001.08) lädt ihr im Online-Banking unter „Sammellastschrift / SEPA-Datei hochladen“ hoch.
-- **Vorabinformation per E-Mail:** schickt jedem Zahler Betrag, Termin, Mandatsreferenz und Gläubiger-ID. Wer keine E-Mail hat, bekommt per **Briefe für Mitglieder ohne E-Mail** ein PDF zum Ausdrucken.
+- **Vorabinformation per E-Mail:** schickt jedem Zahler Betrag, Termin, Mandatsreferenz und Gläubiger-ID. **Vorschau der Vorabinformation** zeigt die E-Mail je Zahler zum Durchblättern. Wer keine E-Mail hat, bekommt per **Briefe für Mitglieder ohne E-Mail** ein PDF zum Ausdrucken.
 - **Rücklastschrift:** je Zahler erfasst ihr sie mit Grund, Gebühr zum Weiterberechnen und auf Wunsch gleich der Sperre des Mandats. Die Posten werden wieder offen, die Gebühr kommt als Posten dazu. Nach zwei Rücklastschriften wird der Zahler nicht mehr eingezogen; er zahlt dann per Überweisung und wird gemahnt.
 - **Zahlung erfolgt:** bucht alle Lastschriften ohne Rücklastschrift als bezahlt. Erst tun, wenn nichts mehr zurückkommt (meist nach 1–2 Wochen). Auf der Übersicht erinnert Clubwerk daran.
 - **Verwerfen:** nur, wenn die Datei **nicht** bei der Bank eingereicht wurde. Die Posten werden wieder offen, auf Wunsch wird der Lauf mit zurückgenommen.
@@ -613,7 +615,7 @@ Der Reiter hat vier Teile. Oben warnt ein Kasten, wenn der letzte Kontoauszug ä
 
 #### Rechnungen
 
-Für Zahler mit **Rechnung oder bar** (und Zahler, die nach zwei Rücklastschriften nicht mehr eingezogen werden). Je Zahler stehen Zahl der Posten und Betrag in der Liste. „PDF“ zeigt die Rechnung, **Ausgewählte per E-Mail senden** verschickt sie mit dem PDF.
+Für Zahler mit **Rechnung oder bar** (und Zahler, die nach zwei Rücklastschriften nicht mehr eingezogen werden). Je Zahler stehen Zahl der Posten und Betrag in der Liste. „PDF“ zeigt die Rechnung, **Ausgewählte per E-Mail senden** verschickt sie mit dem PDF, **Vorschau** zeigt die E-Mails der Ausgewählten vorher.
 
 Rechnungen und Mahnungen tragen neben der Bankverbindung einen **QR-Code für die Banking-App**. Wer ihn scannt, hat Empfänger, IBAN, Betrag und Rechnungsnummer schon ausgefüllt. Weil die Rechnungsnummer so unverändert im Verwendungszweck steht, ordnet der Kontoauszug die Zahlung sicher zu.
 
@@ -622,6 +624,7 @@ Rechnungen und Mahnungen tragen neben der Bankverbindung einen **QR-Code für di
 Der Mahnlauf: Clubwerk zeigt, wer jetzt ein Schreiben bekommt, mit der **Stufe je Posten** (z. B. Zahlungserinnerung, 1. Mahnung, 2. Mahnung), Fälligkeit, Zahl der Posten, offenem Betrag und Gebühr. Ihr haltet Häkchen und wählt:
 
 - **E-Mails senden:** das Schreiben geht als PDF an alle mit E-Mail-Adresse.
+- **Vorschau:** zeigt die Mahn-E-Mails der Ausgewählten je Zahler, mit dem PDF als Anhang. Dabei wird nichts gebucht und keine Rechnungsnummer vergeben.
 - **Briefe als PDF:** ein Sammel-PDF für alle ohne E-Mail. Danach fragt Clubwerk, ob die Briefe gedruckt sind.
 
 Erst nach dem Versand (bzw. nach „Briefe gedruckt“) bucht Clubwerk Stufe und Gebühr. Hat sich zwischendurch etwas geändert (z. B. eine Zahlung), wird dieser Zahler übersprungen und genannt. Zahler mit Lastschrift-Mandat werden nicht gemahnt; ihre Posten kommen in den nächsten Einzug.

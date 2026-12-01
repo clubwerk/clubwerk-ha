@@ -231,22 +231,46 @@ function activate(ctx) {
 
   /* ---------- Nachrichten: Push immer, E-Mail zusätzlich (wenn Mitgliederverwaltung + Postfach + Einstellung) ---------- */
   const mvHook = async (name, ...a) => { const r = await ctx.callHooks(name, ...a); const x = r.find(y => y.id === 'mitglieder'); return x ? x.result : null; };
+  /** E-Mail einer Nachricht an ein Mitglied (a = Adresse) – für Versand, Vorschau und Muster; mail.art = Mailart (Standard spielbetrieb.nachricht) */
+  function tellMail(a, title, mail) {
+    const club = ctx.getSetting('club_name', 'Verein'), hi = `Hallo ${String(a.name || '').split(' ')[0]},`;
+    return { mailart: `spielbetrieb.${mail.art || 'nachricht'}`, to: a.email, subject: `${title} – ${club}`, vorschauName: a.name || '', text: [hi, '', ...mail.lines, ...(mail.calendar ? ['', `Zu deinem Kalender hinzufügen: ${mail.calendar.url}`] : []), '', 'Viele Grüße', club].join('\n'),
+      card: { heading: mail.heading || title, before: [hi, '', mail.intro || ''].join('\n'), title: mail.cardTitle, rows: mail.rows, after: [mail.outro || '', '', 'Viele Grüße', club].join('\n'), calendar: mail.calendar || null } };
+  }
   async function tell(ids, ev, { title, body, mail = null }) {
     ids = [...new Set((ids || []).filter(Boolean).map(Number))];
     if (!ids.length) return;
     ctx.push.send(ids, ev, { title, body, url: './#spielbetrieb', tag: `sp-${ev}` }).catch(() => {});
     if (!mail || !cfg().mail || !ctx.mail.ready() || !ctx.isModuleActive('mitglieder')) return;
-    const club = ctx.getSetting('club_name', 'Verein');
     for (const id of ids) {
       const a = await mvHook('memberAddress', id).catch(() => null);
       if (!a || !a.email) continue;
-      const hi = `Hallo ${String(a.name || '').split(' ')[0]},`;
       try {
-        await ctx.mail.send({ to: a.email, subject: `${title} – ${club}`, text: [hi, '', ...mail.lines, ...(mail.calendar ? ['', `Zu deinem Kalender hinzufügen: ${mail.calendar.url}`] : []), '', 'Viele Grüße', club].join('\n'),
-          card: { heading: mail.heading || title, before: [hi, '', mail.intro || ''].join('\n'), title: mail.cardTitle, rows: mail.rows, after: [mail.outro || '', '', 'Viele Grüße', club].join('\n'), calendar: mail.calendar || null } });
+        await ctx.mail.send(tellMail(a, title, mail));
       } catch (e) { console.error('Spielbetrieb: E-Mail nicht versendet (weiter mit der nächsten Person):', e.message); }
     }
   }
+
+  const absageMail = (name, title, when, note, more) => ({ art: 'absage', heading: 'Ein Spieler möchte absagen', intro: `${name} ist aufgestellt und möchte absagen:`, cardTitle: `${title} · ${when}`,
+    rows: [['Spieler', name], ['Grund', note || '–'], ['Noch verfügbar', `${more} weitere Spieler`]], outro: 'Bitte in der Mitglieder-App unter „Spieltage“ bestätigen und Ersatz einplanen. Bis dahin bleibt der Spieler aufgestellt.',
+    lines: [`${name} möchte für ${title} am ${when} absagen.`, `Grund: ${note || '–'}`, '', 'Bitte in der Mitglieder-App unter „Spieltage“ bestätigen und Ersatz einplanen.'] });
+  /* Mailarten (Einstellungen › E-Mails, Vorschau vor „Aufstellung verschicken“) */
+  const MUSTER = { name: 'Max Mustermann', email: 'max.mustermann@beispiel.de' };
+  const mWhen = () => `${wd(addDays(today(), 5))} ${deD(addDays(today(), 5))} · 10:00 Uhr`;
+  ctx.hooks.mailArten = () => [
+    { id: 'aufstellung', name: 'Aufstellung', anlass: 'Wenn der Mannschaftsführer oder die Verwaltung die Aufstellung verschickt (Einstellung „E-Mail zusätzlich“).', empfaenger: 'aufgestellte Spieler und Ersatz', recht: ['spielbetrieb'],
+      muster: () => tellMail(MUSTER, 'Aufstellung: Herren 30 – TC Beispielstadt', lineupMail('Herren 30 – TC Beispielstadt', mWhen(), [['Wann', mWhen()], ['Wo', 'Heimspiel, Vereinsanlage'], ['Treffpunkt', '9:15 Uhr am Vereinsheim'], ['Es spielen', 'Max M., Erika B., Hans K., Jörg S.'], ['Ersatz', 'Paul W.']], '', {})),
+      vorschau: async p => {
+        const g = game(p.id); if (!g) throw Object.assign(new Error('Spieltag nicht gefunden.'), { status: 404 });
+        const m = lineupMsg(g);
+        if (!cfg().mail || !ctx.mail.ready() || !ctx.isModuleActive('mitglieder')) return [];
+        const out = [];
+        for (const id of new Set(m.ids)) { const a = await mvHook('memberAddress', id).catch(() => null); if (a && a.email) out.push(tellMail(a, m.title, m.mail)); }
+        return out;
+      } },
+    { id: 'absage', name: 'Absage-Anfrage eines Spielers', anlass: 'Wenn ein aufgestellter Spieler in der Mitglieder-App absagen möchte.', empfaenger: 'Mannschaftsführer', auto: true,
+      muster: () => tellMail(MUSTER, 'Absage-Anfrage: Erika B.', absageMail('Erika Beispiel', 'Herren 30 – TC Beispielstadt', mWhen(), 'Bin krank', 2)) },
+  ];
 
   /* ---------- Kalenderdatei je Spieltag (Link mit Prüfsumme) ---------- */
   if (!S('ics_key')) SET('ics_key', crypto.randomBytes(24).toString('hex'));
@@ -530,14 +554,20 @@ function activate(ctx) {
     }
     ctx.audit(by, accept ? 'Spielbetrieb: Absage bestätigt' : 'Spielbetrieb: Absage abgelehnt', `${memberName(memberId)} · ${gameTitle(g, t)} ${deD(g.date)}`);
   }
-  async function sendLineup(g, by) {
+  /** Nachricht „Aufstellung“ eines Spieltags → { ids, title, body, mail } – für Versand und Vorschau */
+  function lineupMsg(g) {
     const t = team(g.team_id); const lu = db.prepare(`SELECT l.*, m.name FROM sp_lineup l JOIN members m ON m.id = l.member_id WHERE l.game_id = ? ORDER BY l.role DESC, COALESCE(l.pos, 99), name_key(m.name, m.kind)`).all(g.id);
     if (g.kind === 'rahmen') throw new Error('Vorläufiger Termin – aufstellen geht erst, wenn der Spielplan da ist.');
     if (!lu.length) throw new Error('Noch niemand aufgestellt.');
     const spielt = lu.filter(x => x.role === 'spielt').map(x => short(x.name)), ersatz = lu.filter(x => x.role === 'ersatz').map(x => short(x.name));
     const rows = [...gameRows(g, t), ['Es spielen', spielt.join(', ') || '–'], ...(ersatz.length ? [['Ersatz', ersatz.join(', ')]] : [])];
-    await tell(lu.map(x => x.member_id), 'aufstellung', { title: `Aufstellung: ${gameTitle(g, t)}`, body: `${gameWhen(g)} · ${spielt.join(', ')}`,
-      mail: { heading: 'Die Aufstellung steht', intro: `Hier die Aufstellung für ${gameTitle(g, t)}:`, cardTitle: `${gameTitle(g, t)} · ${gameWhen(g)}`, rows, outro: g.note || 'Falls du doch nicht kannst: bitte in der Mitglieder-App unter „Spieltage“ absagen.', lines: rows.map(([k, v]) => `${k}: ${v}`), ...calendarFor(g) } });
+    return { ids: lu.map(x => x.member_id), title: `Aufstellung: ${gameTitle(g, t)}`, body: `${gameWhen(g)} · ${spielt.join(', ')}`,
+      mail: lineupMail(gameTitle(g, t), gameWhen(g), rows, g.note, calendarFor(g)) };
+  }
+  const lineupMail = (title, when, rows, note, cal) => ({ art: 'aufstellung', heading: 'Die Aufstellung steht', intro: `Hier die Aufstellung für ${title}:`, cardTitle: `${title} · ${when}`, rows, outro: note || 'Falls du doch nicht kannst: bitte in der Mitglieder-App unter „Spieltage“ absagen.', lines: rows.map(([k, v]) => `${k}: ${v}`), ...cal });
+  async function sendLineup(g, by) {
+    const m = lineupMsg(g), t = team(g.team_id);
+    await tell(m.ids, 'aufstellung', { title: m.title, body: m.body, mail: m.mail });
     db.prepare("UPDATE sp_game SET lineup_sent_at = datetime('now','localtime') WHERE id = ?").run(g.id);
     ctx.audit(by, 'Spielbetrieb: Aufstellung verschickt', `${gameTitle(g, t)} ${deD(g.date)}`);
   }
@@ -677,9 +707,7 @@ function activate(ctx) {
     db.prepare("UPDATE sp_lineup SET withdraw = 1, withdraw_note = ?, withdraw_at = datetime('now','localtime') WHERE game_id = ? AND member_id = ?").run(txt(b.note, 200) || null, g.id, me);
     const st = stats(g, t);
     await tell(leaders(t), 'absage', { title: `Absage-Anfrage: ${short(req.member.name)}`, body: `${gameTitle(g, t)}, ${gameWhen(g)} – bitte bestätigen und Ersatz einplanen.`,
-      mail: { heading: 'Ein Spieler möchte absagen', intro: `${req.member.name} ist aufgestellt und möchte absagen:`, cardTitle: `${gameTitle(g, t)} · ${gameWhen(g)}`,
-        rows: [['Spieler', req.member.name], ['Grund', txt(b.note, 200) || '–'], ['Noch verfügbar', `${Math.max(0, st.yes - st.playing)} weitere Spieler`]], outro: 'Bitte in der Mitglieder-App unter „Spieltage“ bestätigen und Ersatz einplanen. Bis dahin bleibt der Spieler aufgestellt.',
-        lines: [`${req.member.name} möchte für ${gameTitle(g, t)} am ${gameWhen(g)} absagen.`, `Grund: ${txt(b.note, 200) || '–'}`, '', 'Bitte in der Mitglieder-App unter „Spieltage“ bestätigen und Ersatz einplanen.'] } });
+      mail: absageMail(req.member.name, gameTitle(g, t), gameWhen(g), txt(b.note, 200), Math.max(0, st.yes - st.playing)) });
     res.json({ ok: true });
   }));
   /* Aufgaben: selbst übernehmen / abgeben */

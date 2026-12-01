@@ -63,6 +63,18 @@ function register(sh) {
   /** Anlass in Worten. Für Benachrichtigungen (secret) ohne Alter – daraus ließe sich das Geburtsjahr ablesen. */
   const label = (o, secret) => (o.kind === 'manuell' ? o.title : o.kind === 'geburtstag' ? (secret ? C.T('Geburtstag') : C.T('{0}. Geburtstag', [o.n]))
     : o.kind === 'verein' ? C.T('{0} Jahre im Verein', [o.n]) : C.T('{0} Jahre Abteilung {1}', [o.n, o.dept || '']));
+  /* Erinnerungs-Mail (Mailart mitglieder.gratulation) – dieselbe für Versand und Muster */
+  const line = o => `${wdDate(o.date)} ${lf(o.name)}: ${label(o, true)}${o.plan ? ' – ' + o.plan : ''}`;
+  const reminderMail = (to, title, list) => ({ mailart: 'mitglieder.gratulation', to, subject: title,
+    text: [C.T('Diese Gratulationen stehen in den nächsten Tagen an:'), '', ...list.map(line), '', C.T('Wer sich kümmert und was erledigt ist, steht in der Verwaltung unter Mitglieder › Gratulationen.')].join('\n'),
+    card: { heading: C.T('Gratulationen'), before: C.T('Diese Gratulationen stehen in den nächsten Tagen an:'), rows: list.map(o => [wdDate(o.date), line(o).slice(wdDate(o.date).length + 1)]),
+      after: C.T('Wer sich kümmert und was erledigt ist, steht in der Verwaltung unter Mitglieder › Gratulationen.') } });
+  sh.mailArten.push({ id: 'gratulation', name: 'Erinnerung an Gratulationen', anlass: 'Einige Tage vor Geburtstagen und Jubiläen (Vorlauf unter Mitglieder › Gratulationen).', empfaenger: 'wer unter Gratulationen „per E-Mail“ gewählt hat', auto: true, recht: ['gratulationen', 'mitglieder'],
+    muster: () => {
+      const d1 = fees.addDays(store.today(), 2), d2 = fees.addDays(store.today(), 4);
+      const list = [{ date: d1, name: 'Max Mustermann', kind: 'geburtstag', n: 60 }, { date: d2, name: 'Erika Musterfrau', kind: 'verein', n: 25, plan: 'Urkunde beim Sommerfest' }];
+      return reminderMail(sh.MUSTER_AN, C.T('{0} Gratulationen stehen an', [list.length]), list);
+    } });
   /** Alle Anlässe zwischen from und to (JJJJ-MM-TT) samt Stand (wer, erledigt, Notiz, erinnert) */
   function occasions(from, to) {
     const rl = rules(), out = [], dn = depts(), y0 = Number(from.slice(0, 4)), y1 = Number(to.slice(0, 4));
@@ -127,7 +139,6 @@ function register(sh) {
       const now = nowTs();
       const fresh = db.transaction(() => due.filter(o => mark.run(o.member_id, o.kind, o.dept_id, o.date, o.n, now).changes > 0))();
       if (!fresh.length) return 0;
-      const line = o => `${wdDate(o.date)} ${lf(o.name)}: ${label(o, true)}${o.plan ? ' – ' + o.plan : ''}`;
       let mails = 0, pushes = 0;
       for (const u of recipients()) {
         const c = channels(u), list = fresh.filter(o => o.member_id !== u.member_id);   // nie an den eigenen Geburtstag erinnern
@@ -139,10 +150,7 @@ function register(sh) {
           await C.push.send([u.member_id], 'gratulation', { title, body, url: './', tag: `gratulation-${day}` }).catch(e => console.error('Gratulationen – Push:', e.message));
         }
         if (c.mail && c.address && C.mail.ready()) {
-          await C.mail.send({ to: c.address, subject: title,
-            text: [C.T('Diese Gratulationen stehen in den nächsten Tagen an:'), '', ...list.map(line), '', C.T('Wer sich kümmert und was erledigt ist, steht in der Verwaltung unter Mitglieder › Gratulationen.')].join('\n'),
-            card: { heading: C.T('Gratulationen'), before: C.T('Diese Gratulationen stehen in den nächsten Tagen an:'), rows: list.map(o => [wdDate(o.date), line(o).slice(wdDate(o.date).length + 1)]),
-              after: C.T('Wer sich kümmert und was erledigt ist, steht in der Verwaltung unter Mitglieder › Gratulationen.') } })
+          await C.mail.send(reminderMail(c.address, title, list))
             .then(() => { mails++; }).catch(e => console.error('Gratulationen – Mail:', e.message));
         }
       }

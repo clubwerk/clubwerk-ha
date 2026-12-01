@@ -93,18 +93,39 @@ function register(sh) {
       card: { heading: subj, before: body, ...(rows.length ? { title: tr('Für Ihre Unterlagen'), rows } : {}), after: [att, invite ? tr('Mitglieder-App: Öffnen Sie diese E-Mail auf Ihrem Handy und tippen Sie auf den Knopf.') : ''].filter(Boolean).join('\n\n') || undefined,
         ...(invite ? { steps, button: { label: tr('App jetzt freischalten'), url: invite.url, wide: true, note: tr(invite.note) } } : {}) } };
   }
+  /** Die Mail selbst – dieselbe für Versand, Vorschau und Muster (Mailart mitglieder.willkommen) */
+  async function mailOf(p, to, via, user, t, inv, guide) {
+    const m = build(p, t, inv);
+    const att = [...(m.file ? [{ filename: 'Beitrittserklaerung.pdf', path: m.file }] : []), ...(inv && guide ? [await C.appInvite.guide()] : [])];
+    return { mailart: 'mitglieder.willkommen', raw: true, to, subject: m.subject, text: m.text, card: m.card, attachments: att.length ? att : undefined, hide: inv ? [inv.url] : [],
+      log: { art: 'willkommen', memberId: p.id || p.member_id || null, by: user || null, name: p.name, via, hide: inv ? [inv.url] : [] } };   // Verlauf unter Nachrichten › Gesendet; Einladungslink bleibt dort ausgeblendet
+  }
+  /** Einladung zur App nur für die Vorschau: Schritte wie beim Versand, Link ohne Code – es wird keine Einladung angelegt */
+  const fakeInvite = id => (C.appInvite.preview ? C.appInvite.preview(id) : { url: `${(C.appUrl() || 'https://app.dein-verein.de').replace(/\/+$/, '')}/#i=vorschau-ohne-code`, note: 'Gültig 7 Tage · nur für dich, bitte nicht weiterleiten',
+    steps: ['Den Knopf oben auf deinem Handy antippen (nicht am PC).', 'Deine persönliche PIN eingeben.', 'Die App zeigt dir genau, wie sie auf deinen Home-Bildschirm kommt – das geht auf jedem Handy anders.'] });
+  /** Beispielperson für Muster und Vorlagen-Vorschau (erfunden) */
+  const samplePerson = () => ({ member_id: 0, first_name: 'Max', last_name: 'Mustermann', name: 'Max Mustermann', member_no: '1001', entry_date: store.today(), payment: 'lastschrift',
+    sample: [[tr('Mandatsreferenz für das SEPA-Lastschriftmandat'), store.mandateRefFor('1001')], [tr('Gläubiger-Identifikationsnummer'), club().ci || 'DE98ZZZ09999999999']] });
+  /* Vorschau: p = { id, app, guide } (Knopf am Mitglied) oder { subject, text } (Vorlage unter Einstellungen, mit Beispielperson oder p.id) */
+  sh.mailArten.push({ id: 'willkommen', name: 'Willkommens-E-Mail', anlass: 'Beim Annehmen einer Beitrittserklärung, beim Anlegen eines Mitglieds (Häkchen) und über den Knopf am Mitglied.', empfaenger: 'neues Mitglied (sonst Familienoberhaupt)', recht: ['mitglieder'],
+    muster: async () => ({ ...(await mailOf(samplePerson(), sh.MUSTER_AN, null, null, tpl(), C.appInvite ? fakeInvite(0) : null, Boolean(C.appInvite))), platzhalter: Boolean(C.appInvite) }),
+    vorschau: async (q, req) => {
+      const t = q.subject != null || q.text != null ? check(q) : tpl(); if (t.error) throw sh.fehler(t.error);
+      const id = int(q.id);
+      if (!id) return [{ ...(await mailOf(samplePerson(), sh.MUSTER_AN, null, null, t, null, false)), muster: true }];
+      sh.vorschauDarf(req, id);
+      const p = personRow(id); if (!p) throw sh.fehler('Mitglied nicht gefunden.', 404);
+      const stt = state(id); if (!stt.ok) throw sh.fehler(stt.why);
+      const inv = q.app && stt.app.ok ? fakeInvite(id) : null;
+      return [{ ...(await mailOf(p, stt.to, stt.via, req.user, t, inv, q.guide !== false)), platzhalter: Boolean(inv) }];
+    } });
   /** Versand – gemeinsam für alle Wege. opts.app: Einladung zur Mitglieder-App mitsenden. → { to, app } */
   async function send(id, user, { app = false, guide = false, why = 'von Hand' } = {}) {
     const p = personRow(id); if (!p) throw new Error('Mitglied nicht gefunden.');
     const stt = state(id); if (!stt.ok) throw new Error(stt.why);
     let inv = null;
     if (app) { if (!stt.app.ok) throw new Error(stt.app.reason); inv = C.appInvite.create(id, user); }
-    const m = build(p, tpl(), inv);
-    try {
-      const att = [...(m.file ? [{ filename: 'Beitrittserklaerung.pdf', path: m.file }] : []), ...(inv && guide ? [await C.appInvite.guide()] : [])];
-      await C.mail.send({ raw: true, to: stt.to, subject: m.subject, text: m.text, card: m.card, attachments: att.length ? att : undefined,
-        log: { art: 'willkommen', memberId: id, by: user || null, name: p.name, via: stt.via, hide: inv ? [inv.url] : [] } });   // Verlauf unter Nachrichten › Gesendet; Einladungslink bleibt dort ausgeblendet
-    } catch (e) { if (inv) inv.revoke(); throw e; }
+    try { await C.mail.send(await mailOf(p, stt.to, stt.via, user, tpl(), inv, guide)); } catch (e) { if (inv) inv.revoke(); throw e; }
     const by = user ? uname({ user }) : null;
     store.hist(id, by, FIELD, null, `an ${stt.to}${inv ? ' · mit Einladung zur Mitglieder-App' : ''}`);
     C.audit(user || null, 'Mitglieder: Willkommens-E-Mail gesendet', `${p.name} · per E-Mail${stt.via ? ` an das Oberhaupt ${stt.via}` : ''}${inv ? ' · mit Einladung zur Mitglieder-App' : ''} · ${why}`);
@@ -128,14 +149,6 @@ function register(sh) {
     if (!subject.trim() || !text.trim()) return { error: 'Betreff und Text dürfen nicht leer sein – „Standardtext wiederherstellen“ setzt den Standard ein.' };
     return { subject, text, unknown: unknownPh(subject + '\n' + text) };
   }
-  admin.post('/welcome-template/preview', P, (req, res) => {
-    const c = check(req.body || {}); if (c.error) return bad(res, c.error);
-    const id = int((req.body || {}).member_id);
-    const p = (id && personRow(id)) || { member_id: 0, first_name: 'Anna', last_name: 'Beispiel', name: 'Anna Beispiel', member_no: '1001', entry_date: store.today(), payment: 'lastschrift',
-      sample: [[tr('Mandatsreferenz für das SEPA-Lastschriftmandat'), store.mandateRefFor('1001')], [tr('Gläubiger-Identifikationsnummer'), club().ci || 'DE98ZZZ09999999999']] };
-    const m = build(p, c);
-    res.json({ subject: m.subject, text: m.text, unknown: c.unknown, sample: !id });
-  });
   admin.put('/welcome-template', P, (req, res) => {
     const b = req.body || {};
     if (req.mvScope) return bad(res, 'Die Willkommens-E-Mail legt die Vereinsverwaltung fest.', 403);

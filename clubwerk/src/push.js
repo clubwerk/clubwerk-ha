@@ -171,6 +171,7 @@ async function send(memberIds, key, { title, body, url, tag } = {}, opts = {}) {
   if (require('./db').getSetting('demo_mode', '') === '1') return { sent: 0, skipped: 'Demo' };   // erfundene Mitglieder: keine Nachrichten
   const payload = JSON.stringify({ title: String(title).slice(0, 80), body: String(body || '').slice(0, 200), url: url ? String(url).slice(0, 200) : '', tag: tag ? String(tag).slice(0, 60) : key });
   let sent = 0;
+  const reached = new Set();   // Mitglieder, bei denen mindestens ein Handy die Nachricht angenommen hat
   const down = new Set();   // Hosts, die in diesem Versand nicht erreichbar waren: die übrigen Abos dort warten nicht je 10 Sekunden
   for (const mid of ids) {
     const m = db.prepare('SELECT active, deleted FROM members WHERE id = ?').get(mid);
@@ -182,7 +183,7 @@ async function send(memberIds, key, { title, body, url, tag } = {}, opts = {}) {
       const host = new URL(r.endpoint).hostname;
       if (down.has(host)) { log(mid, key, title, false, 'Push-Dienst nicht erreichbar (übersprungen)'); continue; }
       const res = await deliver(r, payload);
-      if (res.status >= 200 && res.status < 300) { sent++; db.prepare("UPDATE push_subs SET last_ok = datetime('now','localtime'), fails = 0 WHERE id = ?").run(r.id); log(mid, key, title, true, null); }
+      if (res.status >= 200 && res.status < 300) { sent++; reached.add(mid); db.prepare("UPDATE push_subs SET last_ok = datetime('now','localtime'), fails = 0 WHERE id = ?").run(r.id); log(mid, key, title, true, null); }
       else if (res.status === 404 || res.status === 410) { db.prepare('DELETE FROM push_subs WHERE id = ?').run(r.id); log(mid, key, title, false, `Abo erloschen (${res.status})`); }
       else if (!res.status) { down.add(host); log(mid, key, title, false, `Push-Dienst nicht erreichbar: ${String(res.text || '').slice(0, 120)}`); }   // Netzfehler: kein Fehlschlag des Abos, es bleibt
       else if (res.status >= 500 || res.status === 429) log(mid, key, title, false, `${res.status}: Push-Dienst gerade überlastet`);   // vorübergehend, zählt nicht
@@ -191,7 +192,14 @@ async function send(memberIds, key, { title, body, url, tag } = {}, opts = {}) {
   }
   // Abos aufgeben, die der Push-Dienst dauerhaft ablehnt (4xx); Netzfehler und Ausfälle des Dienstes zählen nicht
   db.prepare('DELETE FROM push_subs WHERE fails >= 20').run();
-  return { sent };
+  return { sent, reached: [...reached] };
+}
+
+/** Wer von diesen Mitgliedern hat mindestens ein Handy mit Push-Abo? → Set der IDs (z. B. Einladung: Push statt E-Mail) */
+function subscribed(memberIds) {
+  const ids = [...new Set((memberIds || []).map(Number).filter(Number.isInteger))];
+  if (!ids.length) return new Set();
+  return new Set(db.prepare('SELECT DISTINCT member_id FROM push_subs WHERE member_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids)).map(r => r.member_id));
 }
 
 /** Verwaltung: Überblick */
@@ -203,4 +211,4 @@ function adminState() {
   return { events: ev, subs: subs.n, members: subs.m, subscribed: members, recent, subject: subject() };
 }
 
-module.exports = { pushHostOk, setModules: fn => { modulesRef = fn; }, catalog, events, enabled, lead, saveAdmin, subscribe, unsubscribe, state, forMe, topics, send, removeMember, removeDevice, adminState, keys };
+module.exports = { subscribed, pushHostOk, setModules: fn => { modulesRef = fn; }, catalog, events, enabled, lead, saveAdmin, subscribe, unsubscribe, state, forMe, topics, send, removeMember, removeDevice, adminState, keys };

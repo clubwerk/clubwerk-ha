@@ -207,20 +207,41 @@ CREATE TABLE IF NOT EXISTS tu_honor (                               -- Ehrentafe
   }
   /** Erinnerung durch den Sportwart: Push und (mit Mitgliederverwaltung) E-Mail an beide Seiten */
   async function remind(m, by) {
-    const s = seasonRow(m.season_id), due = dueOf(s, m), nm = names();
+    const s = seasonRow(m.season_id), due = dueOf(s, m);
     tellPlayers(m, 'erinnerung', mm => ({ title: 'Clubmeisterschaft: Spiel offen', body: `Bitte spielt euer Spiel gegen ${mm.opp}${due ? ` bis ${deD(due)}` : ''} und tragt das Ergebnis ein.` }));
     if (!ctx.mail.ready() || !ctx.isModuleActive('mitglieder')) return;
+    for (const o of await remindMails(m, by)) ctx.mail.send(o).catch(() => {});   // mailart-ok: remindMails liefert Mails mit Mailart turniere.erinnerung
+  }
+  /** Erinnerungs-Mails eines Spiels an beide Seiten – für Versand und Vorschau (Mailart turniere.erinnerung) */
+  async function remindMails(m, by) {
+    const s = seasonRow(m.season_id), due = dueOf(s, m), nm = names(), out = [];
     const ta = db.prepare('SELECT * FROM tu_team WHERE id = ?').get(m.a), tb = db.prepare('SELECT * FROM tu_team WHERE id = ?').get(m.b);
-    const club = ctx.getSetting('club_name', 'Verein');
     for (const [mine, other] of [[ta, tb], [tb, ta]]) for (const id of players(mine)) {
       const a = (await ctx.callHooks('memberAddress', id)).map(x => x.result).find(Boolean);
       if (!a || !a.email || /@clubwerk\.invalid$/i.test(a.email)) continue;
-      const opp = teamFull(other, nm);
-      ctx.mail.send({ to: a.email, subject: `Clubmeisterschaft: Spiel gegen ${opp} – ${club}`,
-        text: [`Hallo ${String(a.name || '').split(' ')[0]},`, '', `dein Spiel gegen ${opp} (${where(m, s)}) ist noch offen.${due ? ` Die Frist endet am ${deD(due)}.` : ''}`, 'Termin und Ergebnis trägst du in der Mitglieder-App unter „Turniere“ ein.', '', 'Viele Grüße', by || club].join('\n'),
-        card: { heading: 'Spiel noch offen', title: `Gegen ${opp}`, rows: [['Runde', where(m, s)], ...(due ? [['Frist', deD(due)]] : [])], after: 'Termin und Ergebnis trägst du in der Mitglieder-App unter „Turniere“ ein.' } }).catch(() => {});
+      out.push(remindMail(a, teamFull(other, nm), where(m, s), due, by));
     }
+    return out;
   }
+  function remindMail(a, opp, round, due, by) {
+    const club = ctx.getSetting('club_name', 'Verein');
+    return { mailart: 'turniere.erinnerung', to: a.email, vorschauName: a.name || '', subject: `Clubmeisterschaft: Spiel gegen ${opp} – ${club}`,
+      text: [`Hallo ${String(a.name || '').split(' ')[0]},`, '', `dein Spiel gegen ${opp} (${round}) ist noch offen.${due ? ` Die Frist endet am ${deD(due)}.` : ''}`, 'Termin und Ergebnis trägst du in der Mitglieder-App unter „Turniere“ ein.', '', 'Viele Grüße', by || club].join('\n'),
+      card: { heading: 'Spiel noch offen', title: `Gegen ${opp}`, rows: [['Runde', round], ...(due ? [['Frist', deD(due)]] : [])], after: 'Termin und Ergebnis trägst du in der Mitglieder-App unter „Turniere“ ein.' } };
+  }
+  ctx.hooks.mailArten = () => [
+    { id: 'erinnerung', name: 'Clubmeisterschaft: Spiel offen', anlass: 'Wenn der Sportwart an ein offenes Spiel erinnert (einzeln oder „Alle erinnern“).', empfaenger: 'beide Spieler bzw. Doppel', recht: ['turniere'],
+      muster: () => remindMail({ name: 'Max Mustermann', email: 'max.mustermann@beispiel.de' }, 'Beispiel, Erika', 'Gruppe A1 – Gruppenphase', addDays(today(), 7), 'Erika Sportwart'),
+      vorschau: async (p, req) => {
+        const one = p.id ? [matchRow(p.id)].filter(m => m && !decided(m)) : [];
+        const s = p.saison ? seasonRow(p.saison) : null;
+        const list = s ? matchesOf(s.id).filter(m => !decided(m) && dueOf(s, m) && dueOf(s, m) < today()) : one;
+        if (!list.length && !s) throw Object.assign(new Error('Dieses Spiel ist nicht mehr offen.'), { status: 404 });
+        if (!ctx.mail.ready() || !ctx.isModuleActive('mitglieder')) return [];
+        const out = []; for (const m of list) out.push(...await remindMails(m, ctx.userName(req)));
+        return out;
+      } },
+  ];
   /** „Gruppe A1 – Gruppenphase“, „Relegation A/B“, „Halbfinale“; Doppel: „Doppel A+B, Gruppe 1 – Gruppenphase“, „Doppel A+B – Finale“ */
   function where(m, s) {
     if (m.phase === 'gruppe') {

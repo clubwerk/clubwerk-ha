@@ -69,7 +69,7 @@ Hinter **„Weitere Angaben“** stehen die seltenen Felder:
 
 Ein Klick auf einen Block zeigt die Einzelheiten: Spieler, Titel, Gebühr, Notiz und wer die Buchung wann und wo (App, Tablet, Verwaltung, Spielplan-Import) eingetragen hat.
 
-- **Stornieren** fragt nach einem Grund (freiwillig). Das Mitglied bekommt eine E-Mail, eine Gebühr entfällt. Nötig ist das Recht „Stornieren“. Du findest es in den Einzelheiten und auch im Fenster „Bearbeiten“ (Knopf „Stornieren“ links unten).
+- **Stornieren** fragt nach einem Grund (freiwillig). Das Mitglied bekommt eine E-Mail, eine Gebühr entfällt. Bei Buchungen von Mitgliedern zeigt **Vorschau der E-Mail** im selben Fenster die Storno-Mail an jeden Empfänger (‹ 1 von 4 ›), mit „An mich senden“ als Testmail. Nötig ist das Recht „Stornieren“. Du findest es in den Einzelheiten und auch im Fenster „Bearbeiten“ (Knopf „Stornieren“ links unten).
 - **Bearbeiten** öffnet dasselbe Fenster wie beim Eintragen: Platz, Zeit, Mitglied, Mitspieler, Gäste und Buchungsart lassen sich ändern. Gastgebühren werden neu berechnet, neue Mitspieler bekommen die Mail.
 - **Platzcode „Zeigen“** (nur auf Plätzen mit Toren, mit dem Recht „Für andere buchen“ oder „Serien & Sperren“): zeigt den Code für die Tastatur am Tor, z. B. um ihn einer Mannschaft ohne App weiterzugeben. Jedes Ansehen steht im Änderungsprotokoll (ohne den Code).
 
@@ -171,7 +171,7 @@ Darunter drei Kennzahlen: **kommende Gastbuchungen**, **Einnahmen diesen Monat**
 
 Hier steht alles, was bei einer Zahlung nicht zusammenpasst – etwa ein anderer Betrag bei PayPal, eine Zahlung, die es bei PayPal nicht gibt, oder beim **täglichen Abgleich** mit PayPal (letzte 3 Tage) eine Zahlung ohne Gastbuchung in Clubwerk. Eine Buchung mit Abweichung trägt Clubwerk nicht ein; der Platz bleibt gehalten, bis ihr entscheidet:
 
-- **Trotzdem eintragen** (nur bei „bitte prüfen“): Clubwerk prüft noch einmal bei PayPal, dass bezahlt ist, und trägt die Buchung trotz des anderen Betrags ein – z. B. kurz nach einer Preisänderung. Stimmt der Betrag bei PayPal selbst nicht, lehnt Clubwerk ab.
+- **Trotzdem eintragen** (nur bei „bitte prüfen“): Die Rückfrage zeigt darunter die Bestätigung, die der Gast bekommt (Vorschau wie überall). Clubwerk prüft noch einmal bei PayPal, dass bezahlt ist, und trägt die Buchung trotz des anderen Betrags ein – z. B. kurz nach einer Preisänderung. Stimmt der Betrag bei PayPal selbst nicht, lehnt Clubwerk ab.
 - **Stornieren** in der Gastbuchung (siehe unten) erstattet das Geld.
 - **Erledigt** blendet die Abweichung aus, wenn ihr sie geklärt habt. Das steht im Protokoll.
 
@@ -187,7 +187,7 @@ Eine Zeile anklicken öffnet die Gastbuchung:
 
 ![Die geöffnete Gastbuchung mit Kontakt, Betrag, PayPal-Nummern und „Stornieren und erstatten“.](bild: seite=bk-gaeste; klick=tr[data-g]; ziel=dialog)
 
-Ihr seht E-Mail und Handynummer, Betrag und PayPal-Gebühr, die Nummern bei PayPal und welche Mail der Gast bekommen hat. Das Ansehen steht im Protokoll. **Stornieren und erstatten** mit einem Grund (er steht in der Mail an den Gast): Die Buchungsseite erstattet den Betrag über PayPal, Clubwerk prüft die Erstattung, trägt die Buchung aus, macht den Platzcode ungültig und schreibt dem Gast. Das gilt auch, wenn ihr eine Gastbuchung im Platzplan storniert oder eine Sperre sie verdrängt. Verschieben lässt sich eine Gastbuchung nicht – der Gast hat genau diese Zeit bezahlt.
+Ihr seht E-Mail und Handynummer, Betrag und PayPal-Gebühr, die Nummern bei PayPal und welche Mail der Gast bekommen hat. Das Ansehen steht im Protokoll. **Stornieren und erstatten** mit einem Grund (er steht in der Mail an den Gast): Die Buchungsseite erstattet den Betrag über PayPal, Clubwerk prüft die Erstattung, trägt die Buchung aus, macht den Platzcode ungültig und schreibt dem Gast. Das gilt auch, wenn ihr eine Gastbuchung im Platzplan storniert oder eine Sperre sie verdrängt. Verschieben lässt sich eine Gastbuchung nicht – der Gast hat genau diese Zeit bezahlt. **Vorschau der Storno-Mail** zeigt vorher, was der Gast mit eurem Grund bekommt.
 
 Gäste stornieren selbst über den Link in ihrer Bestätigung, bis zur Stornofrist (Standard 24 Stunden vor Beginn). Danach geht Storno nur über euch.
 

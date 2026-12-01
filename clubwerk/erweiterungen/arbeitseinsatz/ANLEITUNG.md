@@ -111,14 +111,13 @@ Jede Schicht zeigt Zeit, Aufgabe, den Füllstand („✓ voll“, „3 fehlen“
 
 ### Reiter „Einsätze“ {#aw-einsaetze}
 
-![Der Reiter „Einsätze“ mit dauerhaften Einsätzen, kommenden Arbeitseinsätzen und Terminen.](bild: seite=aw-einsaetze)
+![Der Reiter „Einsätze“ mit dauerhaften Einsätzen und kommenden Arbeitseinsätzen.](bild: seite=aw-einsaetze)
 
-Hier steht alles, was nicht zu einem Dienstplan gehört: Arbeitseinsätze (z. B. Frühjahrsputz), der Thekendienst und Vereinstermine. Mit den Chips „Kommende“ und „Vergangene“ wechselt ihr die Liste. Jede Zeile zeigt Datum, Titel mit **Art** als Marke, Zeit, Ort und bei Arbeitseinsätzen die Zahl der Plätze und die eingetragenen Helfer als Namen.
+Hier steht alles, was nicht zu einem Dienstplan gehört und Helfer braucht: Arbeitseinsätze (z. B. Frühjahrsputz), Dienste und der Thekendienst. Vereinstermine mit Zu- und Absage haben einen eigenen Reiter „Termine“. Mit den Chips „Kommende“ und „Vergangene“ wechselt ihr die Liste. Jede Zeile zeigt Datum, Titel mit **Art** als Marke, Zeit, Ort und bei Arbeitseinsätzen die Zahl der Plätze und die eingetragenen Helfer als Namen.
 
 Die Knöpfe rechts je Zeile:
 
 - **Helfer** (bei Arbeitseinsätzen): Mitglieder ergänzen oder austragen, wie beim Dienstplan.
-- **Antworten** (bei Terminen): die Teilnehmerliste, siehe unten.
 - **Stunden gutschreiben:** bei vergangenen Einsätzen, wie beim Dienstplan.
 - **Deaktivieren / Aktivieren:** Ein deaktivierter Eintrag bleibt erhalten (grau, Marke „deaktiviert“), steht aber nicht am Tablet und nicht in der App, und es gehen keine Erinnerungen raus. Gut als Entwurf oder wenn etwas ausfällt.
 - **Bearbeiten:** das Fenster mit allen Angaben.
@@ -139,7 +138,6 @@ Die oberste Karte enthält Einsätze ohne festen Termin, vor allem den **Thekend
 | Thekendienst | Dienst an der Theke |
 | Dienst | Einzelner Dienst |
 | Sonstiges | Alles andere, das Stunden zählt |
-| Termin | Vereinstermin mit Zu- und Absage (zählt nie zu den Arbeitsstunden) |
 
 Die weiteren Felder: **Titel**, **Datum**, **Von** und **Bis**, **Ort / Treffpunkt**, **Helfer gesucht** (leer = beliebig), **Hinweis** (z. B. „Arbeitshandschuhe mitbringen“) und der Haken **Aktiv**. Mit **Dauerhaft** (nicht bei Terminen) wird daraus ein ganzjähriger Einsatz wie der Thekendienst; Datum und Zeit entfallen. Mit **Wöchentlich wiederholen** legt ihr gleich mehrere Wochen auf einmal an.
 
@@ -147,24 +145,72 @@ Die weiteren Felder: **Titel**, **Datum**, **Von** und **Bis**, **Ort / Treffpun
 
 Ein bestehender Einsatz lässt sich mit „Bearbeiten“ ändern oder mit „Einsatz löschen …“ entfernen; die Rückfrage nennt, wie viele Helfer mit verschwinden.
 
-#### Termine mit Zu- und Absage
+### Reiter „Termine“ {#aw-termine}
 
-Wählt als Art **Termin**, z. B. für Weihnachtsfeier oder Mitgliederversammlung. Dann ändern sich die Felder: **Antwort bis** (leer = bis zum Termin) und **Höchstzahl Personen** (leer = beliebig). Mit dem Haken **Mitglieder gleich per Benachrichtigung einladen und um Antwort bitten** (nur beim Anlegen) bekommen alle Mitglieder mit der App sofort eine Nachricht.
+![Der Reiter „Termine“ mit den kommenden Terminen, Zusagen, Absagen und Mitbringliste.](bild: seite=aw-termine)
 
-![Das Fenster eines Termins mit Antwortfrist und Höchstzahl.](bild: seite=aw-einsaetze; klick=.aw-ev:has([data-eva2]) [data-eve]; ziel=dialog)
+Hier stehen die Vereinstermine mit Zu- und Absage (z. B. Weihnachtsfeier, Mitgliederversammlung) – getrennt von den Einsätzen, bei denen Helfer Stunden sammeln. Mit den Chips „Kommende“ und „Vergangene“ wechselt ihr die Liste; die Zahl daneben nennt, wie viele es sind. Jede Zeile zeigt Datum, Titel, Zeit, Ort, Antwortfrist, Höchstzahl, wer eingeladen ist, die Zahl der Zusagen, Absagen und derer ohne Antwort sowie den Stand der Mitbringliste.
+
+Die Knöpfe rechts je Zeile: **Antworten** (Teilnehmerliste, siehe unten), **Einladen …** (siehe unten), **Deaktivieren / Aktivieren** und **Bearbeiten**.
+
+#### Neuer Termin
+
+„+ Neuer Termin“ öffnet das Fenster mit Titel, Datum, Von und Bis, Ort, Hinweis und dem Haken **Aktiv**, dazu: **Antwort bis** (leer = bis zum Termin) und **Höchstzahl Personen** (leer = beliebig). Mit dem Haken **Nach dem Speichern einladen** (nur beim Anlegen) öffnet sich nach dem Speichern gleich das Fenster „Einladen“ (siehe unten).
+
+Der Haken **Zahl der Zusagen in der App zeigen** ist von selbst an. Nehmt ihn weg, wenn Mitglieder nicht sehen sollen, wie viele schon zugesagt haben (z. B. bei einer Versammlung). Die App zeigt dann kein „bisher … zugesagt“; gibt es eine Höchstzahl, bleibt „noch … Plätze frei“ bzw. „ausgebucht“ sichtbar. Die Zeile des Termins zeigt dazu „Zahl der Zusagen in der App ausgeblendet“.
+
+![Das Fenster eines Termins mit Antwortfrist, Höchstzahl und Mitbringliste.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-eve]; ziel=dialog)
+
+#### Mitbringliste
+
+Soll jeder etwas mitbringen (Salat, Nachtisch, Kuchen), legt unter **Mitbringliste (freiwillig)** mit **+ Posten** fest, was gesucht wird: je Posten eine Bezeichnung und die **Anzahl gesucht**, z. B. „Salat – 4“. Höchstens 20 Posten je Termin. Mitglieder wählen bei „Ich komme“ einen Posten und schreiben kurz, was genau sie mitbringen.
+
+- Hat ein Posten schon Einträge, steht die Zahl dahinter („Anzahl gesucht (3 eingetragen)“) und **Entfernen** ist grau: So geht kein Eintrag still verloren. Ändert die Einträge erst unter „Antworten“, dann lässt sich der Posten löschen.
+- Die **Anzahl verkleinern** geht immer. Wer schon eingetragen ist, bleibt es; der Posten gilt dann als vollständig.
+- Ein voller Posten ist in der App nicht mehr wählbar. Sagen zwei Mitglieder gleichzeitig für den letzten Platz zu, bekommt ihn nur einer; der andere sieht „… ist schon vollständig“.
+- Die Zeile des Termins zeigt „Mitbringliste: noch 4 gesucht“ oder „Mitbringliste vollständig“.
+
+#### Eingeladen
+
+Unter **Eingeladen** steht von selbst **Alle Mitglieder**. Mit **Bestimmte Abteilungen und Personen** wählt ihr im Feld darunter Abteilungen (aus der Mitgliederverwaltung, mit Zahl der Personen) und einzelne Mitglieder („Nachname, Vorname“) – auch beides zusammen, z. B. „Abteilung Fußball“ und zwei Ehrenmitglieder. Tippt dazu den Anfang eines Namens oder einer Abteilung; mit „ד entfernt ihr einen Eintrag. Ohne Mitgliederverwaltung gibt es nur die Auswahl einzelner Personen.
+
+- Nur Eingeladene sehen den Termin in der App (auch in „Für mich“ und im Kalender-Abo), können antworten und bekommen Einladung und Erinnerungen. „Ohne Antwort“ zählt nur Eingeladene.
+- Familienmitglieder zählen jeweils einzeln.
+- Nehmt ihr jemanden wieder heraus, sieht die Person den Termin nicht mehr; eine schon gegebene Antwort bleibt in der Teilnehmerliste stehen.
+- Die Zeile des Termins nennt die Auswahl („Eingeladen: Abteilung Fußball, Adler, Felix“).
+
+#### Einladen
+
+Der Knopf **Einladen …** in der Zeile des Termins (und in der Teilnehmerliste) öffnet das Fenster „Einladen“. Es zeigt, wie viele Eingeladene **per Push** (Mitglieder-App mit Benachrichtigungen) und wie viele **per E-Mail** erreicht werden, wer weder App noch E-Mail-Adresse hat und wer schon eingeladen ist oder geantwortet hat – diese bekommen nichts doppelt. Ladet ihr später weitere Personen ein, gehen Push und E-Mail nur an die Neuen.
+
+![Das Fenster „Einladen“ mit Push, E-Mail und der Wahl des Textes.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-evi]; ziel=dialog)
+
+Für die E-Mail an alle ohne Push wählt ihr wie beim Austritt in der Mitgliederverwaltung:
+
+- **Standardtext senden:** Anrede mit Vornamen, Einladung mit Datum, Uhrzeit und Ort, Antwortfrist, bei einer Mitbringliste die noch gesuchten Posten, der Hinweis des Termins und der Vereinsname.
+- **Vor dem Versenden anpassen:** Betreff und Text lassen sich nur für diese Einladung ändern. {Vorname} und {Verein} setzt Clubwerk für jede Person ein.
+- **Nur Push (keine E-Mail):** nur Mitglieder mit Push in der App werden eingeladen.
+
+**Vorschau** zeigt jede E-Mail, die gleich rausgeht, genau so, wie sie ankommt (‹ 1 von … ›, Handy/PC, hell/dunkel) – auch mit angepasstem Text. Die Knöpfe „Ich komme“ und „Ich komme nicht“ führen in der Vorschau auf einen ungültigen Platzhalter; jedes Mitglied bekommt seinen eigenen Link. **Zurück** führt wieder ins Fenster „Einladen“.
+
+Die E-Mail enthält eine Karte mit Wann, Wo, Antwortfrist und Mitbringliste und die Knöpfe **Ich komme** und **Ich komme nicht**. Sie führen auf eine kleine Seite unter der Adresse der Mitglieder-App (öffentliche Adresse, sonst die Adresse im Vereinsnetz) – ohne Anmeldung, nur für diese Person und diesen Termin. Dort trägt man Personenzahl, Mitbring-Posten und Anmerkung ein; ändern geht bis zur Antwortfrist über denselben Link. Die Antwort steht danach wie eine Antwort aus der App in der Teilnehmerliste. Der Link gilt nur, solange der Termin offen ist und die Person eingeladen bleibt.
+
+Ohne eingetragene Adresse der Mitglieder-App (Einstellungen › Mitglieder-App), ohne Postfach oder ohne Mitgliederverwaltung gibt es keine E-Mail, nur Push; das Fenster nennt den Grund. Jede Einladung steht im Protokoll, jede E-Mail unter Nachrichten › Gesendet (Art „Termin-Einladung“) – ohne den persönlichen Link.
 
 #### Teilnehmerliste
 
 Die Zeile eines Termins zeigt statt der Helfer die Zahl der **Zusagen** (mit Personen), der **Absagen** und derer **ohne Antwort**. Der Knopf **Antworten** öffnet die Teilnehmerliste:
 
-![Die Teilnehmerliste eines Termins.](bild: seite=aw-einsaetze; klick=[data-eva2]; ziel=dialog)
+![Die Teilnehmerliste eines Termins.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-eva2]; ziel=dialog)
 
-- Drei Blöcke: **Kommen**, **Kommen nicht**, **Noch keine Antwort**, alphabetisch nach Nachname, mit Anmerkung des Mitglieds.
-- Ihr könnt **für ein Mitglied antworten**, z. B. nach einem Anruf: Auswahl „kommt“, „kommt nicht“ oder „keine Antwort“; bei „kommt“ trägt ein Feld die Personenzahl ein. Jede Änderung wird sofort gespeichert.
-- **Excel** lädt die Liste als Tabelle (z. B. für den Wirt).
-- **Ohne Antwort erinnern** schickt allen ohne Antwort eine Benachrichtigung. Der Knopf ist grau, wenn alle geantwortet haben oder der Termin deaktiviert ist.
+- Hat der Termin eine Mitbringliste, steht oben der Block **Mitbringliste**: je Posten, wie viele eingetragen sind („4 von 5“), wer was mitbringt („Nachname, Vorname (Nudelsalat)“) und rechts „noch 1 gesucht“ oder „vollständig“.
+- Drei Blöcke: **Kommen**, **Kommen nicht**, **Noch keine Antwort**, alphabetisch nach Nachname, mit Anmerkung des Mitglieds und dem gewählten Posten („bringt Salat: Nudelsalat“).
+- Ihr könnt **für ein Mitglied antworten**, z. B. nach einem Anruf: Auswahl „kommt“, „kommt nicht“ oder „keine Antwort“; bei „kommt“ trägt ein Feld die Personenzahl ein, eine weitere Auswahl den Posten der Mitbringliste („bringt nichts mit“ oder ein Posten; volle Posten sind grau). Jede Änderung wird sofort gespeichert. Bei „kommt nicht“ fällt der Posten weg.
+- **Excel** lädt die Liste als Tabelle (z. B. für den Wirt), mit der Spalte **Bringt mit**.
+- **Einladen …** öffnet das Fenster „Einladen“ (siehe oben).
+- **Ohne Antwort erinnern** schickt allen Eingeladenen ohne Antwort eine Benachrichtigung. Der Knopf ist grau, wenn alle geantwortet haben oder der Termin deaktiviert ist.
 
-> Mitglieder sehen in der App nur die Zahl der Zusagen, nie Namen. Absagen sieht nur die Verwaltung.
+> Mitglieder sehen in der App nur die Zahl der Zusagen (wenn eingeschaltet) und was schon mitgebracht wird, nie Namen. Absagen sieht nur die Verwaltung.
 
 ### Reiter „Aufgaben“ {#aw-aufgaben}
 
@@ -315,11 +361,17 @@ Der Bereich heißt in der Leiste „Dienste“, die Überschrift „Dienste & Te
 
 #### Termine beantworten
 
-Gibt es Termine, erscheint der Umschalter **Termine** (mit der Zahl unbeantworteter). Dort antwortet man mit **Ich komme** (die App fragt: „Wie viele Personen kommen? (mit dir)“, dazu eine Anmerkung) oder **Ich komme nicht**. Ändern geht bis zur Antwortfrist. Mitglieder sehen die Zahl der Zusagen und freien Plätze, keine Namen.
+Gibt es Termine, erscheint der Umschalter **Termine** (mit der Zahl unbeantworteter). Dort antwortet man mit **Ich komme** (die App fragt: „Wie viele Personen kommen? (mit dir)“, dazu eine Anmerkung) oder **Ich komme nicht**. Ändern geht bis zur Antwortfrist. Mitglieder sehen die Zahl der Zusagen (wenn der Vorstand sie nicht ausgeblendet hat) und die freien Plätze, keine Namen.
 
 ![Die Termine in der App mit „Ich komme“ und „Ich komme nicht“.](bild: app=arbeitseinsatz; klick=[data-tab="termine"])
 
-![Zusagen mit Begleitpersonen.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; klick2=[data-ans="ja"])
+Hat der Termin eine **Mitbringliste**, steht sie auf der Karte: je Posten, was schon kommt (ohne Namen, z. B. „Nudelsalat, Kartoffelsalat“), und rechts „noch 1 gesucht“ oder „vollständig“. Doppeltes fällt so gleich auf.
+
+![Die Mitbringliste auf der Karte eines Termins.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; zeige=.ds-br)
+
+Im Fenster „Ich komme“ wählt man unter **Ich bringe mit (freiwillig)** einen Posten und schreibt bei **Was genau?** kurz, was es wird. Volle Posten sind nicht wählbar („vollständig“). Bis zur Antwortfrist lässt sich der Posten ändern oder mit „nichts“ abwählen; bei „Ich komme nicht“ fällt der Eintrag weg.
+
+![Zusagen mit Begleitpersonen und Mitbringliste.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; klick2=.ds-tm:has(.ds-br) [data-ans="ja"])
 
 #### Vereinskalender
 

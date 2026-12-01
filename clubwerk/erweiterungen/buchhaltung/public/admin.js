@@ -218,8 +218,8 @@
       ${r.kind === 'member' && r.charge_id ? '<p class="muted s">Steht als offener Posten bei den Mitgliedern und kann dort per Lastschrift eingezogen werden.</p>' : ''}
       <div class="btns" style="flex-wrap:wrap">
         <a class="btn" href="${BASE}invoices/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>
-        ${r.status !== 'storniert' ? `<button class="btn" id="iaSend">${r.sent_at ? 'Erneut senden' : 'Per E-Mail senden'}</button>` : ''}
-        ${open && r.due_date && r.due_date < st.meta.today ? `<button class="btn" id="iaRem">${remindN > 1 ? remindN + '. ' : ''}Erinnerung senden</button>` : ''}
+        ${r.status !== 'storniert' ? `<button class="btn" id="iaSend">${r.sent_at ? 'Erneut senden' : 'Per E-Mail senden'}</button>${r.recipient.email ? '<button class="btn" id="iaPrev">Vorschau</button>' : ''}` : ''}
+        ${open && r.due_date && r.due_date < st.meta.today ? `<button class="btn" id="iaRem">${remindN > 1 ? remindN + '. ' : ''}Erinnerung senden</button>${r.recipient.email ? '<button class="btn" id="iaRemPrev">Vorschau Erinnerung</button>' : ''}` : ''}
         ${open && r.kind !== 'member' ? '<button class="btn primary" id="iaPaid">Als bezahlt buchen</button>' : ''}
         ${open && r.kind === 'member' && !r.charge_id ? '<button class="btn primary" id="iaPaid">Als bezahlt buchen</button>' : ''}
         ${r.status === 'bezahlt' && r.kind !== 'member' ? '<button class="btn" id="iaUn">Wieder offen</button>' : ''}
@@ -227,6 +227,8 @@
       ${r.status !== 'storniert' ? '<div class="bh-danger"><button class="btn ghost danger" id="iaX">Rechnung stornieren</button></div>' : ''}`, true);
     $('c').onclick = closeDialog;
     const run = async (p, msg) => { try { const x = await p; closeDialog(); toast(typeof msg === 'function' ? msg(x) : msg); after(); } catch (e) { fail(e); } };
+    if ($('iaPrev')) $('iaPrev').onclick = () => GK.mailVorschau({ art: 'buchhaltung.rechnung', params: { id: r.id }, titel: `Rechnung ${r.no}`, zurueck: () => invoiceActions(r, after) });
+    if ($('iaRemPrev')) $('iaRemPrev').onclick = () => GK.mailVorschau({ art: 'buchhaltung.erinnerung', params: { id: r.id }, titel: `Zahlungserinnerung ${r.no}`, zurueck: () => invoiceActions(r, after) });
     if ($('iaSend')) $('iaSend').onclick = () => run(api(`invoices/${r.id}/send`, 'POST'), x => `An ${x.to} verschickt.`);
     if ($('iaRem')) $('iaRem').onclick = async () => { if (await ask(`Zahlungserinnerung an ${r.recipient.name} senden?\n\nRechnung ${r.no} über ${euro(r.gross)}, fällig seit ${deDate(r.due_date)}.`, { ok: 'Senden', danger: false })) run(api(`invoices/${r.id}/remind`, 'POST'), x => `Erinnerung an ${x.to} verschickt.`); };
     if ($('iaUn')) $('iaUn').onclick = () => run(api(`invoices/${r.id}/unpaid`, 'POST'), 'Wieder offen.');
@@ -368,7 +370,14 @@
     const reload = async () => { await loadMeta(); await showDonations(el); };
     $('bdY').onchange = () => { f.year = val('bdY'); showDonations(el).catch(fail); };
     $('bdNew').onclick = () => donationDialog(reload);
-    el.querySelectorAll('[data-dsend]').forEach(b => { b.onclick = async () => { const r = rows.find(x => x.id === +b.dataset.dsend); if (!await ask(`Spendenquittung ${r.no} an ${r.donor.email} senden?`, { ok: 'Senden', danger: false })) return; try { const x = await api(`donations/${r.id}/send`, 'POST'); toast(`An ${x.to} verschickt.`); reload(); } catch (e) { fail(e); } }; });
+    // Senden: Rückfrage mit der Mail darunter (dieselbe wie beim Versand, Art buchhaltung.spende)
+    el.querySelectorAll('[data-dsend]').forEach(b => { b.onclick = () => { const r = rows.find(x => x.id === +b.dataset.dsend);
+      dialog(`<h2>Spendenquittung ${esc(r.no)} senden?</h2><p class="muted" style="margin-top:0" translate="no">${esc(r.donor.email)}</p><div id="dsMv"></div>
+        <div class="btns"><button class="btn ghost" id="dsX" type="button">Abbrechen</button><button class="btn primary" id="dsOk" type="button">Senden</button></div>`, true);
+      GK.mailVorschau.einbetten($('dsMv'), { art: 'buchhaltung.spende', params: { id: r.id } });
+      $('dsX').onclick = closeDialog;
+      $('dsOk').onclick = () => GK.busy($('dsOk'), async () => { try { const x = await api(`donations/${r.id}/send`, 'POST'); closeDialog(); toast(`An ${x.to} verschickt.`); reload(); } catch (e) { fail(e); } });
+    }; });
     el.querySelectorAll('[data-dx]').forEach(b => { b.onclick = async () => { const r = rows.find(x => x.id === +b.dataset.dx); const why = await askText(`Spendenquittung ${r.no} stornieren?\nNur, wenn sie falsch ausgestellt wurde. Die Nummer bleibt vergeben. Bitte kurz begründen:`, '', { ok: 'Stornieren' }); if (why == null) return; try { await api(`donations/${r.id}/cancel`, 'POST', { reason: why }); toast('Storniert.'); reload(); } catch (e) { fail(e); } }; });
   }
 

@@ -300,6 +300,7 @@ Die Tabelle nennt je Artikel **Bestand**, **Mindest** und **bestellen bis** und 
 Betreff und Text entstehen aus deinen Mengen und aktualisieren sich beim Tippen. Du kannst sie von Hand ändern. Dazu trägst du **An (Lieferant)** und optional **Kopie an** ein (z. B. den Vorstand).
 
 - **Bestellung jetzt senden:** Clubwerk schickt die E-Mail sofort und vermerkt es im Protokoll. Voraussetzung ist das Vereinspostfach unter Einstellungen › Postfach. Vorher fragt es noch einmal nach, denn gesendet ist gesendet.
+- **Vorschau:** zeigt die Bestellung genau so, wie sie beim Lieferanten ankommt (Handy/PC, hell/dunkel); **An mich senden** schickt sie als Testmail an euch selbst.
 - **Text kopieren:** für jedes andere Mailprogramm.
 - **In E-Mail-Programm öffnen:** öffnet eine fertige Mail im Mailprogramm des Geräts.
 

@@ -151,12 +151,14 @@ function activate(ctx, h) {
   const overdueAlert = () => { const n = db.prepare("SELECT COUNT(*) n FROM aw_task WHERE status = 'offen' AND due < ?").get(today()).n; return n ? [{ level: 'a', text: n === 1 ? '1 Aufgabe ist überfällig.' : `${n} Aufgaben sind überfällig.` }] : []; };
 
   /* ------------------------------------------------------------------ Erinnerungen: einmal vor der Frist, einmal danach (stündlich geprüft, je Aufgabe höchstens zwei) */
-  async function daily({ mailOk, mailOf, club }) {
+  /** Erinnerungs-Mail einer Aufgabe – für Versand und Muster (Mailart arbeitseinsatz.aufgabe) */
+  const mailOf = (to, title, mailLine, club) => ({ mailart: 'arbeitseinsatz.aufgabe', to, subject: `${title} – ${club || 'Verein'}`, text: ['Hallo,', '', mailLine, '', 'Du findest die Aufgabe in der Mitglieder-App unter „Für mich“ und „Dienste“.', '', club].join('\n') });
+  async function daily({ mailOk, mailOf: addrOf, club }) {
     const t0 = today();
     const send = async (t, title, body, mailLine) => {
       ctx.push.send([t.member_id], 'aufgabe', { title, body, url: './#arbeitseinsatz', tag: `aw-task-${t.id}` }).catch(() => {});
-      const m = mailOk ? await mailOf(t.member_id) : null;
-      if (m && m.email) await ctx.mail.send({ to: m.email, subject: `${title} – ${club || 'Verein'}`, text: ['Hallo,', '', mailLine, '', 'Du findest die Aufgabe in der Mitglieder-App unter „Für mich“ und „Dienste“.', '', club].join('\n') }).catch(() => {});
+      const m = mailOk ? await addrOf(t.member_id) : null;
+      if (m && m.email) await ctx.mail.send(mailOf(m.email, title, mailLine, club)).catch(() => {});
     };
     for (const t of db.prepare("SELECT * FROM aw_task WHERE status = 'offen' AND member_id IS NOT NULL AND reminded = 0 AND remind_days > 0 AND due >= ?").all(t0)) {
       if (t.due > addDays(t0, t.remind_days)) continue;
@@ -169,7 +171,7 @@ function activate(ctx, h) {
     }
   }
 
-  return { mine, forMe, retention, memberData, memberRemoved, overdueAlert, daily, DONE_DAYS };
+  return { mine, forMe, retention, memberData, memberRemoved, overdueAlert, daily, mailOf, DONE_DAYS };
 }
 
 module.exports = { activate };

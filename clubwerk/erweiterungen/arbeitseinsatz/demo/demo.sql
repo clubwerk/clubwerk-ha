@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS "aw_entry" (
 CREATE TABLE IF NOT EXISTS "aw_event" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL DEFAULT 'arbeit', title TEXT NOT NULL, date TEXT NOT NULL, start TEXT, end TEXT, place TEXT,
   slots INTEGER, note TEXT, cancelled INTEGER NOT NULL DEFAULT 0, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-, permanent INTEGER NOT NULL DEFAULT 0, plan_id INTEGER, counts INTEGER NOT NULL DEFAULT 1, deadline TEXT, asked INTEGER NOT NULL DEFAULT 0);
+, permanent INTEGER NOT NULL DEFAULT 0, plan_id INTEGER, counts INTEGER NOT NULL DEFAULT 1, deadline TEXT, asked INTEGER NOT NULL DEFAULT 0, show_count INTEGER NOT NULL DEFAULT 1, invite TEXT);
 CREATE TABLE IF NOT EXISTS aw_exempt (member_id INTEGER NOT NULL PRIMARY KEY REFERENCES members(id), note TEXT, until_date TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
 CREATE TABLE IF NOT EXISTS "aw_extern" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER NOT NULL REFERENCES aw_event(id), name TEXT NOT NULL, note TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
@@ -21,10 +21,26 @@ CREATE TABLE IF NOT EXISTS "aw_plan" (
 );
 CREATE TABLE IF NOT EXISTS "aw_signup" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER NOT NULL REFERENCES aw_event(id), member_id INTEGER NOT NULL REFERENCES members(id), reminded INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), answer TEXT NOT NULL DEFAULT 'ja', persons INTEGER NOT NULL DEFAULT 1, note TEXT, UNIQUE(event_id, member_id)
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), answer TEXT NOT NULL DEFAULT 'ja', persons INTEGER NOT NULL DEFAULT 1, note TEXT, bring_id INTEGER, bring_text TEXT, UNIQUE(event_id, member_id)
 );
 CREATE TABLE IF NOT EXISTS aw_target (member_id INTEGER NOT NULL REFERENCES members(id), year INTEGER NOT NULL, minutes INTEGER, note TEXT, PRIMARY KEY(member_id, year));
 CREATE INDEX IF NOT EXISTS ix_awe_member ON aw_entry(member_id, date);
+CREATE TABLE IF NOT EXISTS aw_bring (id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES aw_event(id), label TEXT NOT NULL, need INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_awb_event ON aw_bring(event_id);
+-- Eingeladen und Einladungen: der Fußball-Jahresabschluss nur für die Abteilung Fußball und eine Einzelperson; zur Weihnachtsfeier per Push (App) und per E-Mail mit Antwort-Link.
+-- Paula Möller hat keine App: Ihr Link zur Weihnachtsfeier (Beispiel, nur in der Demo; Design-Prüfstand, Gruppe „Antwortseite“) lautet /p/arbeitseinsatz/#t=demo-einladung-weihnachtsfeier-paula – gespeichert ist nur der Hash.
+CREATE TABLE IF NOT EXISTS aw_invite (id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES aw_event(id), member_id INTEGER NOT NULL REFERENCES members(id), via TEXT NOT NULL, token_h TEXT, sent_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), UNIQUE(event_id, member_id));
+CREATE UNIQUE INDEX IF NOT EXISTS ux_awi_token ON aw_invite(token_h) WHERE token_h IS NOT NULL;
+INSERT INTO "aw_invite"(id, event_id, member_id, via, token_h, sent_at) VALUES(1,3,3,'push',NULL,'2026-10-17 20:00:00');
+INSERT INTO "aw_invite"(id, event_id, member_id, via, token_h, sent_at) VALUES(2,3,4,'push',NULL,'2026-10-17 20:00:00');
+INSERT INTO "aw_invite"(id, event_id, member_id, via, token_h, sent_at) VALUES(3,3,26,'push',NULL,'2026-10-17 20:00:00');
+INSERT INTO "aw_invite"(id, event_id, member_id, via, token_h, sent_at) VALUES(4,3,29,'mail','1b1fa3b49f41ecaf61d1b3a1224103bf52737ad9a5ffd761c1de0d8072f1c761','2026-10-17 20:00:00');
+INSERT INTO "aw_invite"(id, event_id, member_id, via, token_h, sent_at) VALUES(5,4,29,'mail','c7f55ea24c1a8a321a77d58a66074038a4f1b1ae569263212d34d08d045a42ad','2026-10-17 20:00:00');   -- Mitgliederversammlung (ohne Mitbringliste): Link /p/arbeitseinsatz/#t=demo-einladung-versammlung-paula01
+-- Mitbringliste der Weihnachtsfeier: Salat mit doppeltem Nudelsalat und einem Eintrag ohne Angabe, Nachtisch voll, Kuchen offen, langer Posten mit langem Text
+INSERT INTO "aw_bring"(id, event_id, label, need, sort) VALUES(1,3,'Salat',5,0);
+INSERT INTO "aw_bring"(id, event_id, label, need, sort) VALUES(2,3,'Nachtisch',3,1);
+INSERT INTO "aw_bring"(id, event_id, label, need, sort) VALUES(3,3,'Kuchen',2,2);
+INSERT INTO "aw_bring"(id, event_id, label, need, sort) VALUES(4,3,'Fingerfood für den Sektempfang (bitte mundgerecht)',2,3);
 INSERT INTO "aw_entry"(id, member_id, event_id, date, minutes, text, in_at, out_at, status, source, by_user, reviewed_by, reviewed_at, reason, created_at) VALUES(1,3,5,'2026-04-04',240,'Frühjahrsputz Anlage',NULL,NULL,'bestaetigt','verwaltung','Adminkonto','Adminkonto','2026-04-04 13:25:33',NULL,'2026-04-04 13:25:32');
 INSERT INTO "aw_entry"(id, member_id, event_id, date, minutes, text, in_at, out_at, status, source, by_user, reviewed_by, reviewed_at, reason, created_at) VALUES(2,10,5,'2026-04-04',240,'Frühjahrsputz Anlage',NULL,NULL,'bestaetigt','verwaltung','Adminkonto','Adminkonto','2026-04-04 13:25:33',NULL,'2026-04-04 13:25:32');
 INSERT INTO "aw_entry"(id, member_id, event_id, date, minutes, text, in_at, out_at, status, source, by_user, reviewed_by, reviewed_at, reason, created_at) VALUES(3,12,5,'2026-04-04',240,'Frühjahrsputz Anlage',NULL,NULL,'bestaetigt','verwaltung','Adminkonto','Adminkonto','2026-04-04 13:25:33',NULL,'2026-04-04 13:25:32');
@@ -72,7 +88,7 @@ INSERT INTO "aw_entry"(id, member_id, event_id, date, minutes, text, in_at, out_
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(1,'theke','Thekendienst','2026-10-21',NULL,NULL,NULL,NULL,NULL,0,'Clubwerk','2026-02-13 14:52:50',1,NULL,1,NULL,0);
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(2,'arbeit','Plätze herrichten','2026-10-21','17:00','20:00','Anlage',8,NULL,0,'Adminkonto','2026-02-13 14:52:50',0,NULL,1,NULL,0);
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(3,'termin','Weihnachtsfeier','2026-12-12','18:00','23:00','Vereinsheim',60,'Mit Essen vom Buffet – bitte Begleitung angeben.',0,'Adminkonto','2026-02-13 14:52:50',0,NULL,0,'2026-12-05',0);
-INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(4,'termin','Mitgliederversammlung','2026-11-20','19:00',NULL,'Vereinsheim',NULL,NULL,0,'Adminkonto','2026-02-13 14:52:50',0,NULL,0,NULL,0);
+INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked, show_count) VALUES(4,'termin','Mitgliederversammlung','2026-11-20','19:00',NULL,'Vereinsheim',NULL,NULL,0,'Adminkonto','2026-02-13 14:52:50',0,NULL,0,NULL,0,0);
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(5,'arbeit','Frühjahrsputz Anlage','2026-04-04','09:00','13:00','Anlage',12,'Plätze abziehen, Linien setzen, Hecken schneiden. Bitte Arbeitshandschuhe mitbringen.',0,'Adminkonto','2026-03-21 20:05:13',0,NULL,1,NULL,0);
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(6,'dienst','Aufbau','2026-07-03','16:00','19:00',NULL,6,NULL,0,'Adminkonto','2026-06-03 20:15:25',0,1,1,NULL,0);
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(7,'dienst','Theke','2026-07-04','14:00','18:00',NULL,3,NULL,0,'Adminkonto','2026-06-03 20:15:25',0,1,1,NULL,0);
@@ -90,13 +106,14 @@ INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, ca
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(19,'dienst','Theke','2026-11-27','21:00','00:00',NULL,3,NULL,0,'Adminkonto','2026-10-13 20:40:36',0,2,1,NULL,0);
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(20,'dienst','Glühweinstand','2026-11-27','18:00','22:00',NULL,2,NULL,0,'Adminkonto','2026-10-13 20:40:36',0,2,1,NULL,0);
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(21,'dienst','Abbau','2026-11-28','10:00','12:00',NULL,4,NULL,0,'Adminkonto','2026-10-13 20:40:36',0,2,1,NULL,0);
+INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked, show_count, invite) VALUES(22,'termin','Fußball-Jahresabschluss','2026-12-05','19:00',NULL,'Sportheim am Kunstrasen',NULL,'Mit Ehrung der Torschützen.',0,'Adminkonto','2026-10-20 19:00:00',0,NULL,0,'2026-12-01',0,1,'{"depts":[2],"members":[3]}');
 INSERT INTO "aw_exempt"(member_id, note, until_date, created_by, created_at) VALUES(43,'Elternzeit','2026-12-24','Adminkonto','2026-03-20 19:10:56');
 INSERT INTO "aw_extern"(id, event_id, name, note, created_by, created_at) VALUES(1,11,'Herbert Sommer','Förderverein','Adminkonto','2026-06-21 21:00:24');
 INSERT INTO "aw_extern"(id, event_id, name, note, created_by, created_at) VALUES(2,17,'Herbert Sommer','Förderverein','Adminkonto','2026-10-16 19:05:30');
 INSERT INTO "aw_plan"(id, title, from_date, to_date, place, note, counts, published, sales_event_id, created_by, created_at) VALUES(1,'Sommerfest','2026-07-03','2026-07-05','Vereinsheim und Terrasse','Danke an alle Helfer! Getränke für Helfer gehen aufs Haus.',1,1,NULL,'Adminkonto','2026-06-03 20:15:25');
 INSERT INTO "aw_plan"(id, title, from_date, to_date, place, note, counts, published, sales_event_id, created_by, created_at) VALUES(2,'Glühweinabend','2026-11-27','2026-11-28','Terrasse am Vereinsheim','Bitte warm anziehen. Kinderpunsch und Waffeln gibt es auch.',1,1,NULL,'Adminkonto','2026-10-13 20:40:36');
-INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(1,3,4,0,'2026-02-13 14:52:50','ja',2,NULL);
-INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(2,3,5,0,'2026-02-13 14:52:50','ja',3,NULL);
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(1,3,4,0,'2026-02-13 14:52:50','ja',2,NULL,1,'Nudelsalat');
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(2,3,5,0,'2026-02-13 14:52:50','ja',3,NULL,2,'Tiramisu');
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(3,3,6,0,'2026-02-13 14:52:50','nein',0,NULL);
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(4,3,7,0,'2026-02-13 14:52:50','ja',1,NULL);
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(5,4,4,0,'2026-02-13 14:52:50','ja',1,NULL);
@@ -161,9 +178,9 @@ INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, p
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(64,18,18,0,'2026-10-16 19:05:30','ja',1,NULL);
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(65,18,22,0,'2026-10-16 19:05:30','ja',1,NULL);
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(66,19,30,0,'2026-10-16 19:05:30','ja',1,NULL);
-INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(67,3,9,0,'2026-10-17 21:05:28','ja',2,NULL);
-INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(68,3,10,0,'2026-10-17 21:05:28','ja',1,NULL);
-INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(69,3,14,0,'2026-10-17 21:05:28','ja',3,NULL);
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(67,3,9,0,'2026-10-17 21:05:28','ja',2,NULL,1,'Kartoffelsalat mit Gurke');
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(68,3,10,0,'2026-10-17 21:05:28','ja',1,NULL,2,'Mousse au Chocolat');
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(69,3,14,0,'2026-10-17 21:05:28','ja',3,NULL,3,'Käsekuchen');
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(70,3,18,0,'2026-10-17 21:05:28','ja',2,NULL);
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(71,3,12,0,'2026-10-17 21:05:28','nein',0,NULL);
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(72,15,14,0,'2026-10-19 18:10:14','ja',1,NULL);
@@ -175,10 +192,10 @@ INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, p
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(78,4,27,0,'2026-10-20 19:35:27','nein',0,NULL);
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(79,4,30,0,'2026-10-20 19:35:27','ja',1,'Komme etwas später, ca. 19:30');
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(80,4,39,0,'2026-10-20 19:35:27','nein',0,NULL);
-INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(81,3,22,0,'2026-10-20 20:10:13','ja',4,'Zwei Kinder (6 und 9 Jahre)');
-INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(82,3,26,0,'2026-10-20 20:10:13','ja',2,NULL);
-INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(83,3,29,0,'2026-10-20 20:10:13','ja',1,NULL);
-INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(84,3,33,0,'2026-10-20 20:10:13','ja',2,NULL);
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(81,3,22,0,'2026-10-20 20:10:13','ja',4,'Zwei Kinder (6 und 9 Jahre)',1,NULL);
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(82,3,26,0,'2026-10-20 20:10:13','ja',2,NULL,2,'Rote Grütze mit Vanillesoße');
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(83,3,29,0,'2026-10-20 20:10:13','ja',1,NULL,4,'Mini-Frikadellen, Käsespieße und Blätterteig mit Spinat');
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(84,3,33,0,'2026-10-20 20:10:13','ja',2,NULL,1,'Nudelsalat');
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(85,3,40,0,'2026-10-20 20:10:13','nein',0,NULL);
 INSERT INTO "aw_target"(member_id, year, minutes, note) VALUES(24,2026,0,'Jugendtrainer – über das Training abgegolten');
 INSERT INTO "aw_target"(member_id, year, minutes, note) VALUES(16,2026,4365,'Platzpflege übernommen – feste Stundenzahl');   -- Kommastunden und vierstelliger Betrag in der Handy-Liste (hängt nicht vom Datumsverschieben ab)

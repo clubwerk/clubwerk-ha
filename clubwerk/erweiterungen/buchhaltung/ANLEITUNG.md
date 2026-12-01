@@ -78,6 +78,7 @@ Mit „Rechnung erstellen“ ist die Rechnung angelegt und nummeriert. Die Numme
 
 - **PDF:** öffnet die Rechnung zum Drucken oder Speichern. Neben der Bankverbindung steht ein **QR-Code für die Banking-App** mit Empfänger, IBAN, Betrag und Rechnungsnummer (nicht bei Lastschrift und Gutschrift).
 - **Per E-Mail senden** bzw. **Erneut senden:** schickt die Rechnung mit PDF an die hinterlegte Adresse. Fehlt die Adresse oder das Postfach, sagt Clubwerk das.
+- **Vorschau** bzw. **Vorschau Erinnerung:** Die Vorschau zeigt die E-Mail genau so, wie sie ankommt (am Handy und am PC, hell und dunkel); „An mich senden“ schickt sie als Testmail an deine eigene Adresse.
 - **Erinnerung senden:** nur bei überfälligen, offenen Rechnungen. Es geht eine freundliche Zahlungserinnerung mit neuem PDF raus. Jede weitere trägt die Zählung („2. Zahlungserinnerung“), und die Liste merkt sich, wie oft erinnert wurde.
 - **Als bezahlt buchen:** öffnet das Fenster „Zahlung buchen“ (siehe unten). Bei Mitgliedsrechnungen mit offenem Posten fehlt der Knopf.
 - **Wieder offen:** macht eine als bezahlt gebuchte Firmenrechnung wieder offen, z. B. nach einem Tippfehler.
@@ -108,7 +109,7 @@ Drei Kacheln zeigen, was im laufenden Jahr bestätigt wurde: **Bestätigt** (all
 Die Liste hat die Spalten **Nr.** (z. B. SQ-2026-0001), **Spender** (mit „Mitglied“, „Firma“ oder „einmaliger Spender“ und dem Vermerk „verschickt“), **Art**, **Tag der Zuwendung** und **Betrag**. Am Zeilenende stehen:
 
 - **PDF:** die Quittung auf einer A4-Seite, mit Betrag in Worten und den Angaben zum Freistellungsbescheid.
-- **Senden:** schickt die Quittung per E-Mail. Der Knopf ist gesperrt, wenn keine Adresse hinterlegt oder kein Postfach eingerichtet ist.
+- **Senden:** fragt nach und zeigt darunter die E-Mail genau so, wie sie ankommt (am Handy und am PC, hell und dunkel); „An mich senden“ schickt sie als Testmail an deine eigene Adresse. Der Knopf ist gesperrt, wenn keine Adresse hinterlegt oder kein Postfach eingerichtet ist.
 - **Storno:** nur, wenn eine Quittung falsch ausgestellt wurde. Ihr begründet kurz, die Nummer bleibt vergeben, die Zeile erscheint grau mit der Marke „storniert“.
 
 #### Neue Spendenquittung

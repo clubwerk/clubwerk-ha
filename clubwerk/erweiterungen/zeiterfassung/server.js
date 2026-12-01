@@ -200,10 +200,8 @@ const mailOk = v => validMails(v).length > 0 && validMails(v).every(m => /^[^@\s
 
 const sendMail = opts => ctxRef.mail.send(opts);
 
-async function sendReport(month, by) {
-  const to = mailTo();
-  if (!mailOk(to)) throw new Error('Keine gültige Empfänger-Adresse eingetragen.');
-  const rows = monthReport(month);
+/** Monatsnachweis als Mail – derselbe für Versand, Vorschau und Muster (Mailart zeiterfassung.monat). rows: monthReport(month) */
+async function reportMail(to, month, rows, attMonth = month) {
   const club = getSetting('club_name', 'Unser Verein');
   const lines = rows.map(r => `- ${r.name}${r.job ? ' (' + r.job + ')' : ''}: ${hm(r.rounded)} Std. abgerechnet (genau ${hm(r.minutes)}, ${r.count} ${r.count === 1 ? 'Einsatz' : 'Einsätze'})${r.amount_cents != null ? ' · ' + euro(r.amount_cents) : ''}`);
   const warn = rows.filter(r => r.open);
@@ -211,9 +209,15 @@ async function sendReport(month, by) {
     ...(warn.length ? [`Achtung: Bei ${warn.map(r => r.name).join(', ')} fehlt bei einem Einsatz das Ende (nicht ausgestempelt). Diese Zeit ist nicht enthalten – nach der Korrektur in der Verwaltung kann der Nachweis erneut gesendet werden.`, ``] : []),
     `Gerundet wird je Person die Monatssumme auf die Viertelstunde (bis 3 Minuten ab-, ab 4 Minuten aufgerundet).`,
     `Im Anhang: Monatsnachweis als PDF (Übersicht + je Person eine Seite zum Unterschreiben) und als Excel-Datei.`, ``, `Automatisch versendet von Clubwerk.`].join('\n');
-  const [pdf, xlsx] = await Promise.all([reportPdf(month), reportXlsx(month)]);
-  await sendMail({ to, subject: `Arbeitszeiten ${monthName(month)} – ${club}`, text,
-    attachments: [{ filename: `Arbeitszeiten_${month}.pdf`, content: pdf }, { filename: `Arbeitszeiten_${month}.xlsx`, content: Buffer.from(xlsx) }] });
+  const [pdf, xlsx] = await Promise.all([reportPdf(attMonth), reportXlsx(attMonth)]);
+  return { mailart: 'zeiterfassung.monat', to, subject: `Arbeitszeiten ${monthName(month)} – ${club}`, text,
+    attachments: [{ filename: `Arbeitszeiten_${month}.pdf`, content: pdf }, { filename: `Arbeitszeiten_${month}.xlsx`, content: Buffer.from(xlsx) }] };
+}
+const testMail = to => ({ mailart: 'zeiterfassung.test', to, subject: `Test – ${getSetting('club_name', 'Verein')}`, text: 'Diese Testnachricht kommt von der Zeiterfassung von Clubwerk. Der Versand funktioniert.' });
+async function sendReport(month, by) {
+  const to = mailTo();
+  if (!mailOk(to)) throw new Error('Keine gültige Empfänger-Adresse eingetragen.');
+  await sendMail(await reportMail(to, month, monthReport(month)));
   setSetting('zeit_mail_sent', month);
   setSetting('zeit_mail_sent_at', localTs());
   setSetting('zeit_mail_error', '');
@@ -250,6 +254,18 @@ function activate(ctx) {
   createTables();
   // Wer schon mit der Zeiterfassung gearbeitet hat (vor den Erweiterungen fest eingebaut), bekommt sie automatisch aktiv
   if (getSetting('ext_zeiterfassung_active') === null && db.prepare('SELECT 1 FROM staff LIMIT 1').get()) setSetting('ext_zeiterfassung_active', '1');
+  /* Mailarten (Einstellungen › E-Mails, Vorschau vor dem Senden). Muster: erfundene Personen; die Anhänge sind die eines Monats ohne Einsätze */
+  const MUSTER_AN = 'max.mustermann@beispiel.de';
+  ctx.hooks.mailArten = () => [
+    { id: 'monat', name: 'Monatsnachweis der Arbeitszeiten', anlass: 'Am 1. des Monats für den Vormonat oder von Hand unter Zeiterfassung › Einstellungen.', empfaenger: 'eingetragener Empfänger (z. B. Lohnbüro)', recht: ['zeiterfassung'],
+      muster: () => reportMail(MUSTER_AN, prevMonth(), [{ name: 'Mustermann, Max', job: 'Platzwart', rounded: 1230, minutes: 1228, count: 14, amount_cents: 26650 }, { name: 'Beispiel, Erika', job: 'Reinigung', rounded: 480, minutes: 482, count: 8, amount_cents: null, open: true }], '2000-01'),
+      vorschau: async p => {
+        const to = mailOk(String(p.to || '').trim()) ? String(p.to).trim() : mailTo(); if (!mailOk(to)) throw Object.assign(new Error('Keine gültige Empfänger-Adresse eingetragen.'), { status: 400 });   // eingetippte Adresse nur für die Anzeige – gespeichert wird sie erst mit „Speichern“
+        const m = isMonth(p.month) ? p.month : prevMonth();
+        return [await reportMail(to, m, monthReport(m))];
+      } },
+    { id: 'test', name: 'Testmail der Zeiterfassung', anlass: 'Wenn unter Zeiterfassung › Einstellungen „Testmail senden“ gewählt wird.', empfaenger: 'eingetragener Empfänger', recht: ['zeiterfassung'], muster: () => testMail(MUSTER_AN) },
+  ];
   ctx.hooks.tabletVisible = () => Boolean(db.prepare('SELECT 1 FROM staff WHERE active = 1 LIMIT 1').get());
   // Sicherheitswarnungen („Sicherheit & Betrieb“, Einstellungen › Sicherheit)
   ctx.hooks.securityEvents = () => [
@@ -494,7 +510,7 @@ function activate(ctx) {
   admin.post('/mail/test', Z, rateLimit('zeitmail', 6, 10 * 60000), async (req, res) => {
     try {
       if (!mailOk(mailTo())) throw new Error('Keine gültige Empfänger-Adresse eingetragen.');
-      await sendMail({ to: mailTo(), subject: `Test – ${getSetting('club_name', 'Verein')}`, text: 'Diese Testnachricht kommt von der Zeiterfassung von Clubwerk. Der Versand funktioniert.' });
+      await sendMail(testMail(mailTo()));
       res.json({ ok: true });
     } catch (e) { bad(res, 'Test fehlgeschlagen: ' + e.message, 502); }
   });

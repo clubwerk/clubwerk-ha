@@ -49,6 +49,25 @@ function register(sh) {
     const v = vars(p, x);
     return { subject: fill(t.subject, v).replace(/\s+/g, ' ').trim().slice(0, 200), text: fill(t.text, v).trim() };
   }
+  /** Die Mail selbst – dieselbe für Versand, Vorschau und Muster (Mailart mitglieder.austritt) */
+  const mailOf = (p, stt, m, user) => ({ mailart: 'mitglieder.austritt', raw: true, to: stt.to, subject: m.subject, text: m.text, log: { art: 'austritt', memberId: p.id || p.member_id || null, by: user || null, name: p.name, via: stt.via } });
+  const sample = () => ({ member_id: 0, first_name: 'Max', last_name: 'Mustermann', name: 'Max Mustermann', member_no: '1001' });
+  const sampleX = () => ({ exit_date: `${store.today().slice(0, 4)}-12-31`, notice_date: store.today(), names: ['Max Mustermann'] });
+  /* Vorschau: q = { id, exit_date, notice_date, with, subject?, text? } aus dem Austritt-Fenster; ohne id die Vorlage mit der Beispielperson */
+  sh.mailArten.push({ id: 'austritt', name: 'Austrittsbestätigung', anlass: 'Beim Eintragen eines Austritts und beim Bestätigen einer Kündigung aus der App oder einer Meldung der Abteilungsleitung.', empfaenger: 'Mitglied (sonst Familienoberhaupt oder Zahler)', recht: ['mitglieder'],
+    muster: () => mailOf(sample(), { to: sh.MUSTER_AN, via: null }, build(sample(), sampleX()), null),
+    vorschau: (q, req) => {
+      let t = tpl();
+      if (q.subject != null || q.text != null) { const c = check(q); if (c.error) throw sh.fehler(c.error); t = c; }
+      const id = int(q.id);
+      if (!id) return [{ ...mailOf(sample(), { to: sh.MUSTER_AN, via: null }, build(sample(), sampleX(), t), null), muster: true }];
+      const mit = (Array.isArray(q.with) ? q.with.map(int).filter(Boolean).slice(0, 20) : []);
+      for (const x of [id, ...mit]) sh.vorschauDarf(req, x);   // auch die Mitausgetretenen nur aus der eigenen Abteilung (sonst stünden fremde Namen in der Vorschau)
+      const p = personRow(id); if (!p) throw sh.fehler('Mitglied nicht gefunden.', 404);
+      const stt = state(id); if (!stt.ok) throw sh.fehler(stt.why);
+      const names = [fullName(p), ...mit.map(personRow).filter(Boolean).map(fullName)];
+      return [mailOf(p, stt, build(p, { exit_date: q.exit_date, notice_date: q.notice_date, names }, t), req.user)];
+    } });
   /** Bestätigung nach einem Austritt. mail = { mode, subject, text } aus dem Fenster; x = { exit_date, notice_date, names }.
    *  → null (keine E-Mail gewünscht) | { sent: true, to } | { sent: false, error } – wirft nie. */
   async function afterExit(id, user, mail, x, why) {
@@ -63,7 +82,7 @@ function register(sh) {
       t = { subject, text };
     }
     const m = build(p, x, t);
-    try { await C.mail.send({ raw: true, to: stt.to, subject: m.subject, text: m.text, log: { art: 'austritt', memberId: id, by: user || null, name: p.name, via: stt.via } }); } catch (e) { return { sent: false, error: `Die Bestätigung konnte nicht gesendet werden: ${e.message}` }; }
+    try { await C.mail.send(mailOf(p, stt, m, user)); } catch (e) { return { sent: false, error: `Die Bestätigung konnte nicht gesendet werden: ${e.message}` }; }
     store.hist(id, user ? uname({ user }) : null, FIELD, null, `an ${stt.to}${mode === 'custom' ? ' · angepasst' : ''}`);
     C.audit(user || null, 'Mitglieder: Austrittsbestätigung gesendet', `${p.name} · per E-Mail${stt.via ? ` an das Oberhaupt ${stt.via}` : ''}${mode === 'custom' ? ' · angepasster Text' : ''} · ${why}`);
     return { sent: true, to: stt.to };
@@ -85,12 +104,6 @@ function register(sh) {
     if (!subject.trim() || !text.trim()) return { error: 'Betreff und Text dürfen nicht leer sein – „Standardtext wiederherstellen“ setzt den Standard ein.' };
     return { subject, text, unknown: unknownPh(subject + '\n' + text) };
   }
-  admin.post('/exit-template/preview', P, (req, res) => {
-    const c = check(req.body || {}); if (c.error) return bad(res, c.error);
-    const p = { first_name: 'Anna', last_name: 'Beispiel', name: 'Anna Beispiel', member_no: '1001' };
-    const d = new Date(); const exit = `${d.getFullYear()}-12-31`;
-    res.json({ ...build(p, { exit_date: exit, notice_date: store.today(), names: ['Anna Beispiel'] }, c), unknown: c.unknown });
-  });
   admin.put('/exit-template', P, (req, res) => {
     const b = req.body || {};
     if (req.mvScope) return bad(res, 'Die Austrittsbestätigung legt die Vereinsverwaltung fest.', 403);

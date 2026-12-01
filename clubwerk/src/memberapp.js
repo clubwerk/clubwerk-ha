@@ -79,7 +79,9 @@ function inviteParts(memberId, inv) {
   return { url, until, steps, note: `Gültig bis ${until} Uhr · nur für dich, bitte nicht weiterleiten` };
 }
 /* Für Module (Willkommens-Mail der Mitgliederverwaltung, ctx.appInvite): dieselben Regeln wie „Einladen …“ › „Per E-Mail schicken“ */
-let missingForRef = () => [], permsAllRef = () => ['konten'];   // Bereiche, für die dem Admin das Recht fehlt (gesetzt in adminRoutes)
+/** @type {(req: any, id: number) => string[]} */
+let missingForRef = () => [];
+let permsAllRef = () => ['konten'];   // Bereiche, für die dem Admin das Recht fehlt (gesetzt in adminRoutes)
 /** Darf eine E-Mail-Einladung an dieses Mitglied mit? → { ok, reason, email } */
 function mailInviteState(memberId) {
   if (!qrUrl()) return { ok: false, reason: 'Die Adresse der Mitglieder-App ist noch nicht eingetragen (Mitglieder-App › Einstellungen).' };
@@ -100,36 +102,63 @@ function mailInviteFor(memberId, user) {
   return { to: stt.email, days: invites.mailDays(), revoke: () => invites.revoke(SCOPE, memberId), ...inviteParts(memberId, inv) };
 }
 /** Einladung per E-Mail verschicken (Link mit Knopf, kurze Anleitung) */
+/** die Einladungs-Mail selbst – dieselbe für Versand, Vorschau und Muster (src/mailarten.js, Art kern.app-einladung) */
+async function inviteMsg(to, name, { url, steps, note }, by, { guide = false, memberId = null } = {}) {
+  const club = getSetting('club_name', 'Verein');
+  const intro = `Hallo ${firstName(name)},\n\nÖffne diese E-Mail auf deinem Handy und tippe auf den Knopf „App jetzt freischalten“.`;
+  const outro = `Knopf geht nicht? Diese Adresse öffnen: ${url}\n\nFragen? Antworte einfach auf diese E-Mail.\n\nViele Grüße\n${club}`;
+  // Anleitung „Mitglieder-App einrichten“ als PDF (je Sprache zwischengespeichert, nicht je Mitglied neu gebaut)
+  const g = require('./appanleitung'), attachments = guide ? [{ filename: g.FILE(g.langNow()), content: await g.pdf(g.langNow()), contentType: 'application/pdf' }] : undefined;
+  return { mailart: 'kern.app-einladung', to, subject: g.SUBJECT, attachments, log: { art: 'einladung', memberId, by: by || null, name, hide: [url] }, hide: [url],
+    text: `${intro}\n\n${url}\n${note}\n\nSo geht es:\n${steps.map((x, i) => `${i + 1}. ${x}`).join('\n')}\n\n${outro}`,
+    card: { heading: `Mitglieder-App von ${club} freischalten`, before: intro, steps, after: outro, button: { label: 'App jetzt freischalten', url, wide: true, note }, buttonTop: true } };
+}
+/** Teile einer Einladung für Vorschau und Muster (ctx.appInvite.preview) – ohne eine Einladung anzulegen, der Link trägt einen Platzhalter-Code */
+function invitePreview(memberId) {
+  const p = inviteParts(memberId || 0, { token: 'vorschau-ohne-code', expiresAt: Date.now() + invites.mailDays() * 86400000 });
+  return qrUrl() ? p : { ...p, url: 'https://app.dein-verein.de/#i=vorschau-ohne-code' };
+}
+/** Vorschau „Einladen …“ › „Per E-Mail schicken“ (einzeln oder gesammelt): p = { ids: [Mitglied …], guide } – legt keine Einladung an, der Link ist ein Platzhalter */
+function inviteVorschau(p, req) {
+  if (!permsAllRef().some(x => req.user.perms.includes(x))) throw Object.assign(new Error('Dafür fehlt dir die Berechtigung.'), { status: 403 });
+  const ids = [...new Set((Array.isArray(p.ids) ? p.ids : [p.id]).map(x => parseInt(x, 10)).filter(Boolean))].slice(0, 500)
+    .filter(id => require('./auth').memberAllowed(req.user, id) && !missingForRef(req, id).length && db.prepare("SELECT 1 FROM members WHERE id = ? AND active = 1 AND deleted = 0 AND kind IN ('mitglied','nichtmitglied')").get(id) && inviteMailOf(id));
+  return { total: ids.length, item: async i => {
+    const id = ids[i], name = db.prepare('SELECT name FROM members WHERE id = ?').get(id).name;
+    const fake = { token: 'vorschau-ohne-code', expiresAt: Date.now() + invites.mailDays() * 86400000, member: name };
+    return { ...(await inviteMsg(inviteMailOf(id), name, inviteParts(id, fake), req.user, { guide: p.guide !== false, memberId: id })), platzhalter: true };
+  } };
+}
+const inviteMuster = async () => ({ ...(await inviteMsg(require('./mailarten').MUSTER_AN, 'Max Mustermann', { url: `${(qrUrl() || 'https://app.dein-verein.de').replace(/\/+$/, '')}/#i=muster-ohne-code`,
+  steps: ['Den Knopf oben auf deinem Handy antippen (nicht am PC).', pinStep(false), 'Die App zeigt dir genau, wie sie auf deinen Home-Bildschirm kommt – das geht auf jedem Handy anders.'], note: 'Gültig bis 08.12.2026, 18:00 Uhr · nur für dich, bitte nicht weiterleiten' }, null, { guide: true })), platzhalter: true });
 async function inviteMail(memberId, inv, by, { guide = false } = {}) {
   { const o = mailSharedWith(memberId); if (o) throw new Error(sharedReason(o) + '.'); }
   const to = mailOf(memberId); if (!to) throw new Error('Keine E-Mail-Adresse hinterlegt.');
   const mail = require('./mail'); if (!mail.ready()) throw new Error('Kein Postfach eingerichtet (Einstellungen → Postfach).');
-  const club = getSetting('club_name', 'Verein');
-  const { url, until, steps, note } = inviteParts(memberId, inv);
-  const intro = `Hallo ${firstName(inv.member)},\n\nÖffne diese E-Mail auf deinem Handy und tippe auf den Knopf „App jetzt freischalten“.`;
-  const outro = `Knopf geht nicht? Diese Adresse öffnen: ${url}\n\nFragen? Antworte einfach auf diese E-Mail.\n\nViele Grüße\n${club}`;
-  // Anleitung „Mitglieder-App einrichten“ als PDF (je Sprache zwischengespeichert, nicht je Mitglied neu gebaut)
-  const g = require('./appanleitung'), attachments = guide ? [{ filename: g.FILE(g.langNow()), content: await g.pdf(g.langNow()), contentType: 'application/pdf' }] : undefined;
-  await mail.send({ to, subject: g.SUBJECT, attachments, log: { art: 'einladung', memberId, by: by || null, name: inv.member, hide: [url] },
-    text: `${intro}\n\n${url}\n${note}\n\nSo geht es:\n${steps.map((x, i) => `${i + 1}. ${x}`).join('\n')}\n\n${outro}`,
-    card: { heading: `Mitglieder-App von ${club} freischalten`, before: intro, steps, after: outro, button: { label: 'App jetzt freischalten', url, wide: true, note }, buttonTop: true } });
+  const { until } = inviteParts(memberId, inv);
+  await mail.send(await inviteMsg(to, inv.member, inviteParts(memberId, inv), by, { guide, memberId }));
   audit(by || null, 'Mitglieder-App: Einladung per E-Mail', `${inv.member} · gültig bis ${until}${guide ? ' · mit Anleitung (PDF)' : ''}`);
   return { to };
 }
+/** Mail „Mitglieder-App freigeschaltet“ – für Versand und Muster (Art kern.app-freigeschaltet) */
+function pairedMsg(to, name, label, when, note, wlan) {
+  const club = getSetting('club_name', 'Verein');
+  const warn = 'Warst du das nicht? Dann melde dich bitte sofort beim Vorstand – das Handy wird dann gesperrt.';
+  return { mailart: 'kern.app-freigeschaltet', to, subject: `Mitglieder-App freigeschaltet – ${club}`,
+    text: `Hallo ${firstName(name)},\n\nauf einem ${label} wurde gerade die Mitglieder-App für dich freigeschaltet (${when} Uhr).${note ? '\n' + note : ''}${wlan ? '\n' + wlan : ''}\n\n${warn}\n\nViele Grüße\n${club}`,
+    card: { heading: 'Mitglieder-App freigeschaltet', before: `Hallo ${firstName(name)},`, title: 'Neues Gerät', rows: [['Gerät', label], ['Zeit', when + ' Uhr'], ...(note ? [['Hinweis', note]] : [])], after: `${wlan ? wlan + '\n\n' : ''}${warn}\n\nViele Grüße\n${club}` } };
+}
+const pairedMuster = () => pairedMsg(require('./mailarten').MUSTER_AN, 'Max Mustermann', 'iPhone', '30.11.2026, 18:05', '', '');
 /** Bestätigung an das Mitglied nach jeder Kopplung – fällt so sofort auf, wenn jemand anderes die Einladung benutzt hat */
 function pairedMail(memberId, { device, remote, verified }) {
   const to = mailOf(memberId); if (!to) return;
   const mail = require('./mail'); if (!mail.ready()) return;
   const m = db.prepare('SELECT name FROM members WHERE id = ?').get(memberId); if (!m) return;
-  const club = getSetting('club_name', 'Verein');
   const dl = String(device || '');
   const label = /iPhone/.test(dl) ? 'iPhone' : /iPad/.test(dl) ? 'iPad' : /Android/.test(dl) ? 'Android-Handy' : 'Gerät';
   const areas = remote ? stagedAreas(memberId) : [];
   const wlan = areas.length ? wlanNote(areas) : '', note = verified ? 'Bestätigt mit dem Code per SMS.' : '';
-  const warn = 'Warst du das nicht? Dann melde dich bitte sofort beim Vorstand – das Handy wird dann gesperrt.';
-  mail.send({ to, subject: `Mitglieder-App freigeschaltet – ${club}`,
-    text: `Hallo ${firstName(m.name)},\n\nauf einem ${label} wurde gerade die Mitglieder-App für dich freigeschaltet (${deTs(Date.now())} Uhr).${note ? '\n' + note : ''}${wlan ? '\n' + wlan : ''}\n\n${warn}\n\nViele Grüße\n${club}`,
-    card: { heading: 'Mitglieder-App freigeschaltet', before: `Hallo ${firstName(m.name)},`, title: 'Neues Gerät', rows: [['Gerät', label], ['Zeit', deTs(Date.now()) + ' Uhr'], ...(note ? [['Hinweis', note]] : [])], after: `${wlan ? wlan + '\n\n' : ''}${warn}\n\nViele Grüße\n${club}` } })
+  mail.send(pairedMsg(to, m.name, label, deTs(Date.now()), note, wlan))
     .catch(e => console.error('Bestätigungs-Mail:', e.message));
 }
 /** Namen der Bereiche, die dem Mitglied gehören und im Verein etwas schalten – sie schalten sich nach einer Kopplung von unterwegs erst im Vereins-WLAN frei */
@@ -1411,4 +1440,4 @@ function adminAppEinstellungen({ admin, bad, need }) {
 
 /** Adresse der Mitglieder-App für Links in E-Mails (von unterwegs, sonst im Vereins-WLAN) – nur https, sonst leer */
 const appUrl = () => { const u = String(qrUrl() || '').replace(/\/+$/, ''); return /^https:\/\//i.test(u) ? u : ''; };
-module.exports = { mailInviteState, mailInviteFor, appUrl, netsFromInfo, register, registerPublic, access, startPort, adminRoutes, SCOPE, memberState, moduleInfo, activeModules, fromTunnel, awayReq, PRIVATE_IP, isClubNet, inClubNets, hasClubNets, validNets };
+module.exports = { invitePreview, inviteVorschau, inviteMuster, pairedMuster, mailInviteState, mailInviteFor, appUrl, netsFromInfo, register, registerPublic, access, startPort, adminRoutes, SCOPE, memberState, moduleInfo, activeModules, fromTunnel, awayReq, PRIVATE_IP, isClubNet, inClubNets, hasClubNets, validNets };

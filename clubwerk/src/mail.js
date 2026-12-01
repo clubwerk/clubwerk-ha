@@ -76,6 +76,22 @@ function message(s, { to, cc, bcc, replyTo, subject, text, html, attachments, fr
     replyTo: replyTo || undefined, subject, text, html: html || undefined, attachments };
 }
 
+/** Dieselbe Mail wie beim Versand, aber nicht verschickt – für Vorschau, Muster und „Gesendet“ (src/mailarten.js):
+    → { from, to, cc, subject, text, html, attachments } (Logo als Anhang mit cid, Anhänge aus dem Tresor entschlüsselt) */
+function build(o) {
+  const { direct, log, mailart, hide, platzhalter, ...rest } = o || {};
+  const s = config();
+  return message({ ...s, from: s.from || 'postfach@verein.invalid' }, rest);
+}
+/* Jede Versandstelle nennt ihre Mailart (mail.send({ mailart: '<modul>.<art>', … }), angemeldet in src/mailarten.js bzw. hooks.mailArten).
+   Fehlt sie, geht die Mail trotzdem raus – nur ein Hinweis im Log (die Testreihe „mailart“ findet solche Stellen schon vorher). */
+const warned = new Set();
+function checkArt(o) {
+  const k = o && o.mailart;
+  let ok = false; try { ok = Boolean(k) && require('./mailarten').known(k); } catch (e) { ok = true; }
+  if (!ok && !warned.has(String(k))) { warned.add(String(k)); console.error(`E-Mail ohne angemeldete Mailart (${k || 'keine'}): ${String(o && o.subject || '').slice(0, 60)}`); }
+}
+
 /** send({ to, cc, replyTo, subject, text, html, attachments, fromName, raw, card }) – card = { before, title, rows: [[k, v]], after, button } für die Infokarte im HTML */
 /* Tresor gesperrt (nach einem Neustart, bis sich ein Admin anmeldet): Die Adressen der Mitglieder sind dann Platzhalter
    (gesperrt-<id>@clubwerk.invalid), und das Postfach-Passwort liegt ebenfalls im Tresor. Solche Mails warten verschlüsselt
@@ -112,20 +128,21 @@ function queueInfo() {
 }
 
 /** Verlauf „Automatisch“ unter Nachrichten › Gesendet (src/mailer.js recordAuto) – ein Fehler dort darf den Versand nie stören */
-function logAuto(log, o, state, err) {
+function logAuto(log, o, state, err, msg) {
   if (!log) return null;
-  try { return require('./mailer').recordAuto(log, o, state, err); } catch (e) { console.error('Mail-Verlauf:', e.message); return null; }
+  try { return require('./mailer').recordAuto(log, o, state, err, msg); } catch (e) { console.error('Mail-Verlauf:', e.message); return null; }
 }
 /** log = { art, memberId, by, name, via, hide: [Text …] } – vom Vorstand ausgelöste Einzelmails (Willkommen, Austritt, Einladung, Mahnung) erscheinen so mit Text unter Nachrichten › Gesendet;
     hide: Texte (z. B. Einladungslink), die dort nie im Klartext stehen sollen */
 async function send(o) {
   if (!require('./vereinsname').isSet()) throw new Error(require('./vereinsname').MSG);
-  const { direct, log, ...rest } = o;   // direct: Fehler sofort melden statt warten (Testmail)
+  checkArt(o);
+  const { direct, log, mailart, hide, platzhalter, ...rest } = o;   // direct: Fehler sofort melden statt warten (Testmail)
   if (parked(rest, q => { q.logId = logAuto(log, o, 'wartet') || undefined; })) return { queued: true };
   const wait = direct ? 0 : hourWait();
   if (wait > 0) { rest.logId = logAuto(log, o, 'wartet') || undefined; defer(rest, 'Stundengrenze erreicht', wait); return { queued: true, waiting: true }; }
   const { s, t } = transport(false);
-  try { await t.sendMail(message(s, rest)); noteSent(); logAuto(log, o, 'ok'); }
+  try { const msg = message(s, rest); await t.sendMail(msg); noteSent(); logAuto(log, o, 'ok', null, msg); }
   catch (e) {
     if (!direct && temporary(e)) { rest.logId = logAuto(log, o, 'wartet') || undefined; defer(rest, e, backoffMs(0)); return { queued: true, waiting: true }; }
     logAuto(log, o, 'fehler', e); throw e;
@@ -137,7 +154,7 @@ function session(perConn) {
   let cur = transport(true, perConn); let n = perConn || cur.s.perConn;
   const close = () => { try { cur.t.close(); } catch (e) { /* schon geschlossen */ } };
   return { get perConn() { return n; },
-    send: async o => { if (parked(o)) return { queued: true }; await cur.t.sendMail(message(cur.s, o)); noteSent(); },
+    send: async o => { checkArt(o); const { mailart, hide, platzhalter, ...rest } = o; if (parked(rest)) return { queued: true }; const msg = message(cur.s, rest); await cur.t.sendMail(msg); noteSent(); return { msg }; },
     reopen: m => { close(); n = m || n; cur = transport(true, n); }, close };
 }
 
@@ -158,4 +175,4 @@ async function flushQueue() {
 }
 setInterval(() => { flushQueue().catch(e => console.error('E-Mail-Warteschlange:', e.message)); }, Number(process.env.CW_MAIL_TICK) || 60000).unref();
 
-module.exports = { config, publicConfig, ready, save, send, session, validMails, mailOk, temporary, limitHit, backoffMs, hourWait, flushQueue, GIVE_UP_MS };
+module.exports = { config, publicConfig, ready, save, send, build, session, validMails, mailOk, temporary, limitHit, backoffMs, hourWait, flushQueue, GIVE_UP_MS };

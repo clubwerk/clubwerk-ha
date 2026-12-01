@@ -9,10 +9,11 @@
   const SV_LINK = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
   const SV_CLIP = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:3px"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>';
   let O = null;            // Optionen (Gruppen, Mitglieder, Verteiler, Vorlagen, Absender)
+  const OPT = () => O;
   let openDraft = null;    // beim Wechsel in „Neue E-Mail“ diesen Entwurf öffnen
   let tabsCtl = null;
   let artFilter = 'alle';   // Gesendet: alle | rund (Rundschreiben) | auto (automatische Mails)
-  const ART = { willkommen: 'Willkommen', austritt: 'Austrittsbestätigung', einladung: 'App-Einladung', mahnung: 'Mahnung', rechnung: 'Rechnung', vorabinfo: 'SEPA-Vorabinfo', spende: 'Zuwendungsbestätigung', antrag: 'App-Antrag', bestellung: 'Bestellung', automatisch: 'Automatisch' };   // Art der automatischen Mails (Schild)
+  const ART = { willkommen: 'Willkommen', austritt: 'Austrittsbestätigung', einladung: 'App-Einladung', mahnung: 'Mahnung', rechnung: 'Rechnung', vorabinfo: 'SEPA-Vorabinfo', spende: 'Zuwendungsbestätigung', antrag: 'App-Antrag', bestellung: 'Bestellung', termin: 'Termin-Einladung', automatisch: 'Automatisch' };   // Art der automatischen Mails (Schild)
 
   const style = document.createElement('style');
   style.textContent = `
@@ -75,7 +76,6 @@
   .ml-row .t{min-width:0}.ml-row .t b{display:block;overflow-wrap:anywhere}
   .ml-row .t em{font-style:normal;display:table;max-width:100%;white-space:normal;margin-bottom:3px}.ml-row .t span.ml-auto{white-space:normal;overflow:visible}.ml-row .t span{display:block;color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ml-row .c{font-size:13px;color:var(--muted)}.ml-row .c:not(.who):not(.r){font-family:var(--num);font-weight:600;font-size:15px}.ml-row .r{text-align:right}
-  .ml-frame{display:block;width:100%;height:min(66vh,640px);border:1px solid var(--edge);border-radius:var(--r-tile);box-shadow:var(--shadow);background:var(--bg)}
   .ml-view{border:1px solid var(--edge);border-radius:var(--r-tile);box-shadow:var(--shadow);padding:16px 18px;font-size:15px;line-height:1.55;background:var(--card);overflow-wrap:anywhere}
   .ml-nkopf{display:flex;align-items:center;gap:8px;margin-bottom:12px}.ml-aktion{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto;justify-content:flex-end}
   @media (max-width:700px){.ml-nkopf{flex-direction:column;align-items:stretch}.ml-aktion{display:grid;grid-template-columns:1fr;margin-left:0}.ml-aktion .btn,.ml-nkopf>.btn{width:100%;justify-content:center}.ml-aktion .abgesetzt{margin-left:0}}
@@ -97,8 +97,6 @@
   }`;
   document.head.appendChild(style);
 
-  /** die fertige Mail im selben Rahmen wie beim Empfänger (ohne Skripte, eigenes Dokument) */
-  const mailFrame = h => `<iframe class="ml-frame" sandbox title="${esc(T('Vorschau der E-Mail'))}" srcdoc="${esc(h)}"></iframe>`;
   const kb = n => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1).replace('.', ',')} MB`);
   // nächster Versuch: heute nur die Uhrzeit, sonst mit Datum
   const atT = ms => { const d = new Date(ms), t = new Date(), hh = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === t.toDateString() ? hh : `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} ${hh}`; };
@@ -131,29 +129,30 @@
   }
 
   /* ---------- Empfänger-Feld mit Chips ---------- */
-  function picker(host, spec, { lists = true, app = false, mailBad = () => true, onChange } = {}) {
+  function picker(host, spec, { lists = true, app = false, mailBad = () => true, onChange, src, typed = true, placeholder } = {}) {
+    const OO = () => src || OPT();   // src: eigene Auswahl (GK.chipPicker), sonst die Optionen der Nachrichten (immer der aktuelle Stand)
     let sugIdx = 0, sug = [];
-    const groupLabel = g => (O.groups.find(x => x.t === g.t && String(x.v) === String(g.v)) || {}).label || g.v;
-    const groupN = g => (O.groups.find(x => x.t === g.t && String(x.v) === String(g.v)) || {}).n;
-    const mem = id => O.members.find(m => m.id === id);
+    const groupLabel = g => (OO().groups.find(x => x.t === g.t && String(x.v) === String(g.v)) || {}).label || g.v;
+    const groupN = g => (OO().groups.find(x => x.t === g.t && String(x.v) === String(g.v)) || {}).n;
+    const mem = id => OO().members.find(m => m.id === id);
     const render = () => {
-      host.innerHTML = `${spec.allApp ? `<span class="ml-chip g" title="${esc(T('Gruppe'))}"><span>${esc(T('Alle Mitglieder der App'))}</span><small>${O.app.all}</small><button type="button" data-rm="p:0" aria-label="${esc(T('Entfernen'))}">×</button></span>` : ''}${spec.groups.map((g, i) => `<span class="ml-chip g" title="${esc(T('Gruppe'))}"><span>${esc(groupLabel(g))}</span>${groupN(g) != null ? `<small>${groupN(g)}</small>` : ''}<button type="button" data-rm="g:${i}" aria-label="${esc(T('Entfernen'))}">×</button></span>`).join('')}
-        ${(spec.lists || []).map((id, i) => { const l = O.lists.find(x => x.id === id); return `<span class="ml-chip l"><span>${esc(l ? l.name : '?')}</span><small>${esc(T('Verteiler'))}</small><button type="button" data-rm="l:${i}">×</button></span>`; }).join('')}
+      host.innerHTML = `${spec.allApp ? `<span class="ml-chip g" title="${esc(T('Gruppe'))}"><span>${esc(T('Alle Mitglieder der App'))}</span><small>${OO().app.all}</small><button type="button" data-rm="p:0" aria-label="${esc(T('Entfernen'))}">×</button></span>` : ''}${spec.groups.map((g, i) => `<span class="ml-chip g" title="${esc(T('Gruppe'))}"><span>${esc(groupLabel(g))}</span>${groupN(g) != null ? `<small>${groupN(g)}</small>` : ''}<button type="button" data-rm="g:${i}" aria-label="${esc(T('Entfernen'))}">×</button></span>`).join('')}
+        ${(spec.lists || []).map((id, i) => { const l = OO().lists.find(x => x.id === id); return `<span class="ml-chip l"><span>${esc(l ? l.name : '?')}</span><small>${esc(T('Verteiler'))}</small><button type="button" data-rm="l:${i}">×</button></span>`; }).join('')}
         ${spec.members.map((id, i) => { const m = mem(id); return `<span class="ml-chip ${m && !m.email && !m.viaPayer && mailBad() ? 'bad' : ''}" title="${esc(m ? m.email || (m.viaPayer ? T('über den Zahler') : T('keine E-Mail-Adresse')) : '')}"><span translate="no">${esc(m ? m.name : '?')}</span><button type="button" data-rm="m:${i}">×</button></span>`; }).join('')}
         ${spec.addresses.map((a, i) => `<span class="ml-chip ${okMail(a.replace(/^.*<|>$/g, '').trim()) ? '' : 'bad'}"><span translate="no">${esc(a)}</span><button type="button" data-rm="a:${i}">×</button></span>`).join('')}
-        <input class="ml-in" placeholder="${esc(spec.groups.length + spec.members.length + spec.addresses.length + (spec.lists || []).length + (spec.allApp ? 1 : 0) ? '' : T('Gruppe, Name oder E-Mail-Adresse …'))}" autocomplete="off" spellcheck="false" aria-label="${esc(T('Empfänger hinzufügen'))}">
+        <input class="ml-in" placeholder="${esc(spec.groups.length + spec.members.length + spec.addresses.length + (spec.lists || []).length + (spec.allApp ? 1 : 0) ? '' : (placeholder || T('Gruppe, Name oder E-Mail-Adresse …')))}" autocomplete="off" spellcheck="false" aria-label="${esc(T('Empfänger hinzufügen'))}">
         <div class="ml-sug hidden"></div>`;
       const inp = host.querySelector('.ml-in'), box = host.querySelector('.ml-sug');
       host.querySelectorAll('[data-rm]').forEach(b => { b.onclick = e => { e.stopPropagation(); const [k, i] = b.dataset.rm.split(':'); if (k === 'p') delete spec.allApp; else ({ g: spec.groups, l: spec.lists, m: spec.members, a: spec.addresses })[k].splice(+i, 1); changed(); render(); host.querySelector('.ml-in').focus(); }; });
       const show = () => {
         const q = inp.value.trim().toLowerCase();
         const has = (t, v) => spec.groups.some(g => g.t === t && String(g.v) === String(v));
-        const gs = O.groups.filter(g => !has(g.t, g.v) && (!q || g.label.toLowerCase().includes(q))).slice(0, q ? 8 : 12).map(g => ({ k: 'g', g, label: g.label, info: `${g.n} ${T(g.n === 1 ? 'Person' : 'Personen')}` }));
-        const ls = lists ? O.lists.filter(l => !(spec.lists || []).includes(l.id) && (!q || l.name.toLowerCase().includes(q))).slice(0, 6).map(l => ({ k: 'l', id: l.id, label: l.name, info: T('Verteiler') })) : [];
-        const ms = q.length >= 2 ? O.members.filter(m => !spec.members.includes(m.id) && (m.name.toLowerCase().includes(q) || (m.email || '').toLowerCase().includes(q))).slice(0, 12).map(m => ({ k: 'm', id: m.id, label: m.name, info: m.email || (m.viaPayer ? T('über den Zahler') : T('keine E-Mail')) })) : [];
-        const typed = q && okMail(q.replace(/^.*<|>$/g, '').trim()) ? [{ k: 'a', a: inp.value.trim(), label: inp.value.trim(), info: T('Adresse hinzufügen') }] : [];
-        const ap = app && O.app.all != null && !spec.allApp && (!q || T('Alle Mitglieder der App').toLowerCase().includes(q) || 'app'.startsWith(q)) ? [{ k: 'p', label: T('Alle Mitglieder der App'), info: `${O.app.all} ${T(O.app.all === 1 ? 'Person' : 'Personen')}` }] : [];
-        sug = [...typed, ...ap, ...gs, ...ls, ...ms]; sugIdx = 0;
+        const gs = OO().groups.filter(g => !has(g.t, g.v) && (!q || g.label.toLowerCase().includes(q))).slice(0, q ? 8 : 12).map(g => ({ k: 'g', g, label: g.label, info: `${g.n} ${T(g.n === 1 ? 'Person' : 'Personen')}` }));
+        const ls = lists ? OO().lists.filter(l => !(spec.lists || []).includes(l.id) && (!q || l.name.toLowerCase().includes(q))).slice(0, 6).map(l => ({ k: 'l', id: l.id, label: l.name, info: T('Verteiler') })) : [];
+        const ms = q.length >= 2 ? OO().members.filter(m => !spec.members.includes(m.id) && (m.name.toLowerCase().includes(q) || (m.email || '').toLowerCase().includes(q))).slice(0, 12).map(m => ({ k: 'm', id: m.id, label: m.name, info: m.info != null ? m.info : m.email || (m.viaPayer ? T('über den Zahler') : T('keine E-Mail')) })) : [];
+        const typedA = typed && q && okMail(q.replace(/^.*<|>$/g, '').trim()) ? [{ k: 'a', a: inp.value.trim(), label: inp.value.trim(), info: T('Adresse hinzufügen') }] : [];
+        const ap = app && OO().app.all != null && !spec.allApp && (!q || T('Alle Mitglieder der App').toLowerCase().includes(q) || 'app'.startsWith(q)) ? [{ k: 'p', label: T('Alle Mitglieder der App'), info: `${OO().app.all} ${T(OO().app.all === 1 ? 'Person' : 'Personen')}` }] : [];
+        sug = [...typedA, ...ap, ...gs, ...ls, ...ms]; sugIdx = 0;
         if (!sug.length) { box.classList.add('hidden'); return; }
         const sec = (k, title) => (sug.some(x => x.k === k) ? `<div class="h">${esc(title)}</div>` + sug.map((x, i) => (x.k === k ? `<button type="button" data-i="${i}" class="${i === sugIdx ? 'on' : ''}"><span translate="${k === 'm' || k === 'a' ? 'no' : 'yes'}">${esc(x.label)}</span><small>${esc(x.info)}</small></button>` : '')).join('') : '');
         box.innerHTML = sec('a', T('Adresse')) + sec('p', T('Mitglieder-App')) + sec('g', T('Gruppen')) + sec('l', T('Verteiler')) + sec('m', T('Mitglieder'));
@@ -170,13 +169,14 @@
         changed(); render(); host.querySelector('.ml-in').focus();
       };
       const addTyped = () => {
+        if (!typed) return false;
         const parts = inp.value.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
         if (!parts.length) return false;
         parts.forEach(p => { if (!spec.addresses.includes(p)) spec.addresses.push(p); });
         changed(); render(); host.querySelector('.ml-in').focus(); return true;
       };
       inp.oninput = show; inp.onclick = show;   // Liste erst beim Tippen oder Antippen – nicht nach jedem Hinzufügen
-      inp.onblur = () => { setTimeout(() => box.classList.add('hidden'), 120); if (inp.value.includes('@')) addTyped(); };
+      inp.onblur = () => { setTimeout(() => box.classList.add('hidden'), 120); if (typed && inp.value.includes('@')) addTyped(); };
       inp.onkeydown = e => {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!sug.length) return; sugIdx = (sugIdx + (e.key === 'ArrowDown' ? 1 : -1) + sug.length) % sug.length; box.querySelectorAll('[data-i]').forEach(b => b.classList.toggle('on', +b.dataset.i === sugIdx)); }
         else if (e.key === 'Enter') { e.preventDefault(); if (!box.classList.contains('hidden') && sug[sugIdx]) pick(sug[sugIdx]); else addTyped(); }
@@ -260,6 +260,13 @@
     });
   };
   /* „Mein E-Mail-Absender“ steht unter Mein Konto (Benutzerchip) */
+  /** Empfänger-Feld mit Chips für andere Seiten (z. B. „Eingeladen“ bei Terminen): gleiche Bedienung wie unter Nachrichten.
+   *  src = { groups: [{ t, v, label, n }], members: [{ id, name („Nachname, Vorname“), email }] }; spec = { groups: [], members: [] } wird direkt geändert. */
+  GK.chipPicker = (host, spec, src, opts = {}) => {
+    host.classList.add('ml-chips');
+    const sp = Object.assign(spec, { groups: spec.groups || [], members: spec.members || [], addresses: [], lists: [] });
+    return picker(host, sp, { lists: false, app: false, typed: false, mailBad: () => false, src: { lists: [], app: {}, ...src }, ...opts });
+  };
   GK.mailMe = async el => { O = await api('mail/options'); showMe(el); };
 
   /* Verfassen */
@@ -437,10 +444,12 @@
           ${ap && ap.push != null ? `<dt>${esc(T('Push-Hinweis'))}</dt><dd>${ap.pushOn ? `${ap.push} ${esc(T(ap.push === 1 ? 'Mitglied mit Push' : 'Mitglieder mit Push'))} <span class="muted s">· ${esc(T('nur Betreff und „Neue Nachricht“, nie der Text'))}</span>` : `<span style="color:var(--amber)">${esc(T('Anlass nicht freigegeben – es geht kein Push raus'))}</span>`}</dd>` : ''}
           ${st.files.length ? `<dt>${esc(T('Anhänge'))}</dt><dd translate="no">${st.files.map(f => esc(f.name)).join(', ')} (${kb(st.files.reduce((s, f) => s + f.size, 0))})</dd>` : ''}</dl>
         <div class="ml-rc hidden" id="mlRc"><table class="tbl kompakt">${p.rcpt.map(r => `<tr><td translate="no">${esc(window.CWNames.lastFirst(r.name))}${r.via ? ` <span class="muted s">(${esc(T('über'))} ${esc(r.via)})</span>` : ''}</td><td translate="no" class="muted s">${esc(r.email)}</td></tr>`).join('')}</table></div>
-        ${p.sample.who ? `<p class="muted s" style="margin:14px 0 6px">${esc(T('So sieht es bei'))} <span translate="no">${esc(p.sample.who)}</span> ${esc(T('aus'))}:</p>` : ''}
-        ${p.sample.mailHtml ? mailFrame(p.sample.mailHtml) : `<div class="ml-view"><h3 style="margin-top:0" translate="no">${esc(p.sample.subject)}</h3><div translate="no">${p.sample.html}</div></div>`}
+        ${mailOn && p.count ? '<h3 style="margin:16px 0 10px">' + esc(T('So kommt die E-Mail an')) + '</h3><div id="mlMv"></div>' : `${p.sample.who ? `<p class="muted s" style="margin:14px 0 6px">${esc(T('So sieht es bei'))} <span translate="no">${esc(p.sample.who)}</span> ${esc(T('aus'))}:</p>` : ''}
+        <div class="ml-view"><h3 style="margin-top:0" translate="no">${esc(p.sample.subject)}</h3><div translate="no">${p.sample.html}</div></div>`}
         <div class="btns"><button class="btn ghost" id="c">${esc(sendMode ? T('Abbrechen') : T('Schließen'))}</button>${sendMode && !p.errors.length && p.ready ? `<button class="btn primary" id="go">${esc(T('Jetzt senden'))}</button>` : ''}</div>`, true);
       $('c').onclick = closeDialog;
+      // echte Mail je Empfänger aus derselben Funktion wie der Versand (GK.mailVorschau, Art kern.rundmail)
+      if ($('mlMv')) GK.mailVorschau.einbetten($('mlMv'), { art: 'kern.rundmail', params: { draft: id } });
       if ($('mlRcShow')) $('mlRcShow').onclick = e => { e.preventDefault(); $('mlRc').classList.toggle('hidden'); };
       if (!p.ready && sendMode) toast(T('Erst unter Einstellungen → Postfach das Vereinspostfach eintragen.'), true);
       if ($('go')) $('go').onclick = async () => {
@@ -504,7 +513,9 @@
           ${m.app ? `<dt>${esc(T('In der App'))}</dt><dd>${m.app.expired ? `${esc(T('abgelaufen oder entfernt'))} · ` : ''}<b>${m.app.opened}</b> ${esc(T('von'))} ${m.app.total} ${esc(T(m.app.opened === 1 ? 'hat sie geöffnet' : 'haben sie geöffnet'))}${m.app.total ? `<div class="ml-prog"><i style="width:${Math.round(m.app.opened / m.app.total * 100)}%"></i></div>` : ''}<span class="muted s">${m.app.expired ? '' : m.app.pinned ? esc(T('Angeheftet – bleibt, bis du sie löst.')) : m.app.expires_at ? `${esc(T('Sichtbar bis'))} ${m.app.expires_at.slice(8, 10)}.${m.app.expires_at.slice(5, 7)}.${m.app.expires_at.slice(0, 4)}` : ''}</span></dd>` : ''}
           ${mailOn ? `<dt>${esc(T('Empfänger'))}</dt><dd>${m.total}${m.status === 'sendet' && m.wait && m.wait.waiting ? ` · ${m.sent} ${esc(T('zugestellt'))} · <b>${m.wait.waiting} ${esc(T('warten'))}</b>${m.wait.next_try ? ` (${esc(T('nächster Versuch'))} ${atT(m.wait.next_try)})` : ''}${m.failed ? `, <b style="color:var(--red)">${m.failed} ${esc(T('fehlgeschlagen'))}</b>` : ''}<div class="ml-prog"><i style="width:${m.rcpt.length ? Math.round(done / m.rcpt.length * 100) : 0}%"></i></div><span class="muted s">${esc(T('Der Mailserver hat vorübergehend abgelehnt. Clubwerk versucht es von selbst noch einmal.'))}</span>` : m.status === 'sendet' ? ` · ${esc(T('wird gesendet'))} (${done}/${m.rcpt.length})<div class="ml-prog"><i style="width:${m.rcpt.length ? Math.round(done / m.rcpt.length * 100) : 0}%"></i></div>` : ` · ${m.sent} ${esc(T('zugestellt'))}${m.failed ? `, <b style="color:var(--red)">${m.failed} ${esc(T('fehlgeschlagen'))}</b>` : ''}`}</dd>` : ''}
           ${m.files.length ? `<dt>${esc(T('Anhänge'))}</dt><dd style="display:flex;flex-wrap:wrap;gap:6px">${m.files.map(f => `<a class="ml-file" href="api/admin/mail/messages/${m.id}/files/${encodeURIComponent(f.id)}" download translate="no"><b>${SV_CLIP}${esc(f.name)}</b><small>${kb(f.size)}</small></a>`).join('')}</dd>` : ''}</dl>
-        ${m.mailHtml ? mailFrame(m.mailHtml) : `<div class="ml-view" translate="no">${m.html}${m.signature_html ? `<div style="margin-top:20px">${m.signature_html}</div>` : ''}</div>`}
+        ${m.versand ? `${m.versand.an && !auto ? `<p class="muted s" style="margin:0 0 6px">${esc(T('So ging sie an'))} <span translate="no">${esc(window.CWNames.lastFirst(m.versand.an))}</span>:</p>` : ''}${GK.mailRahmen(m.versand.html)}
+          ${m.versand.files && m.versand.files.length ? `<p class="muted s" style="margin:8px 0 0" translate="no">${esc(T('Anhänge'))}: ${m.versand.files.map(f => esc(f.name) + (f.size ? ` (${kb(f.size)})` : '')).join(', ')}</p>` : ''}`
+          : `${m.versandFehlt ? `<p class="muted s" style="margin:0 0 6px">${esc(T('Ältere E-Mail: Gespeichert ist nur der Text, nicht die gestaltete Fassung.'))}</p>` : ''}<div class="ml-view" translate="no">${m.html}${m.signature_html ? `<div style="margin-top:20px">${m.signature_html}</div>` : ''}</div>`}
         ${m.poll ? pollHtml(m.poll) : ''}
         ${m.app && m.reach ? `<h3 style="margin:18px 0 8px">${esc(T('Wer wurde erreicht'))}</h3>
         <div class="ml-rc"><table class="tbl kompakt"><tr><th>${esc(T('Name'))}</th><th>${esc(T('Erreicht über'))}</th></tr>${m.reach.map(r => `<tr><td translate="no">${esc(window.CWNames.lastFirst(r.name))}</td><td>${r.reached ? esc(r.ways.map(w => T(w)).join(' · ')) : `<span class="pill r">${esc(T('nicht erreichbar'))}</span>`} <span class="muted s">${esc(r.note ? T(r.note) : '')}</span></td></tr>`).join('')}</table></div>` : ''}
@@ -514,6 +525,7 @@
       if ($('mlPinM')) $('mlPinM').onclick = async () => { try { await api(`mail/messages/${id}/app`, 'POST', { pinned: !m.app.pinned }); toast(T('Gespeichert.')); draw(); } catch (e) { fail(e); } };
       if ($('mlOffM')) $('mlOffM').onclick = async () => { if (!await ask(`${T('Nachricht aus der App nehmen?')}\n\n${T('Bei den Mitgliedern verschwindet sie sofort. E-Mails und der Eintrag unter „Gesendet“ bleiben.')}`, { ok: T('Aus der App nehmen'), danger: true })) return; try { await api(`mail/messages/${id}/app`, 'POST', { remove: true }); toast(T('Aus der App genommen.')); draw(); } catch (e) { fail(e); } };
       if ($('mlPClose')) $('mlPClose').onclick = async () => { if (!await ask(`${T('Umfrage jetzt beenden?')}\n\n${T('Danach kann niemand mehr abstimmen oder seine Stimme ändern.')}`, { ok: T('Beenden') })) return; try { await api(`mail/messages/${id}/poll/close`, 'POST', {}); toast(T('Umfrage beendet.')); draw(); } catch (e) { fail(e); } };
+      GK.mailRahmenPassen(body);
       $('mlBack').onclick = () => { clearTimeout(poll); markTab(back); folder(body, back).catch(fail); };
       if ($('mlCopyM')) $('mlCopyM').onclick = async () => { try { const r = await api(`mail/messages/${id}/copy`, 'POST', {}); clearTimeout(poll); openDraft = r.id; goTabForce('neu'); toast(T('Als neuer Entwurf geöffnet.')); } catch (e) { fail(e); } };
       if ($('mlRetry')) $('mlRetry').onclick = async () => { try { const r = await api(`mail/messages/${id}/retry`, 'POST', {}); toast(`${T('Wird erneut gesendet an')} ${r.n}.`); draw(); } catch (e) { fail(e); } };

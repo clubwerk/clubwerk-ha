@@ -105,12 +105,24 @@ function mailTargets() {
   const mail = require('./mail');
   return [...new Set([...recipients().map(r => r.mail), ...extraAddresses()].filter(a => a && mail.mailOk(a)).map(a => a.toLowerCase()))];
 }
-function sendMail(subject, text) {
+/* Texte der Sicherheits-Mails – dieselben für Versand und Muster (Einstellungen › E-Mails, src/mailarten.js) */
+const SEC_SUBJ = () => `Sicherheitshinweis – Clubwerk (${getSetting('club_name', 'Verein')})`;
+const limitMail = () => ({ mailart: 'kern.sicherheit', subject: SEC_SUBJ(), text: `Hallo,\n\nheute gab es schon ${DAY_MAX} Sicherheitswarnungen. Weitere kommen heute nicht mehr einzeln – bitte in der Verwaltung unter Einstellungen › Sicherheit ansehen.\n\nAutomatisch versendet von Clubwerk.` });
+const warnMail = (text, label, when) => ({ mailart: 'kern.sicherheit', subject: SEC_SUBJ(), text: `Hallo,\n\n${text}\n\nArt: ${label}\nZeit: ${when}\n\nAlle Warnungen stehen in der Verwaltung unter Einstellungen › Sicherheit.\n\nAutomatisch versendet von Clubwerk.` });
+const digestMail = lines => ({ mailart: 'kern.sicherheit-bericht', subject: `Sicherheit & Betrieb – Clubwerk (${getSetting('club_name', 'Verein')}): ${lines.length} ${lines.length === 1 ? 'Warnung' : 'Warnungen'}`,
+  text: `Hallo,\n\nseit der letzten Zusammenfassung hat Clubwerk das bemerkt:\n\n${lines.join('\n\n')}\n\nAnsehen und als erledigt markieren: Verwaltung › Einstellungen › Sicherheit.\n\nAutomatisch versendet von Clubwerk.` });
+/** Muster mit erfundenen Werten: kind 'warnung' | 'bericht' */
+function musterMail(kind) {
+  const to = require('./mailarten').MUSTER_AN;
+  if (kind === 'bericht') return { to, ...digestMail(['• 30.11. 22:14 – Viele falsche Anmeldungen (5×)\n  Anmeldung an der Verwaltung mit falschem Passwort von 192.168.10.23.', '• 30.11. 08:02 – Datensicherung fehlgeschlagen [schon gemeldet]\n  Das Sicherungsziel war nicht erreichbar.']) };
+  return { to, ...warnMail('Anmeldung an der Verwaltung mit falschem Passwort von 192.168.10.23 (5 Versuche).', 'Viele falsche Anmeldungen', '30.11.2026, 22:14:05') };
+}
+function sendMail(o) {
   try {
     const mail = require('./mail');
     if (!mail.ready() || !require('./vereinsname').isSet()) return 0;
     const to = mailTargets();
-    for (const a of to) mail.send({ to: a, subject, text }).catch(e => console.error('Sicherheits-Mail:', e.message));
+    for (const a of to) mail.send({ ...o, to: a }).catch(e => console.error('Sicherheits-Mail:', e.message));   // mailart-ok: o aus limitMail/warnMail/digestMail
     return to.length;
   } catch (e) { console.error('Sicherheits-Mail:', e.message); return 0; }
 }
@@ -127,13 +139,12 @@ function immediate(c, text) {
   const [d, n0] = String(getSetting('sec_sent_day', '') || '').split('|'); const n = d === today ? Number(n0) || 0 : 0;
   if (n > DAY_MAX) return false;
   setSetting('sec_sent_day', `${today}|${n + 1}`);
-  const club = getSetting('club_name', 'Verein');
   if (n === DAY_MAX) {
-    sendMail(`Sicherheitshinweis – Clubwerk (${club})`, `Hallo,\n\nheute gab es schon ${DAY_MAX} Sicherheitswarnungen. Weitere kommen heute nicht mehr einzeln – bitte in der Verwaltung unter Einstellungen › Sicherheit ansehen.\n\nAutomatisch versendet von Clubwerk.`);
+    sendMail(limitMail());
     sendPush('Weitere Warnungen – bitte in der Verwaltung ansehen.');
     return true;
   }
-  sendMail(`Sicherheitshinweis – Clubwerk (${club})`, `Hallo,\n\n${text}\n\nArt: ${c.label}\nZeit: ${new Date().toLocaleString('de-DE')}\n\nAlle Warnungen stehen in der Verwaltung unter Einstellungen › Sicherheit.\n\nAutomatisch versendet von Clubwerk.`);
+  sendMail(warnMail(text, c.label, new Date().toLocaleString('de-DE')));
   sendPush(c.push || c.label);
   return true;
 }
@@ -164,8 +175,7 @@ function digest() {
   if (!rows.length) return 0;
   const cat = new Map(catalog().map(c => [c.kind, c.label]));
   const lines = rows.map(r => `• ${r.last_at.slice(8, 10)}.${r.last_at.slice(5, 7)}. ${r.last_at.slice(11, 16)} – ${cat.get(r.kind) || 'Sicherheitswarnung'}${r.n > 1 ? ` (${r.n}×)` : ''}${r.level === 'r' ? ' [schon gemeldet]' : ''}${r.done_at ? ' [erledigt]' : ''}\n  ${r.text}`);
-  return sendMail(`Sicherheit & Betrieb – Clubwerk (${getSetting('club_name', 'Verein')}): ${rows.length} ${rows.length === 1 ? 'Warnung' : 'Warnungen'}`,
-    `Hallo,\n\nseit der letzten Zusammenfassung hat Clubwerk das bemerkt:\n\n${lines.join('\n\n')}\n\nAnsehen und als erledigt markieren: Verwaltung › Einstellungen › Sicherheit.\n\nAutomatisch versendet von Clubwerk.`);
+  return sendMail(digestMail(lines));
 }
 
 /* ---------- Abfragen für Verwaltung, Löschlauf und Auskunft ---------- */
@@ -376,5 +386,5 @@ const nodeOutdated = (v = process.version) => {
   for (let i = 1; i < 3; i++) if (n[i] !== f[i]) return n[i] < f[i];
   return false;
 };
-module.exports = { setModules: fn => { modulesRef = fn; }, catalog, clean, recipients, extraAddresses, digest, listAlerts, done, openCounts, purgeCount, purge, ofMember, forgetMember,
+module.exports = { musterMail, setModules: fn => { modulesRef = fn; }, catalog, clean, recipients, extraAddresses, digest, listAlerts, done, openCounts, purgeCount, purge, ofMember, forgetMember,
   noEncodedBody, nodeOutdated, normIp, notPublic, privateSource, lanSource, lanOnly, noTunnel, compress, securityAlert, limiter, budget, hardenHeaders, hostGuard, hostAllowed, resetHostCache };

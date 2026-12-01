@@ -108,10 +108,17 @@ CREATE TABLE IF NOT EXISTS mg_also (report_id INTEGER NOT NULL, member_id INTEGE
     const to = new Set(ctx.stoerung.empfaenger());   // E-Mail-Empfänger der Karte „Benachrichtigungen“ immer, die Adressen der verknüpften Mitglieder nur mit „Zusätzlich per E-Mail“
     if (c.mail_on && ctx.isModuleActive('mitglieder')) for (const id of ids) { const a = (await ctx.callHooks('memberAddress', id)).map(x => x.result).find(Boolean); if (a && a.email && !/@clubwerk\.invalid$/i.test(a.email)) to.add(a.email); }
     if (!to.size) return;
-    ctx.mail.send({ to: [...to].join(', '), subject: `${title} – ${clubName()}`,
-      text: [`${r.urgent ? 'DRINGEND – ' : ''}Neue Meldung bei den Mängeln`, '', `Ort: ${r.place}`, `Beschreibung: ${r.text}`, '', 'Fotos und Bearbeitung in der Verwaltung unter „Mängel“.'].join('\n'),
-      card: { heading: 'Neue Mängelmeldung', title: r.place, rows: [['Beschreibung', r.text], ...(r.urgent ? [['Dringend', 'ja']] : [])], after: 'Fotos und Bearbeitung in der Verwaltung unter „Mängel“.' } }).catch(e => console.error('Mängel – Mail:', e.message));
+    ctx.mail.send(neuMail([...to].join(', '), r)).catch(e => console.error('Mängel – Mail:', e.message));
   }
+  /** Mail „Neue Mängelmeldung“ – für Versand und Muster (Mailart maengel.neu) */
+  function neuMail(to, r) {
+    const title = `${r.urgent ? 'Dringend: ' : ''}Neue Mängelmeldung – ${r.place}`;
+    return { mailart: 'maengel.neu', to, subject: `${title} – ${clubName()}`,
+      text: [`${r.urgent ? 'DRINGEND – ' : ''}Neue Meldung bei den Mängeln`, '', `Ort: ${r.place}`, `Beschreibung: ${r.text}`, '', 'Fotos und Bearbeitung in der Verwaltung unter „Mängel“.'].join('\n'),
+      card: { heading: 'Neue Mängelmeldung', title: r.place, rows: [['Beschreibung', r.text], ...(r.urgent ? [['Dringend', 'ja']] : [])], after: 'Fotos und Bearbeitung in der Verwaltung unter „Mängel“.' } };
+  }
+  ctx.hooks.mailArten = () => [{ id: 'neu', name: 'Neue Mängelmeldung', anlass: 'Sofort, wenn jemand am Tablet oder in der Mitglieder-App einen Mangel meldet.', empfaenger: 'Empfänger der Karte „Benachrichtigungen“, mit „Zusätzlich per E-Mail“ auch die Verwaltung mit Recht „Mängel“', auto: true,
+    muster: () => neuMail('max.mustermann@beispiel.de', { place: 'Platz 3', text: 'Das Netz hängt auf der linken Seite durch, die Kurbel klemmt.', urgent: true }) }];
   function tellReporters(r, changed) {
     const ids = [r.member_id, ...db.prepare('SELECT member_id FROM mg_also WHERE report_id = ?').all(r.id).map(x => x.member_id)].filter(Boolean);
     if (!ids.length) return;

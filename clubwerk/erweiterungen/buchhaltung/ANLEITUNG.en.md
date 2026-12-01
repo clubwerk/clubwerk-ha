@@ -78,6 +78,7 @@ At the end of each row are **PDF** (opens the invoice), **Paid** (for open invoi
 
 - **PDF:** opens the invoice for printing or saving. Next to the bank details there is a **QR code for the banking app** with payee, IBAN, amount and invoice number (not for direct debit or credit notes).
 - **Send by email** or **Send again:** sends the invoice with the PDF to the stored address. If the address or the mailbox is missing, Clubwerk tells you.
+- **Preview** or **Preview reminder:** The preview shows the email exactly as it arrives (on a phone and on a PC, light and dark); “Send to me” sends it as a test email to your own address.
 - **Send reminder:** only for overdue, open invoices. A friendly payment reminder with a new PDF goes out. Each further one is counted (“2nd payment reminder”), and the list remembers how often a reminder was sent.
 - **Mark as paid:** opens the “Record payment” window (see below). For member invoices with an open item the button is missing.
 - **Reopen:** makes a company invoice that was marked as paid open again, for example after a typing mistake.
@@ -108,7 +109,7 @@ Three tiles show what has been confirmed this year: **Confirmed** (all active re
 The list has the columns **No.** (for example SQ-2026-0001), **Donor** (with “Member”, “Company” or “one-time donor” and the note “sent”), **Type**, **Date of donation** and **Amount**. At the end of each row:
 
 - **PDF:** the receipt on one A4 page, with the amount in words and the details of the exemption notice.
-- **Send:** sends the receipt by email. The button is locked if no address is stored or no mailbox is set up.
+- **Send:** asks first and shows the email below exactly as it arrives (on a phone and on a PC, light and dark); “Send to me” sends it as a test email to your own address. The button is locked if no address is stored or no mailbox is set up.
 - **Cancellation:** only if a receipt was issued wrongly. You give a short reason, the number stays used, and the row turns grey with the mark “cancelled”.
 
 #### New donation receipt

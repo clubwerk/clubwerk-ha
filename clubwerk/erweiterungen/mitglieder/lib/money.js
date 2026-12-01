@@ -650,16 +650,29 @@ function register(sh) {
       ...r.texts.split(' · ').map(t => `- ${t}`), '', `Konto: ${sepa.maskIban(bk.iban)}`, `Mandatsreferenz: ${bk.mandate_ref}`, `Gläubiger-Identifikationsnummer: ${cl.ci}`, '',
       'Bitte sorgen Sie für ausreichende Deckung. Eine Rücklastschrift verursacht Gebühren.', '', 'Viele Grüße', cl.name].join('\n');
   }
+  /** Vorabinformation als E-Mail – dieselbe für Versand, Vorschau und Muster (Mailart mitglieder.vorabinfo) */
+  const prenoteMail = (k, r, bk, user) => ({ mailart: 'mitglieder.vorabinfo', to: r.email, subject: `Ankündigung SEPA-Lastschrift zum ${deD(k.collection_date)} – ${club().name}`, text: prenoteText(k, r, bk),
+    log: { art: 'vorabinfo', memberId: r.member_id, by: user || null, name: r.name } });
+  const prenoteRows = id => db.prepare(`SELECT c.member_id, m.name, p.email, SUM(c.cents) cents, group_concat(c.text, ' · ') texts FROM mv_charge c JOIN members m ON m.id = c.member_id LEFT JOIN mv_person p ON p.member_id = c.member_id
+      WHERE c.collection_id = ? GROUP BY c.member_id`).all(id);
+  /* Vorschau: q = { collection } – alle Zahler mit E-Mail, durchblätterbar */
+  sh.mailArten.push({ id: 'vorabinfo', name: 'SEPA-Vorabinformation', anlass: 'Beim Einzug › „Vorabinformation per E-Mail“ – Betrag, Termin, Mandatsreferenz und Gläubiger-ID je Zahler.', empfaenger: 'Zahler', recht: ['mitglieder_finanzen'],
+    muster: () => prenoteMail({ collection_date: sepa.earliestCollection(today(), parseInt(S('prenotify_days', '14'), 10) || 14) },
+      { member_id: null, name: 'Max Mustermann', email: sh.MUSTER_AN, cents: 12000, texts: `Mitgliedsbeitrag ${today().slice(0, 4)} · Abteilung Tennis` }, { iban: 'DE02120300000000202051', mandate_ref: store.mandateRefFor('1001') }, null),
+    vorschau: (q, req) => {
+      sh.vorschauVerein(req);
+      const k = db.prepare('SELECT * FROM mv_collection WHERE id = ?').get(int(q.collection)); if (!k) throw sh.fehler('Einzug nicht gefunden.', 404);
+      const rows = prenoteRows(k.id).filter(r => r.email);
+      return rows.map(r => prenoteMail(k, r, bankRow(r.member_id), req.user));
+    } });
   admin.post('/collections/:id/prenotify', PF, rateLimit('mvpre', 6, 10 * 60000), ar(async (req, res) => {
     const k = collOr404(req, res); if (!k) return;
-    const rows = db.prepare(`SELECT c.member_id, m.name, p.email, SUM(c.cents) cents, group_concat(c.text, ' · ') texts FROM mv_charge c JOIN members m ON m.id = c.member_id LEFT JOIN mv_person p ON p.member_id = c.member_id
-      WHERE c.collection_id = ? GROUP BY c.member_id`).all(k.id);
+    const rows = prenoteRows(k.id);
     if (!C.mail.ready()) return bad(res, 'Kein Postfach eingerichtet (Einstellungen → Postfach).');
     let sent = 0; const missing = [], failed = [];
     for (const r of rows) {
       if (!r.email) { missing.push(r.name); continue; }
-      try { await C.mail.send({ to: r.email, subject: `Ankündigung SEPA-Lastschrift zum ${deD(k.collection_date)} – ${club().name}`, text: prenoteText(k, r, bankRow(r.member_id)),
-        log: { art: 'vorabinfo', memberId: r.member_id, by: req.user, name: r.name } }); sent++; }
+      try { await C.mail.send(prenoteMail(k, r, bankRow(r.member_id), req.user)); sent++; }
       catch (e) { failed.push(`${r.name}: ${e.message}`); }
       await new Promise(ok => setTimeout(ok, 150));
     }
@@ -676,26 +689,31 @@ function register(sh) {
   }));
 
   /* ======================================================= Rechnungen & Mahnungen */
-  function nextInvoiceNo() {
+  function nextInvoiceNo(skip = 0) {   // skip: so viele Nummern davor sind in derselben Vorschau schon „vergeben“
     const y = today().slice(0, 4);
     const last = db.prepare("SELECT invoice_no FROM mv_charge WHERE invoice_no LIKE ? ORDER BY invoice_no DESC LIMIT 1").get(`RE-${y}-%`);
-    const n = last ? parseInt(last.invoice_no.split('-')[2], 10) + 1 : 1;
+    const n = (last ? parseInt(last.invoice_no.split('-')[2], 10) + 1 : 1) + skip;
     return `RE-${y}-${String(n).padStart(4, '0')}`;
   }
   /** Rechnungsnummer für Posten ohne Nummer (eine neue für alle, wenn keiner eine hat) → Nummer für Kopf und Verwendungszweck */
-  function invoiceNo(list) {
+  function invoiceNo(list, peek = false) {   // peek: nur ansehen (Vorschau der E-Mail) – die nächste Nummer wird nicht vergeben; Zahl = so viele neue Nummern kommen davor
     let no = (list.find(c => c.invoice_no) || {}).invoice_no || null;
+    if (!no && peek !== false) return nextInvoiceNo(peek === true ? 0 : peek);
     if (!no) { no = nextInvoiceNo(); db.prepare(`UPDATE mv_charge SET invoice_no = ? WHERE id IN (${list.map(() => '?').join(',')})`).run(no, ...list.map(c => c.id)); for (const c of list) c.invoice_no = no; }
     return no;
   }
-  sh.invoiceNo = invoiceNo; sh.club = club;
+  /** braucht der Zahler beim Versand eine neue Rechnungsnummer? (offene Posten, keiner mit Nummer) – für die Nummern der Vorschau in Versandreihenfolge */
+  const needsNo = list => list.length > 0 && !list.some(c => c.invoice_no);
+  /** Vorschau mehrerer Rechnungen/Mahnungen: Nummer, die der Eintrag i beim Versand bekäme = nächste Nummer + Zahl der Einträge davor, die auch eine neue brauchen */
+  const peekOffset = (lists, i) => lists.slice(0, i).filter(needsNo).length;
+  sh.invoiceNo = invoiceNo; sh.club = club; sh.peekOffset = peekOffset;
   /** Wer zahlt per Überweisung? Zahlungsart Rechnung/bar – oder Lastschrift, aber nach 2 Rücklastschriften vom Einzug ausgenommen */
   const payWay = p => (p.debit_blocked && (p.payment || 'lastschrift') === 'lastschrift' ? 'ueberweisung' : p.payment);
   sh.payWay = payWay;
-  async function invoiceFor(payer) {
+  async function invoiceFor(payer, peek = false) {
     const list = db.prepare("SELECT * FROM mv_charge WHERE member_id = ? AND status = 'offen' ORDER BY due_date, id").all(payer);
     if (!list.length) return null;
-    const no = invoiceNo(list);
+    const no = invoiceNo(list, peek);
     const buf = await pdf.invoice(club(), { person: personOf(payer), name: payerName(payer), no, date: today(), charges: list, payment: payWay(personOf(payer)), mandate: bankRow(payer) });
     return { buf, no, list, total: list.reduce((s, c) => s + c.cents, 0) };
   }
@@ -704,6 +722,22 @@ function register(sh) {
     if (!r) return bad(res, 'Keine offenen Posten.', 404);
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${r.no}.pdf"` }).send(r.buf);
   }));
+  /** Rechnungs-E-Mail – dieselbe für Versand, Vorschau und Muster (Mailart mitglieder.rechnung) */
+  const invoiceMail = (to, name, id, inv, user) => ({ mailart: 'mitglieder.rechnung', to, subject: `Rechnung ${inv.no} – ${club().name}`, text: [`Guten Tag ${name},`, '', `anbei die Rechnung ${inv.no} über ${euro(inv.total)}.`, '', 'Die Einzelheiten stehen im angehängten PDF.', '', 'Viele Grüße', club().name].join('\n'),
+    attachments: [{ filename: `${inv.no}.pdf`, content: inv.buf }], log: { art: 'rechnung', memberId: id, by: user || null, name } });
+  /* Vorschau: q = { member_ids } wie ausgewählt – vergibt keine Rechnungsnummer */
+  sh.mailArten.push({ id: 'rechnung', name: 'Rechnung', anlass: 'Unter Rechnungen & Mahnungen › „Ausgewählte per E-Mail senden“ – offene Posten als PDF.', empfaenger: 'Zahler (Zahlungsart Rechnung/bar)', recht: ['mitglieder_finanzen'],
+    muster: async () => {
+      const no = `RE-${today().slice(0, 4)}-0042`, list = [{ due_date: today(), text: `Mitgliedsbeitrag ${today().slice(0, 4)}`, cents: 12000 }, { due_date: today(), text: 'Abteilung Tennis', cents: 6000 }];
+      const buf = await pdf.invoice(club(), { person: { first_name: 'Max', last_name: 'Mustermann', street: 'Musterweg 1', zip: '12345', city: 'Musterstadt' }, name: 'Max Mustermann', no, date: today(), charges: list, payment: 'ueberweisung', mandate: null });
+      return invoiceMail(sh.MUSTER_AN, 'Max Mustermann', null, { no, buf, total: 18000 }, null);
+    },
+    vorschau: (q, req) => {
+      sh.vorschauVerein(req);
+      const ids = (Array.isArray(q.member_ids) ? q.member_ids.map(Number).filter(Boolean).slice(0, 500) : []).filter(id => personOf(id).email && db.prepare("SELECT 1 FROM mv_charge WHERE member_id = ? AND status = 'offen'").get(id));
+      const open = id => db.prepare("SELECT * FROM mv_charge WHERE member_id = ? AND status = 'offen'").all(id);
+      return { total: ids.length, item: async i => invoiceMail(personOf(ids[i]).email, payerName(ids[i]), ids[i], await invoiceFor(ids[i], peekOffset(ids.map(open), i)), req.user) };
+    } });
   /* Rechnungen per E-Mail (Mahnungen: lib/mahnung.js) */
   admin.post('/invoices/send', PF, rateLimit('mvinv', 10, 10 * 60000), ar(async (req, res) => {
     const b = req.body || {};
@@ -716,9 +750,7 @@ function register(sh) {
       const inv = await invoiceFor(id);
       if (!inv) continue;
       try {
-        await C.mail.send({ to: p.email, subject: `Rechnung ${inv.no} – ${club().name}`, text: [`Guten Tag ${payerName(id)},`, '', `anbei die Rechnung ${inv.no} über ${euro(inv.total)}.`, '', 'Die Einzelheiten stehen im angehängten PDF.', '', 'Viele Grüße', club().name].join('\n'),
-          attachments: [{ filename: `${inv.no}.pdf`, content: inv.buf }],
-          log: { art: 'rechnung', memberId: id, by: req.user, name: payerName(id) } });
+        await C.mail.send(invoiceMail(p.email, payerName(id), id, inv, req.user));
         sent++;
       } catch (e) { failed.push(`${payerName(id)}: ${e.message}`); }
       await new Promise(ok => setTimeout(ok, 150));

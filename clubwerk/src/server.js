@@ -1020,7 +1020,7 @@ admin.post('/order/send', need('bestellung'), rateLimit('ordermail', 10, 10 * 60
   if (!subject || !text.trim()) return bad(res, 'Betreff und Text dürfen nicht leer sein.');
   if (orderMailChange(req, { order_email: to, order_cc: cc })) return bad(res, 'Bestellungen gehen nur an die gespeicherte Adresse des Lieferanten. Eine neue Adresse trägt ein Admin mit dem Recht „Einstellungen“ ein.', 403);
   try {
-    await mail.send({ direct: true, to, cc, subject, text, log: { art: 'bestellung', by: req.user, name: getSetting('order_supplier', '') } });
+    await mail.send(require('./bestellmail').of({ to, cc, subject, text }, req.user));
     setSetting('order_email', to); setSetting('order_cc', cc);
     setSetting('order_last_sent', `${nowTs()} · ${to}`);
     audit(req.user, 'Bestellung gesendet', `an ${to}${cc ? ', Kopie ' + cc : ''} · ${subject}`);
@@ -1037,7 +1037,7 @@ admin.put('/mail', need('einstellungen'), (req, res) => {
 admin.post('/mail/test', need('einstellungen'), rateLimit('mailtest', 6, 10 * 60000), async (req, res) => {
   const to = String((req.body || {}).to || '').trim();
   try {
-    await mail.send({ direct: true, to, subject: `Test – ${getSetting('club_name', 'Verein')}`, text: 'Diese Testnachricht kommt von Clubwerk. Der E-Mail-Versand funktioniert.' });
+    await mail.send(require('./mailarten').postfachTest(to));
     res.json({ ok: true });
   } catch (e) { bad(res, 'Test fehlgeschlagen: ' + e.message, 502); }
 });
@@ -1401,6 +1401,7 @@ const memberapp = require('./memberapp');
 memberapp.adminRoutes(admin, { bad, need, auth, ownPwOk });
 require('./sonderdesign').adminRouten(admin, { bad, need, express });   // Sonderdesigns der Mitglieder-App (Hintergrundbild, Gruß)
 require('./mailer').routes(admin, { bad, need });
+require('./mailarten').routes(admin, { bad, need });   // Vorschau, Muster und Testmail aller E-Mail-Arten (Einstellungen › E-Mails)
 /* Kontoauszug einlesen und abgleichen (src/kontoauszug.js) – Tabellen vor dem Tresor anlegen */
 require('./kontoauszug').routes(admin, { need, bad, int, asyncRoute, rateLimit, express });
 /* Datenschutz: Löschfristen aller Module, Löschlauf, Hinweis der Mitglieder-App, Verzeichnis (src/datenschutz.js) */

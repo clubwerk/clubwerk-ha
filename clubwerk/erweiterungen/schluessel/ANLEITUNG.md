@@ -59,7 +59,7 @@ Im Fenster „Rücknahme“ ganz unten: „Verlust melden …“. Datum, Umstän
 
 #### Einzelheiten {#einzelheiten}
 
-Der Stift an der Zeile zeigt Schlüssel, Pfand und alle Protokolle der Ausgabe mit PDF. Hier könnt ihr **„Erinnerung schicken“** (E-Mail an die Person), bei übernommenen Nummern **„Protokoll nachholen“** (mit Unterschriften, das Übergabedatum bleibt) und – ganz unten in eigener Zeile – **„Ausgabe stornieren …“**. Eine Stornierung braucht einen Grund, bekommt ein eigenes Protokoll und macht die Stücke wieder vorrätig; das alte Protokoll bleibt sichtbar, durchgestrichen.
+Der Stift an der Zeile zeigt Schlüssel, Pfand und alle Protokolle der Ausgabe mit PDF. Hier könnt ihr **„Erinnerung schicken“** (E-Mail an die Person; **„Vorschau“** zeigt sie vorher, „An mich senden“ als Testmail), bei übernommenen Nummern **„Protokoll nachholen“** (mit Unterschriften, das Übergabedatum bleibt) und – ganz unten in eigener Zeile – **„Ausgabe stornieren …“**. Eine Stornierung braucht einen Grund, bekommt ein eigenes Protokoll und macht die Stücke wieder vorrätig; das alte Protokoll bleibt sichtbar, durchgestrichen.
 
 ### Reiter „Bestand“ {#schluessel-bestand}
 

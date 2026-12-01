@@ -11,6 +11,9 @@
       .ds-sh small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; line-height: 1.35; }
       .ds-ans { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; } .ds-tm .vh-lead { margin: 8px 0 0; } .ds-tm h3 { align-items: center; }
       .ds-ical { display: inline-flex; align-items: center; min-height: 32px; margin-top: 2px; font-size: 13px; font-weight: 700; color: var(--brand-ink); text-decoration: underline; }
+      .ds-br { margin-top: 10px; } .ds-br h4 { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
+      .ds-br .vh-tx strong, .ds-br .vh-tx small { overflow: visible; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; } .ds-br .vh-chip { flex: none; }   /* lange Posten und Mitbringtexte umbrechen statt abschneiden */
+      .ds-grow { min-height: 48px; padding: 12px 14px; line-height: 1.4; resize: none; overflow: hidden; font: inherit; font-size: 16px; display: block; }   /* „Was genau?“ wächst mit, statt langen Text abzuschneiden */
       .ds-faces { display: flex; gap: 4px; margin: 5px 0 0 2px; } .ds-faces img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 2px solid var(--card); }`;
     document.head.appendChild(s);
   }
@@ -95,12 +98,17 @@
         const ic = sh.querySelector('#dsKalIcs'); if (ic) ic.addEventListener('click', () => setTimeout(close, 400));
       }
       function termHtml(t) {
-        const chip = t.answer === 'ja' ? `<span class="vh-chip g">du kommst${t.persons > 1 ? ` (${t.persons} Personen)` : ''}</span>` : t.answer === 'nein' ? '<span class="vh-chip">du kommst nicht</span>' : t.can ? '<span class="vh-chip a">Antwort fehlt</span>' : '';
-        const count = t.persons_total ? `bisher ${t.persons_total} ${t.persons_total === 1 ? 'Person' : 'Personen'} zugesagt${t.free != null ? ` · noch ${t.free} ${t.free === 1 ? 'Platz' : 'Plätze'} frei` : ''}` : (t.free != null ? `${t.free} ${t.free === 1 ? 'Platz' : 'Plätze'} frei` : '');
+        const chip = t.answer === 'ja' ? `<span class="vh-chip g">${t.persons > 1 ? esc(T('du kommst ({0} Personen)', [t.persons])) : 'du kommst'}</span>` : t.answer === 'nein' ? '<span class="vh-chip">du kommst nicht</span>' : t.can ? '<span class="vh-chip a">Antwort fehlt</span>' : '';
+        // „Zahl der Zusagen zeigen“ aus: persons_total fehlt – bei Höchstzahl bleibt „noch n Plätze frei“ bzw. „ausgebucht“
+        const freeTxt = t.free == null ? '' : t.free === 0 ? 'ausgebucht' : t.free === 1 ? 'noch 1 Platz frei' : T('noch {0} Plätze frei', [t.free]);
+        const count = [!t.persons_total ? '' : t.persons_total === 1 ? 'bisher 1 Person zugesagt' : T('bisher {0} Personen zugesagt', [t.persons_total]), freeTxt].filter(Boolean).join(' · ');
+        /* Mitbringliste ohne Namen: je Posten, was schon kommt, und wie viele noch gesucht sind – Doppeltes fällt so auf */
+        const items = p => { const named = p.items.filter(Boolean), rest = p.items.length - named.length; return [named.join(', '), rest ? T(rest === 1 ? '1 ohne nähere Angabe' : '{0} ohne nähere Angabe', [rest]) : ''].filter(Boolean).join(' · '); };
+        const bring = t.bring && t.bring.length ? `<div class="ds-br"><h4>Mitbringliste</h4><div class="vh-rows">${t.bring.map(p => `<div><span class="vh-tx"><strong translate="no">${esc(p.label)}</strong>${p.items.length ? `<small translate="no">${esc(items(p))}</small>` : ''}</span>${p.taken >= p.need ? '<span class="vh-chip g">vollständig</span>' : `<span class="vh-chip a">${esc(`noch ${p.need - p.taken} gesucht`)}</span>`}</div>`).join('')}</div></div>` : '';
         return `<div class="vh-card ds-tm"><h3><span translate="no">${esc(t.title)}</span>${chip}</h3>
           <div class="ds-sh" style="border-top:0;padding:2px 0 0"><span class="vh-date"><b>${t.date.slice(8, 10)}.${t.date.slice(5, 7)}.</b><span>${wd(t.date)}</span></span>
             <div style="min-width:0"><strong>${esc(`${wd(t.date, true)}, ${deD(t.date)}`)}</strong><small>${esc([when(t), t.place].filter(Boolean).join(' · '))}</small>${t.note ? `<small translate="no">${esc(t.note)}</small>` : ''}</div><span></span></div>
-          ${count ? `<p class="vh-lead">${esc(count)}</p>` : ''}
+          ${count ? `<p class="vh-lead">${esc(count)}</p>` : ''}${bring}
           ${t.can ? `${t.deadline ? `<p class="vh-lead">Antwort bis ${deD(t.deadline)}</p>` : ''}<div class="ds-ans"><button class="vh-btn sm${t.answer === 'ja' ? '' : ' sec'}" data-t="${t.id}" data-ans="ja">${t.answer === 'ja' ? 'Ich komme ✓' : 'Ich komme'}</button><button class="vh-btn sm${t.answer === 'nein' ? '' : ' sec'}" data-t="${t.id}" data-ans="nein">${t.answer === 'nein' ? 'Ich komme nicht ✓' : 'Ich komme nicht'}</button></div>`
             : `<p class="vh-lead">Die Antwortfrist ist abgelaufen${t.answer ? '' : ' – du hast nicht geantwortet'}. Änderungen bitte über ${d_contact ? esc(d_contact) : 'den Verein'}.</p>`}
           ${t.ics ? `<div class="ds-ans" style="grid-template-columns:1fr"><a class="vh-btn sm sec" href="${esc(t.ics)}">In den Kalender</a></div>` : ''}</div>`;
@@ -138,11 +146,18 @@
         const sh = sheet();
         sh.innerHTML = `<div class="vh-box"><h2>Ich komme</h2><p><span translate="no">${esc(t.title)}</span> · ${wd(t.date, true)}, ${deD(t.date)}</p>
           <label>Wie viele Personen kommen? (mit dir)</label><input class="vh-input" id="dsP" type="number" inputmode="numeric" min="1" max="10" value="${t.persons || 1}">
+          ${t.bring && t.bring.length ? `<label for="dsB">Ich bringe mit (freiwillig)</label><select class="vh-select" id="dsB"><option value="">nichts</option>${t.bring.map(p => { const full = p.taken >= p.need && p.id !== t.my_bring;
+            return `<option value="${p.id}" ${p.id === t.my_bring ? 'selected' : ''} ${full ? 'disabled' : 'translate="no"'}>${esc(full ? T('{0} (vollständig)', [p.label]) : p.label)}</option>`; }).join('')}</select>
+          <div id="dsBW"><label for="dsBT">Was genau? (freiwillig)</label><textarea class="vh-input ds-grow" id="dsBT" rows="1" maxlength="60" placeholder="z. B. Nudelsalat">${esc(t.my_bring_text)}</textarea></div>` : ''}
           <label>Anmerkung (freiwillig)</label><input class="vh-input" id="dsN" maxlength="100" value="${esc(t.my_note)}" placeholder="z. B. Vegetarier dabei"><div class="vh-err" id="dsE"></div>
           <div class="vh-row"><button class="no" id="dsNo">Abbrechen</button><button class="ok" id="dsOk">Zusagen</button></div></div>`;
         sh.classList.add('show');
         sh.querySelector('#dsNo').onclick = close;
-        sh.querySelector('#dsOk').onclick = () => post(t, { event_id: t.id, answer: 'ja', persons: sh.querySelector('#dsP').value, note: sh.querySelector('#dsN').value }, 'Zugesagt – danke!');
+        const bs = sh.querySelector('#dsB'), bw = sh.querySelector('#dsBW');
+        if (bs) { const tx = sh.querySelector('#dsBT'), grow = () => { tx.value = tx.value.replace(/\s*\n\s*/g, ' '); tx.style.height = 'auto'; tx.style.height = tx.scrollHeight + 'px'; }, paint = () => { bw.style.display = bs.value ? '' : 'none'; grow(); }; paint(); tx.oninput = grow;
+          bs.onchange = () => { tx.value = +bs.value === t.my_bring ? t.my_bring_text : ''; paint(); }; }   // anderer Posten: der alte Text („Nudelsalat“) gehört nicht dazu
+        sh.querySelector('#dsOk').onclick = () => post(t, { event_id: t.id, answer: 'ja', persons: sh.querySelector('#dsP').value, note: sh.querySelector('#dsN').value,
+          ...(bs ? { bring_id: bs.value || null, bring_text: bs.value ? sh.querySelector('#dsBT').value : '' } : {}) }, 'Zugesagt – danke!');
       }
       /* Zu-/Absage: Anzeige sofort umschalten, bei Fehler zurück (neu laden) und Meldung – ctx.optimistic */
       let kette = Promise.resolve();   // schnelles Doppeltippen: Antworten gehen nacheinander ab, die letzte gilt

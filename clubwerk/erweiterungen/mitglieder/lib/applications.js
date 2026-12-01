@@ -115,11 +115,14 @@ function register(sh) {
     else notifyBoard(data, via).catch(() => {});
     return { id, auto: Boolean(auto) };
   }
+  /** Hinweis an den Vorstand (Mailart mitglieder.neuer-antrag) – dieselbe Beschreibung für Versand und Muster */
+  const boardMail = (to, data, via) => { const p0 = data.persons[0]; return { mailart: 'mitglieder.neuer-antrag', to, subject: `Neue Beitrittserklärung: ${p0.first_name} ${p0.last_name}`, text: [`Eine neue Beitrittserklärung ist eingegangen (${via === 'online' ? 'online' : 'am Tablet'}):`, '',
+    ...data.persons.map(p => `- ${p.first_name} ${p.last_name}, geb. ${deD(p.birth_date)}`), '', 'Bitte in der Verwaltung unter Mitglieder → Anträge prüfen und annehmen.'].join('\n') }; };
+  sh.mailArten.push({ id: 'neuer-antrag', name: 'Neue Beitrittserklärung (an den Vorstand)', anlass: 'Sobald eine Beitrittserklärung am Tablet oder online unterschrieben ist.', empfaenger: 'Adresse unter Mitglieder › Einstellungen › „Benachrichtigung an“', auto: true, recht: ['mitglieder'],
+    muster: () => boardMail('vorstand@beispiel.de', { persons: [{ first_name: 'Max', last_name: 'Mustermann', birth_date: '1988-03-14' }, { first_name: 'Mia', last_name: 'Mustermann', birth_date: '2016-09-02' }] }, 'online') });
   async function notifyBoard(data, via) {
     const to = S('notify_to'); if (!to || !C.mail.ready()) return;
-    const p0 = data.persons[0];
-    await C.mail.send({ to, subject: `Neue Beitrittserklärung: ${p0.first_name} ${p0.last_name}`, text: [`Eine neue Beitrittserklärung ist eingegangen (${via === 'online' ? 'online' : 'am Tablet'}):`, '',
-      ...data.persons.map(p => `- ${p.first_name} ${p.last_name}, geb. ${deD(p.birth_date)}`), '', 'Bitte in der Verwaltung unter Mitglieder → Anträge prüfen und annehmen.'].join('\n') });
+    await C.mail.send(boardMail(to, data, via));
   }
 
   /** Antrag annehmen → Mitglieder anlegen (oder mit vorhandenen zusammenführen) */

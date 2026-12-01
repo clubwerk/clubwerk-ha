@@ -1,5 +1,30 @@
 # Änderungen
 
+## 2026.12.2
+
+### Neu
+- E-Mail-Vorschau: Überall, wo die Verwaltung eine E-Mail auslöst, zeigt der Knopf „Vorschau“ genau die Mail, die das Mitglied bekommt – mit seinen Werten, bei mehreren Empfängern zum Durchblättern, als Handy oder PC, hell oder dunkel.
+- „An mich senden“ in jeder Vorschau schickt dieselbe Mail als Testmail an die eigene Adresse (Betreff mit „[Test]“). Links mit persönlichem Code sind darin durch ungültige Platzhalter ersetzt.
+- Einstellungen › E-Mails: Liste aller E-Mails der eingeschalteten Module mit Anlass, Empfänger und Muster mit erfundenen Beispielwerten.
+- Dienste & Termine: Mitbringliste je Termin. Der Vorstand legt beim Termin fest, was gesucht wird und wie oft (z. B. „Salat – 4“, „Kuchen – 2“). Mitglieder wählen bei „Ich komme“ einen Posten und schreiben, was genau sie mitbringen. Volle Posten sind nicht mehr wählbar, auch wenn zwei gleichzeitig zusagen.
+- Dienste & Termine: Die Karte eines Termins in der Mitglieder-App zeigt je Posten, was schon kommt, und wie viele noch gesucht sind – ohne Namen. Die Teilnehmerliste der Verwaltung zeigt dazu, wer was mitbringt, und der Excel-Export hat die Spalte „Bringt mit“.
+- Dienste & Termine: Termine lassen sich an alle Mitglieder, an bestimmte Abteilungen und an einzelne Mitglieder richten (auch gemischt). Nur Eingeladene sehen den Termin in der App, können antworten und bekommen Einladung und Erinnerungen; „ohne Antwort“ zählt nur sie.
+- Dienste & Termine: Neues Fenster „Einladen“, auch nachträglich: Wer die Mitglieder-App mit Benachrichtigungen hat, bekommt Push, alle anderen Eingeladenen mit E-Mail-Adresse eine E-Mail mit den Knöpfen „Ich komme“ und „Ich komme nicht“. Niemand wird doppelt eingeladen. Den Text wählt man wie beim Austritt: Standardtext, vor dem Versenden anpassen oder nur Push.
+- Dienste & Termine: Die Knöpfe der E-Mail führen auf eine eigene Antwortseite ohne App und ohne Anmeldung – mit Personenzahl, Mitbringliste und Anmerkung, änderbar bis zur Antwortfrist. Sie zeigt nur diesen Termin und die eigene Antwort.
+- Dienste & Termine: Neuer Haken „Zahl der Zusagen in der App zeigen“ je Termin. Ohne Haken zeigt die App nicht, wie viele schon zugesagt haben; bei einer Höchstzahl bleiben „noch … Plätze frei“ und „ausgebucht“ sichtbar.
+
+### Verbessert
+- Nachrichten › Gesendet zeigt jede verschickte E-Mail so, wie sie ankam (mit Logo, Infokarte, Knöpfen und Liste der Anhänge). Ältere Einträge zeigen weiter den Text mit einem Hinweis.
+- Dienste & Termine: Termine mit Zu- und Absage haben in der Verwaltung einen eigenen Reiter „Termine“ mit „+ Neuer Termin“, Kommende/Vergangene, Antworten, Einladen und Mitbringliste. „Einsätze“ zeigt nur noch Arbeitseinsätze, Dienste und den Thekendienst.
+- Dienste & Termine: Beim Antworten für ein Mitglied lässt sich der Posten der Mitbringliste mitsetzen. Ein Posten mit Einträgen lässt sich verkleinern, aber erst löschen, wenn seine Einträge geändert sind – es geht nichts still verloren.
+- Dienste & Termine: Änderungen an einem Termin stehen im Protokoll, mit alten und neuen Werten.
+- Mitglieder-App: Ist ein Termin mit Höchstzahl voll, steht dort „ausgebucht“ statt „0 Plätze frei“.
+- Excel-Exporte: Einträge, die mit „=“, „+“, „-“ oder „@“ beginnen, landen in allen Exporten als Text und werden beim Öffnen nie als Formel ausgeführt.
+
+### Behoben
+- Anleitungen: Bilder der Mitglieder-App zeigen keine kurzen Hinweise mehr (z. B. „Freigeschaltet – …“), die über einem Teil des Bildes lagen.
+- Anleitungen: Lange Fenster und Listen (z. B. die Teilnehmerliste eines Termins) erscheinen als lesbarer Ausschnitt statt winzig verkleinert.
+
 ## 2026.12.0
 
 ### Behoben

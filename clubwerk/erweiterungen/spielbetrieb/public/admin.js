@@ -232,7 +232,7 @@
         <h4 style="margin:16px 0 6px">Treffpunkt & Hinweise</h4>
         <div class="sp-grid" style="--c:3"><label class="f">Treffpunkt (Uhrzeit)<input id="gdMt" type="time" value="${esc(v.meet_time || '')}"></label><label class="f">Treffpunkt (Ort)<input id="gdMp" value="${esc(v.meet_place || '')}" placeholder="z. B. Parkplatz Vereinsheim"></label><label class="f">Ergebnis<input id="gdR" value="${esc(v.result || '')}" placeholder="z. B. 5:4"></label>
           <label class="f wall">Hinweis an die Mannschaft<input id="gdN" value="${esc(v.note || '')}" placeholder="z. B. bitte weiße Kleidung"></label></div>
-        <div class="btns" style="margin-top:10px"><button class="btn" id="gdSave" type="button">Treffpunkt speichern</button></div>
+        <div class="btns" style="margin-top:10px"><button class="btn" id="gdSave" type="button">Treffpunkt speichern</button>${st.meta.mitglieder && cfg.mail && s.playing ? '<button class="btn" id="gdPrev" type="button">Vorschau der E-Mail</button>' : ''}</div>
         ${cfg.tasks ? `<h4 style="margin:16px 0 6px">Aufgaben</h4><div class="sp-tasks">${(v.tasks || []).map(x => `<div><span>${esc(x.label)}</span><label class="f"><select data-tk="${x.id}" aria-label="${esc(x.label)}">${opt('', '– noch offen –', x.member_id || '')}${v.people.filter(p => p.state !== 'nein').map(p => opt(p.id, p.ln, x.member_id)).join('')}</select></label><button class="btn ghost" data-tkx="${x.id}" type="button">entfernen</button></div>`).join('') || '<p class="empty">Noch keine Aufgaben.</p>'}</div>
           <p class="muted s" style="margin:10px 0 6px">Aufgabe hinzufügen</p><div class="row" style="gap:8px">${v.taskKinds.map(k => `<button class="btn small" data-tka="${esc(k.k)}" type="button">+ ${esc(k.l)}</button>`).join('')}</div>` : ''}
         ${fz ? fahrtHtml(v, fz) : ''}
@@ -251,6 +251,7 @@
       if ($('fzOut')) $('fzOut').onclick = () => { const [r, m] = val('fzO').split(':'); if (r) fzDo('leave', { ride_id: +r, member_id: +m }, 'Ausgetragen.'); };
       if ($('gdHa')) $('gdHa').onclick = () => { if (!val('gdH')) return; call(() => api(`games/${id}/lineup`, 'POST', { member_id: +val('gdH'), role: 'ersatz' })); };
       $('gdSave').onclick = () => GK.busy($('gdSave'), async () => { try { await api('games/' + id, 'PUT', { meet_time: val('gdMt'), meet_place: val('gdMp'), note: val('gdN'), result: val('gdR') }); v = await api('games/' + id); toast('Gespeichert.'); draw(); } catch (e) { fail(e); } });
+      if ($('gdPrev')) $('gdPrev').onclick = () => GK.mailVorschau({ art: 'spielbetrieb.aufstellung', params: { id }, titel: 'Aufstellung per E-Mail', zurueck: () => gameDialog(id, after) }).catch(fail);
       $('gdSend').onclick = () => GK.busy($('gdSend'), async () => { if (!await ask(`Aufstellung an ${s.playing + s.reserve} Spieler schicken (Push${st.meta.mitglieder ? ' und E-Mail' : ''})?`, { ok: 'Verschicken' })) return; await call(() => api(`games/${id}/send`, 'POST', {}), 'Aufstellung verschickt.'); });
       $('gdRem').onclick = () => GK.busy($('gdRem'), async () => { try { const r = await api(`games/${id}/remind`, 'POST', {}); toast(`${r.n} Spieler erinnert.`); } catch (e) { fail(e); } });
       $('gdEd').onclick = () => editGame({ ...v, home: v.home }, after);

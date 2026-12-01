@@ -69,7 +69,7 @@ Behind **“More details”** are the rarely used fields:
 
 Clicking a block shows the details: players, title, fee, note and who entered the booking, when and where (app, tablet, admin area, schedule import).
 
-- **Cancel** asks for a reason (optional). The member receives an email and any fee is dropped. You need the permission “Cancel”. You find it in the details and also in the “Edit” window (“Cancel” button at the bottom left).
+- **Cancel** asks for a reason (optional). The member receives an email and any fee is dropped. For members’ bookings, **Email preview** shows the cancellation email to each recipient in the same window (‹ 1 of 4 ›), with “Send to me” as a test email. You need the permission “Cancel”. You find it in the details and also in the “Edit” window (“Cancel” button at the bottom left).
 - **Edit** opens the same window as when entering a booking: court, time, member, playing partners, guests and booking type can be changed. Guest fees are recalculated, and new playing partners receive the email.
 - **Court code “Show”** (only on courts with gates, with the permission “Book for others” or “Series & blocks”): shows the code for the keypad at the gate, e.g. to pass it on to a team without the app. Every view is recorded in the change log (without the code).
 
@@ -171,7 +171,7 @@ Below are three key figures: **upcoming guest bookings**, **income this month** 
 
 This lists everything that does not match for a payment – for example a different amount at PayPal, a payment that does not exist at PayPal, or, in the **daily check** with PayPal (last 3 days), a payment without a guest booking in Clubwerk. Clubwerk does not enter a booking with a discrepancy; the court stays held until you decide:
 
-- **Enter anyway** (only for “please check”): Clubwerk checks once more at PayPal that it is paid and enters the booking despite the different amount – e.g. shortly after a price change. If the amount at PayPal itself is wrong, Clubwerk refuses.
+- **Enter anyway** (only for “please check”): the confirmation question shows the confirmation the guest receives below it (preview as everywhere). Clubwerk checks once more at PayPal that it is paid and enters the booking despite the different amount – e.g. shortly after a price change. If the amount at PayPal itself is wrong, Clubwerk refuses.
 - **Cancel** in the guest booking (see below) refunds the money.
 - **Done** hides the discrepancy once you have cleared it up. This is logged.
 
@@ -187,7 +187,7 @@ Click a row to open the guest booking:
 
 ![The opened guest booking with contact, amount, PayPal numbers and “Cancel and refund”.](bild: seite=bk-gaeste; klick=tr[data-g]; ziel=dialog)
 
-You see email and mobile number, amount and PayPal fee, the numbers at PayPal and which email the guest received. Viewing is logged. **Cancel and refund** with a reason (it is included in the email to the guest): the booking page refunds the amount via PayPal, Clubwerk checks the refund, removes the booking, makes the court code invalid and emails the guest. The same happens if you cancel a guest booking in the occupancy plan or a block pushes it out. A guest booking cannot be moved – the guest paid for exactly this time.
+You see email and mobile number, amount and PayPal fee, the numbers at PayPal and which email the guest received. Viewing is logged. **Cancel and refund** with a reason (it is included in the email to the guest): the booking page refunds the amount via PayPal, Clubwerk checks the refund, removes the booking, makes the court code invalid and emails the guest. The same happens if you cancel a guest booking in the occupancy plan or a block pushes it out. A guest booking cannot be moved – the guest paid for exactly this time. **Preview of the cancellation email** shows beforehand what the guest receives with your reason.
 
 Guests cancel themselves using the link in their confirmation, up to the cancellation deadline (default 24 hours before the start). After that, only you can cancel.
 

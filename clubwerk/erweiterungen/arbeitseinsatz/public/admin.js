@@ -56,6 +56,11 @@
         .aw-ev { grid-template-columns: 64px minmax(0, 1fr); } .aw-ev .acts { grid-column: 1 / -1; justify-content: flex-start; } }   /* Knöpfe unter den Text, sonst wird er zur Wortsäule */
       .aw-al { max-height: 34vh; overflow: auto; } .aw-ar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 48px; padding: 4px 0; box-sizing: border-box; border-top: 1px solid var(--line-soft); } .aw-ar > span:first-child { flex: 1 1 140px; min-width: 0; } .aw-ar > .aw-as { margin-left: auto; }   /* lange Namen oder Notiz: Auswahl rutscht in die nächste Zeile statt den Namen zur Wortsäule zu drücken (02.11.2026) */ .aw-al .aw-ar:first-child { border-top: 0; }
       .aw-as { display: flex; gap: 6px; flex: none; } .aw-as select { width: 150px; } .aw-as input { width: 56px; height: 40px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); text-align: center; }
+      .aw-as.aw-asb { flex: 0 1 430px; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; } .aw-as select[data-b] { width: 212px; }   /* Mitbringliste: Posten neben Antwort und Personen; wird es eng, darunter – genau so breit wie beide zusammen */
+      .aw-cons { display: flex; flex-direction: column; gap: 10px; } .aw-cons label.chk { align-items: flex-start; line-height: 1.4; } .aw-cons input { margin-top: 2px; flex: none; }
+      .aw-pick { border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; min-height: 44px; box-sizing: border-box; margin-top: 10px; }
+      .aw-bq { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } .aw-bq .btn { height: 40px; min-height: 40px; }
+      .aw-brow .aw-bwho { display: block; overflow-wrap: anywhere; }
       .aw-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; max-height: 46vh; overflow: auto; padding: 4px 0; }`;
     document.head.appendChild(s);
   }
@@ -178,33 +183,42 @@
   }
 
   /* ---------------------------------------------------------------- Einsätze */
-  async function renderEinsaetze() {
+  /** Mitbringliste als Schild: „Mitbringliste: noch 4 gesucht“ bzw. „Mitbringliste vollständig“ */
+  const bringOpen = list => (list || []).reduce((n, p) => n + Math.max(0, p.need - p.taken), 0);
+  const bringPill = list => (list && list.length ? pill(bringOpen(list) ? ['a', `Mitbringliste: noch ${bringOpen(list)} gesucht`] : ['g', 'Mitbringliste vollständig']) : '');
+  /** Reiter „Einsätze“ (Helfer-Arten: Arbeitseinsatz, Dienst, Thekendienst, dauerhaft) und „Termine“ (Termine mit Zu- und Absage) – gleiche Liste, gleiche Bausteine */
+  const renderTermine = () => renderEinsaetze('termin');
+  async function renderEinsaetze(mode = 'einsatz') {
     await metaNow();
-    const [coming, gone] = await Promise.all([api('events'), api('events?past=1')]);
-    const list = st.past ? gone : coming;
+    const tm = mode === 'termin', mine = e => (e.kind === 'termin') === tm, pastKey = tm ? 'tpast' : 'past';
+    const [coming, gone] = await Promise.all([api('events'), api('events?past=1')]).then(([a, b]) => [a.filter(mine), b.filter(mine)]);
+    const list = st[pastKey] ? gone : coming;
     const wd = d => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short' });
     const perm = list.filter(e => e.permanent), dated = list.filter(e => !e.permanent);
-    const row = e => `<div class="aw-ev${e.cancelled ? ' off' : ''}">
+    const row = e => `<div class="aw-ev${e.cancelled ? ' off' : ''}"${e.bring && e.bring.length ? ' data-bring' : ''}>
         ${e.permanent ? '<div class="aw-date perm"><b>∞</b><span>ganzjährig</span></div>' : `<div class="aw-date"><b>${e.date.slice(8, 10)}.${e.date.slice(5, 7)}.</b><span>${wd(e.date)}</span></div>`}
-        <div style="min-width:0"><h4><span translate="no">${esc(e.title)}</span> ${pill(e.kind === 'theke' ? ['b', KIND[e.kind]] : ['', KIND[e.kind]])}${e.cancelled ? ' ' + pill(['a', 'deaktiviert']) : ''}</h4>
+        <div style="min-width:0"><h4><span translate="no">${esc(e.title)}</span>${tm ? '' : ' ' + pill(e.kind === 'theke' ? ['b', KIND[e.kind]] : ['', KIND[e.kind]])}${e.cancelled ? ' ' + pill(['a', 'deaktiviert']) : ''}</h4>
           <div class="muted">${(e.permanent ? [e.cancelled ? 'am Tablet nicht wählbar' : 'am Tablet jederzeit wählbar', e.place, e.hours.n ? `${h(e.hours.min)} erfasst` : '']
-            : e.kind === 'termin' ? [e.start ? `${e.start}${e.end ? '–' + e.end : ''} Uhr` : '', e.place, e.deadline ? `Antwort bis ${deDate(e.deadline)}` : '', e.slots ? `höchstens ${e.slots} Personen` : '']
+            : e.kind === 'termin' ? [e.start ? `${e.start}${e.end ? '–' + e.end : ''} Uhr` : '', e.place, e.deadline ? `Antwort bis ${deDate(e.deadline)}` : '', e.slots ? `höchstens ${e.slots} Personen` : '', e.show_count ? '' : 'Zahl der Zusagen in der App ausgeblendet', e.invite_all ? '' : T('Eingeladen: {0}', [(e.invite_label || []).join(', ')])]
             : [e.start ? `${e.start}${e.end ? '–' + e.end : ''} Uhr` : '', e.place, e.slots ? `${e.signups.length} von ${e.slots} Plätzen` : `${e.signups.length} eingetragen`, e.hours.n ? `${h(e.hours.min)} erfasst` : '']).filter(Boolean).map(esc).join(' · ')}</div>
-          ${e.kind === 'termin' ? `<div class="aw-people">${pill(['g', `${e.yes_n} ${e.yes_n === 1 ? 'Zusage' : 'Zusagen'} · ${e.persons} ${e.persons === 1 ? 'Person' : 'Personen'}`])}${pill(['', `${e.no_n} ${e.no_n === 1 ? 'Absage' : 'Absagen'}`])}${e.open_n ? pill(['a', `${e.open_n} ohne Antwort`]) : ''}</div>`
+          ${e.kind === 'termin' ? `<div class="aw-people">${pill(['g', `${e.yes_n} ${e.yes_n === 1 ? 'Zusage' : 'Zusagen'} · ${e.persons} ${e.persons === 1 ? 'Person' : 'Personen'}`])}${pill(['', `${e.no_n} ${e.no_n === 1 ? 'Absage' : 'Absagen'}`])}${e.open_n ? pill(['a', `${e.open_n} ohne Antwort`]) : ''}${bringPill(e.bring)}</div>`
           : !e.permanent && e.signups.length ? `<div class="aw-people">${e.signups.map(s => `<span class="pill g">${esc(GK.lastFirst(s.name))}</span>`).join('')}</div>` : ''}</div>
-        <div class="acts">${!noH() && !e.permanent && e.kind !== 'termin' && e.date <= st.meta.today ? `<button class="btn small" data-evc="${e.id}">Stunden gutschreiben</button>` : ''}${e.permanent ? '' : e.kind === 'termin' ? `<button class="btn small" data-eva2="${e.id}">Antworten</button>` : `<button class="btn small" data-evp="${e.id}">Helfer</button>`}<button class="btn small aw-tog" data-eva="${e.id}" data-on="${e.cancelled ? 1 : 0}">${e.cancelled ? 'Aktivieren' : 'Deaktivieren'}</button><button class="btn small" data-eve="${e.id}">Bearbeiten</button></div></div>`;
-    head('Einsätze', 'Arbeitseinsätze, Thekendienste und Vereinstermine mit Zu- und Absage. Mitglieder tragen sich in der App unter „Dienste“ ein.');
-    $('main').insertAdjacentHTML('beforeend', `<div class="toolbar"><button class="btn primary" id="evNew">+ Neuer Einsatz</button></div>
-      ${chips('evSeg', [['kommend', 'Kommende', coming.filter(e => !e.permanent).length], ['vergangen', 'Vergangene', gone.length]], st.past ? 'vergangen' : 'kommend', true)}
-      ${st.past ? '' : `<div class="card"><h3>Dauerhaft (ganzjährig)</h3><p class="muted s" style="margin-top:0">Ohne festen Termin, z. B. Thekendienst. Solange aktiv, wählt man ihn am Tablet beim Einstempeln.</p>${perm.length ? perm.map(row).join('') : '<p class="empty">Keiner – beim Anlegen „Dauerhaft“ ankreuzen.</p>'}</div>`}
-      <div class="card"><h3>${st.past ? 'Vergangene Einsätze' : 'Kommende Einsätze'}</h3>${dated.length ? dated.map(row).join('')
-        : `<p class="empty">${st.past ? 'Keine vergangenen Einsätze.' : 'Nichts geplant – oben „+ Neuer Einsatz“ anlegen.'}</p>`}</div>`);
-    const again = () => renderEinsaetze().catch(fail);
-    onChips('evSeg', f => { st.past = f === 'vergangen'; again(); });
-    $('evNew').onclick = () => eventDialog(null, again);
+        <div class="acts">${!noH() && !e.permanent && e.kind !== 'termin' && e.date <= st.meta.today ? `<button class="btn small" data-evc="${e.id}">Stunden gutschreiben</button>` : ''}${e.permanent ? '' : e.kind === 'termin' ? `<button class="btn small" data-eva2="${e.id}">Antworten</button>${e.cancelled || e.date < st.meta.today ? '' : `<button class="btn small" data-evi="${e.id}">Einladen …</button>`}` : `<button class="btn small" data-evp="${e.id}">Helfer</button>`}<button class="btn small aw-tog" data-eva="${e.id}" data-on="${e.cancelled ? 1 : 0}">${e.cancelled ? 'Aktivieren' : 'Deaktivieren'}</button><button class="btn small" data-eve="${e.id}">Bearbeiten</button></div></div>`;
+    const past = st[pastKey];
+    if (tm) head('Termine', 'Vereinstermine mit Zu- und Absage, Mitbringliste und Einladung. Mitglieder antworten in der App unter „Dienste › Termine“.');
+    else head('Einsätze', 'Arbeitseinsätze, Dienste und Thekendienste. Mitglieder tragen sich in der App unter „Dienste“ ein.');
+    $('main').insertAdjacentHTML('beforeend', `<div class="toolbar"><button class="btn primary" id="evNew">${tm ? '+ Neuer Termin' : '+ Neuer Einsatz'}</button></div>
+      ${chips('evSeg', [['kommend', 'Kommende', coming.filter(e => !e.permanent).length], ['vergangen', 'Vergangene', gone.length]], past ? 'vergangen' : 'kommend', true)}
+      ${past || tm ? '' : `<div class="card"><h3>Dauerhaft (ganzjährig)</h3><p class="muted s" style="margin-top:0">Ohne festen Termin, z. B. Thekendienst. Solange aktiv, wählt man ihn am Tablet beim Einstempeln.</p>${perm.length ? perm.map(row).join('') : '<p class="empty">Keiner – beim Anlegen „Dauerhaft“ ankreuzen.</p>'}</div>`}
+      <div class="card"><h3>${tm ? (past ? 'Vergangene Termine' : 'Kommende Termine') : past ? 'Vergangene Einsätze' : 'Kommende Einsätze'}</h3>${dated.length ? dated.map(row).join('')
+        : `<p class="empty">${tm ? (past ? 'Keine vergangenen Termine.' : 'Nichts geplant – oben „+ Neuer Termin“ anlegen.') : past ? 'Keine vergangenen Einsätze.' : 'Nichts geplant – oben „+ Neuer Einsatz“ anlegen.'}</p>`}</div>`);
+    const again = () => renderEinsaetze(mode).catch(fail);
+    onChips('evSeg', f => { st[pastKey] = f === 'vergangen'; again(); });
+    $('evNew').onclick = () => eventDialog(null, again, mode);
     const el = $('main');
-    el.querySelectorAll('[data-eve]').forEach(b => { b.onclick = () => eventDialog(list.find(e => e.id === +b.dataset.eve), again); });
+    el.querySelectorAll('[data-eve]').forEach(b => { b.onclick = () => eventDialog(list.find(e => e.id === +b.dataset.eve), again, mode); });
     el.querySelectorAll('[data-eva2]').forEach(b => { b.onclick = () => answersDialog(list.find(e => e.id === +b.dataset.eva2), again); });
+    el.querySelectorAll('[data-evi]').forEach(b => { b.onclick = () => inviteDialog(list.find(e => e.id === +b.dataset.evi), again); });
     el.querySelectorAll('[data-evp]').forEach(b => { b.onclick = () => helpers(list.find(e => e.id === +b.dataset.evp), again); });
     el.querySelectorAll('[data-eva]').forEach(b => { b.onclick = async () => {
       const on = b.dataset.on === '1', e = list.find(x => x.id === +b.dataset.eva);
@@ -259,21 +273,46 @@
       try { await api('tasks/' + t.id, 'DELETE'); closeDialog(); toast('Aufgabe gelöscht.'); after(); } catch (x) { fail(x); }
     }, () => taskDialog(t, after));
   }
-  function eventDialog(e, after) {
-    const dur = e && e.start && e.end ? '' : '';
-    dialog(`<h2>${e ? 'Einsatz bearbeiten' : 'Neuer Einsatz'}</h2><div class="aw-grid" style="--c:3">
-      <label class="f">Art<select id="evK">${Object.entries(KIND).map(([k, l]) => opt(k, l, e ? e.kind : 'arbeit')).join('')}</select></label><label class="f w2">Titel<textarea id="evT" required data-grow rows="1" placeholder="z. B. Frühjahrsputz Plätze">${esc(e ? e.title : '')}</textarea></label>
+  /** mode: 'termin' (Reiter „Termine“: Art fest) oder 'einsatz' (Reiter „Einsätze“: nur Helfer-Arten) */
+  function eventDialog(e, after, mode = e && e.kind === 'termin' ? 'termin' : 'einsatz') {
+    const dur = e && e.start && e.end ? '' : '', tmMode = mode === 'termin';
+    const kinds = Object.entries(KIND).filter(([k]) => (k === 'termin') === tmMode);
+    dialog(`<h2>${tmMode ? (e ? 'Termin bearbeiten' : 'Neuer Termin') : e ? 'Einsatz bearbeiten' : 'Neuer Einsatz'}</h2><div class="aw-grid" style="--c:3">
+      <label class="f"${tmMode ? ' style="display:none"' : ''}>Art<select id="evK">${kinds.map(([k, l]) => opt(k, l, e ? e.kind : kinds[0][0])).join('')}</select></label><label class="f ${tmMode ? 'wall' : 'w2'}">Titel<textarea id="evT" required data-grow rows="1" placeholder="${tmMode ? 'z. B. Weihnachtsfeier' : 'z. B. Frühjahrsputz Plätze'}">${esc(e ? e.title : '')}</textarea></label>
       <label class="chk wall aw-notermin" style="min-height:32px"><input type="checkbox" id="evPm" ${e && e.permanent ? 'checked' : ''}> Dauerhaft – ganzjährig ohne festen Termin (z. B. Thekendienst), am Tablet jederzeit wählbar</label>
       <label class="f aw-dated">Datum<input id="evD" type="date" value="${esc(e ? e.date : st.meta.today)}"></label><label class="f aw-dated">Von<input id="evS" type="time" value="${esc(e ? e.start || '' : '')}"></label><label class="f aw-dated">Bis<input id="evE" type="time" value="${esc(e ? e.end || '' : '')}"></label>
       <label class="f w2" id="evPL">Ort / Treffpunkt<input id="evP" value="${esc(e ? e.place || '' : '')}"></label><label class="f aw-dated"><span id="evNL">Helfer gesucht (leer = beliebig)</span><input id="evN" inputmode="numeric" value="${e && e.slots ? e.slots : ''}"></label>
+      <label class="chk w2 aw-termin" style="min-height:40px;align-self:end"><input type="checkbox" id="evSC" ${!e || e.show_count !== 0 ? 'checked' : ''}> Zahl der Zusagen in der App zeigen</label>
       <label class="f aw-dated aw-termin">Antwort bis (leer = bis zum Termin)<input id="evF" type="date" value="${esc(e ? e.deadline || '' : '')}"></label>
-      <label class="f wall">Hinweis<input id="evX" value="${esc(e ? e.note || '' : '')}" placeholder="z. B. Arbeitshandschuhe mitbringen"></label>
+      <label class="f wall">Hinweis<input id="evX" value="${esc(e ? e.note || '' : '')}" placeholder="${tmMode ? 'z. B. Bitte Begleitung angeben' : 'z. B. Arbeitshandschuhe mitbringen'}"></label>
+      <div class="wall aw-termin"><h3 class="aw-lbl" style="margin:0 0 8px">Eingeladen</h3><div class="aw-cons" role="radiogroup" aria-label="${esc(T('Eingeladen'))}">
+          <label class="chk"><input type="radio" name="evIt" value="alle" ${e && e.invite ? '' : 'checked'}> Alle Mitglieder</label>
+          <label class="chk"><input type="radio" name="evIt" value="wahl" ${e && e.invite ? 'checked' : ''}> ${st.meta.invite_depts.length ? 'Bestimmte Abteilungen und Personen' : 'Bestimmte Personen'}</label></div>
+        <div class="aw-pick" id="evItP"></div>
+        <p class="muted s" id="evItH" style="margin:6px 0 0">Nur Eingeladene sehen den Termin in der App, können antworten und bekommen Einladung und Erinnerungen.</p></div>
+      <div class="wall aw-termin"><h3 class="aw-lbl" style="margin:0 0 4px">Mitbringliste (freiwillig)</h3><p class="muted s" style="margin:0 0 8px">Was gesucht wird und wie oft, z. B. Salat – 4. Mitglieder wählen bei „Ich komme“ einen Posten und schreiben, was genau sie mitbringen.</p>
+        <div class="aw-grid" style="--c:3" id="evBL"></div><div class="row" style="margin-top:8px"><button class="btn small" type="button" id="evBA">+ Posten</button></div></div>
       ${e ? '' : '<label class="f aw-dated">Wöchentlich wiederholen (Wochen)<input id="evR" inputmode="numeric" placeholder="0"></label>'}
       <label class="chk ${e ? 'wall' : 'w2'}" id="evAL" style="min-height:40px;align-self:end"><input type="checkbox" id="evA" ${!e || !e.cancelled ? 'checked' : ''}> Aktiv – steht am Tablet und in der Mitglieder-App</label>
-      ${e ? '' : '<label class="chk wall aw-termin" style="min-height:32px"><input type="checkbox" id="evInv" checked> Mitglieder gleich per Benachrichtigung einladen und um Antwort bitten</label>'}</div>
-      ${e ? '<div class="row" style="margin-top:18px"><button class="btn danger" id="evDel">Einsatz löschen …</button></div>' : ''}
+      ${e ? '' : '<label class="chk wall aw-termin" style="min-height:32px"><input type="checkbox" id="evInv" checked> Nach dem Speichern einladen (Push in der App oder E-Mail mit Antwort-Link)</label>'}</div>
+      ${e ? `<div class="row" style="margin-top:18px"><button class="btn danger" id="evDel">${tmMode ? 'Termin löschen …' : 'Einsatz löschen …'}</button></div>` : ''}
       <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="evOk">Speichern</button></div>`);
     void dur;
+    /* Mitbringliste: je Posten Bezeichnung und Anzahl; ein Posten mit Einträgen lässt sich nur verkleinern, nicht entfernen (die Einträge gingen sonst still verloren) */
+    const bringRow = p => `<label class="f w2" data-br="${p.id || ''}">Posten<textarea data-bl data-grow rows="1" maxlength="60" placeholder="z. B. Salat">${esc(p.label || '')}</textarea></label>
+      <label class="f" data-bn>${p.taken ? esc(T('Anzahl gesucht ({0} eingetragen)', [p.taken])) : 'Anzahl gesucht'}<span class="aw-bq"><input data-bq inputmode="numeric" maxlength="2" value="${p.need || 1}"><button class="btn" type="button" data-bx title="${esc(p.taken ? T('Hat schon Einträge – erst unter „Antworten“ ändern') : T('Posten entfernen'))}" ${p.taken ? 'disabled' : ''}>Entfernen</button></span></label>`;
+    const bringAdd = p => { $('evBL').insertAdjacentHTML('beforeend', bringRow(p)); const rows = $('evBL').querySelectorAll('[data-bx]'), bx = rows[rows.length - 1], ta = $('evBL').querySelectorAll('[data-bl]'); GK.fit(ta[ta.length - 1]);
+      bx.onclick = () => { const q = bx.closest('[data-bn]'), l = q.previousElementSibling; l.remove(); q.remove(); }; };
+    ((e && e.bring) || []).forEach(bringAdd);
+    $('evBA').onclick = () => { bringAdd({}); const ins = $('evBL').querySelectorAll('[data-bl]'); ins[ins.length - 1].focus(); };
+    /* Eingeladen: Abteilungen (aus der Mitgliederverwaltung) und einzelne Mitglieder als Chips – gleiche Bedienung wie die Empfänger unter Nachrichten */
+    const itSpec = { groups: ((e && e.invite && e.invite.depts) || []).map(v => ({ t: 'dept', v })), members: ((e && e.invite && e.invite.members) || []).slice() };
+    const people = st.meta.members.map(p => ({ id: p.id, name: GK.lastFirst(p.name), info: '' })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    if (GK.chipPicker) GK.chipPicker($('evItP'), itSpec, { groups: st.meta.invite_depts.map(d => ({ t: 'dept', v: d.id, label: T('Abteilung {0}', [d.name]), n: d.n })), members: people }, { placeholder: T(st.meta.invite_depts.length ? 'Abteilung oder Name …' : 'Name …') });
+    const itPaint = () => { const w = ($('dialog').querySelector('input[name=evIt]:checked') || {}).value === 'wahl'; $('evItP').style.display = w ? '' : 'none'; };
+    $('dialog').querySelectorAll('input[name=evIt]').forEach(r => { r.onchange = itPaint; }); itPaint();
+    const itRead = () => (($('dialog').querySelector('input[name=evIt]:checked') || {}).value === 'wahl' ? { depts: itSpec.groups.filter(g => g.t === 'dept').map(g => +g.v), members: itSpec.members.slice() } : 'alle');
+    const bringRead = () => [...$('evBL').querySelectorAll('[data-br]')].map(l => ({ id: +l.dataset.br || null, label: l.querySelector('[data-bl]').value.trim(), need: +l.nextElementSibling.querySelector('[data-bq]').value || 1 })).filter(x => x.label);
     const pmPaint = () => { const tm = val('evK') === 'termin', pm = $('evPm').checked && !tm; $('dialog').querySelectorAll('.aw-dated').forEach(x => { x.style.display = pm ? 'none' : ''; });
       $('dialog').querySelectorAll('.aw-termin').forEach(x => { x.style.display = tm ? '' : 'none'; }); $('dialog').querySelectorAll('.aw-notermin').forEach(x => { x.style.display = tm ? 'none' : ''; });
       $('evNL').textContent = tm ? 'Höchstzahl Personen (leer = beliebig)' : 'Helfer gesucht (leer = beliebig)'; $('evPL').classList.toggle('wall', pm); $('evPL').classList.toggle('w2', !pm); if (!e) { $('evAL').classList.toggle('wall', pm); $('evAL').classList.toggle('w2', !pm); } };
@@ -282,32 +321,85 @@
     pmPaint();
     $('c').onclick = closeDialog;
     $('evOk').onclick = () => GK.busy($('evOk'), async () => {
-      const body = { permanent: $('evPm').checked, kind: val('evK'), title: val('evT'), date: val('evD') || st.meta.today, start: val('evS'), end: val('evE'), place: val('evP'), slots: val('evN') || null, note: val('evX'), deadline: val('evF') || null };
-      try { if (e) await api('events/' + e.id, 'PUT', { ...body, active: $('evA').checked }); else await api('events', 'POST', { ...body, active: $('evA').checked, repeat_weeks: val('evR') || 0, invite: Boolean($('evInv') && $('evInv').checked) }); closeDialog(); toast('Gespeichert.'); after(); } catch (x) { fail(x); }
+      const body = { permanent: $('evPm').checked, kind: val('evK'), title: val('evT'), date: val('evD') || st.meta.today, start: val('evS'), end: val('evE'), place: val('evP'), slots: val('evN') || null, note: val('evX'), deadline: val('evF') || null, ...(val('evK') === 'termin' ? { show_count: $('evSC').checked, bring: bringRead(), invite_to: itRead() } : {}) };
+      try {
+        if (e) { await api('events/' + e.id, 'PUT', { ...body, active: $('evA').checked }); closeDialog(); toast('Gespeichert.'); after(); return; }
+        const r = await api('events', 'POST', { ...body, active: $('evA').checked, repeat_weeks: val('evR') || 0 });
+        const inviteNow = body.kind === 'termin' && $('evInv') && $('evInv').checked && $('evA').checked;
+        closeDialog(); toast('Gespeichert.'); after();
+        if (inviteNow) { const n = (await api('events')).find(x => x.id === r.ids[0]); if (n) inviteDialog(n, after, null, r.ids.slice(1)); }   // gleich das Fenster „Einladen“: Wege und Text prüfen, dann senden (bei Wiederholung für alle Termine)
+      } catch (x) { fail(x); }
     });
-    if ($('evDel')) $('evDel').onclick = () => confirmIn(`Einsatz „${e.title}“ löschen?`, e.signups && e.signups.length ? `${e.signups.length} eingetragene Helfer werden mit entfernt.` : 'Der Einsatz verschwindet aus Tablet und Mitglieder-App.', 'Einsatz löschen', async () => {
+    if ($('evDel')) $('evDel').onclick = () => (tmMode ? confirmIn(T('Termin „{0}“ löschen?', [e.title]), e.yes_n + e.no_n ? T('{0} Antworten und die Mitbringliste werden mit entfernt.', [e.yes_n + e.no_n]) : 'Der Termin verschwindet aus der Mitglieder-App.', 'Termin löschen', async () => {
+      try { await api('events/' + e.id, 'DELETE'); closeDialog(); toast('Termin gelöscht.'); after(); } catch (x) { fail(x); }
+    }, () => eventDialog(e, after, mode)) : confirmIn(`Einsatz „${e.title}“ löschen?`, e.signups && e.signups.length ? `${e.signups.length} eingetragene Helfer werden mit entfernt.` : 'Der Einsatz verschwindet aus Tablet und Mitglieder-App.', 'Einsatz löschen', async () => {
       try { await api('events/' + e.id, 'DELETE'); closeDialog(); toast('Einsatz gelöscht.'); after(); } catch (x) { fail(x); }
-    }, () => eventDialog(e, after));
+    }, () => eventDialog(e, after, mode)));
   }
   /** Termin: wer kommt (mit Personen), wer nicht, wer hat noch nicht geantwortet – die Verwaltung kann auch für ein Mitglied antworten (z. B. telefonisch) */
   async function answersDialog(e, after) {
     const d = await api(`events/${e.id}/answers`).catch(fail); if (!d) return;
     const sum = d.yes.reduce((x, r) => x + r.persons, 0);
-    const person = (r, extra) => `<div class="aw-ar" data-m="${r.member_id}"><span translate="no">${esc(GK.lastFirst(r.name))}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}</span>${extra}</div>`;
-    const sel = r => `<span class="aw-as"><select data-a="${r.member_id}" aria-label="Antwort">${opt('', 'keine Antwort', r.answer || '')}${opt('ja', 'kommt', r.answer || '')}${opt('nein', 'kommt nicht', r.answer || '')}</select><input data-p="${r.member_id}" inputmode="numeric" value="${r.persons || 1}" aria-label="Personen" ${r.answer === 'ja' ? '' : 'style="visibility:hidden"'}></span>`;
+    const BR = d.bring, bringLine = r => (r.answer === 'ja' && r.bring_label ? `${T('bringt {0}', [r.bring_label])}${r.bring_text ? `: ${r.bring_text}` : ''}` : '');
+    const person = (r, extra) => `<div class="aw-ar" data-m="${r.member_id}"><span translate="no">${esc(GK.lastFirst(r.name))}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}${bringLine(r) ? ` <span class="muted" data-bt="${r.member_id}">· ${esc(bringLine(r))}</span>` : ''}</span>${extra}</div>`;
+    /* Posten für ein Mitglied mitsetzen: volle Posten nicht wählbar (außer dem eigenen) */
+    const bsel = r => `<select data-b="${r.member_id}" aria-label="${esc(T('Bringt mit'))}" ${r.answer === 'ja' ? '' : 'style="display:none"'}>${opt('', 'bringt nichts mit', r.bring_id || '')}${BR.map(p => { const full = p.taken >= p.need && p.id !== r.bring_id; return `<option value="${p.id}" ${p.id === r.bring_id ? 'selected' : ''} ${full ? 'disabled' : 'translate="no"'}>${esc(full ? T('{0} (vollständig)', [p.label]) : p.label)}</option>`; }).join('')}</select>`;
+    const sel = r => `<span class="aw-as${BR.length ? ' aw-asb' : ''}"><select data-a="${r.member_id}" aria-label="Antwort">${opt('', 'keine Antwort', r.answer || '')}${opt('ja', 'kommt', r.answer || '')}${opt('nein', 'kommt nicht', r.answer || '')}</select><input data-p="${r.member_id}" inputmode="numeric" value="${r.persons || 1}" aria-label="Personen" ${r.answer === 'ja' ? '' : 'style="visibility:hidden"'}>${BR.length ? bsel(r) : ''}</span>`;
+    /* Übersicht je Posten mit Namen („Nachname, Vorname“) – nur hier, die App zeigt keine Namen */
+    const bringBox = !BR.length ? '' : `<h3 class="aw-lbl" style="margin:14px 0 6px">Mitbringliste</h3><div class="aw-al">${BR.map(p => `<div class="aw-ar aw-brow"><span><b translate="no">${esc(p.label)}</b> <span class="muted">${esc(T('{0} von {1}', [p.taken, p.need]))}</span>
+      <span class="muted s aw-bwho" translate="no">${p.who.length ? p.who.map(w => esc(GK.lastFirst(w.name) + (w.text ? ` (${w.text})` : ''))).join(' · ') : `<span translate="yes">${esc('noch niemand')}</span>`}</span></span>${pill(p.taken >= p.need ? ['g', 'vollständig'] : ['a', `noch ${p.need - p.taken} gesucht`])}</div>`).join('')}</div>`;
     const block = (title, list) => `<h3 class="aw-lbl" style="margin:14px 0 6px">${esc(title)} (${list.length})</h3>${list.length ? `<div class="aw-al">${list.map(r => person(r, sel(r))).join('')}</div>` : '<p class="empty">Niemand.</p>'}`;
     dialog(`<h2>Antworten: ${esc(e.title)}</h2><p class="muted" style="margin-top:0">${esc([deDate(e.date), e.start ? `${e.start} Uhr` : '', e.deadline ? `Antwort bis ${deDate(e.deadline)}` : ''].filter(Boolean).join(' · '))}</p>
       <div class="aw-people" style="margin:0 0 4px">${pill(['g', `${d.yes.length} ${d.yes.length === 1 ? 'Zusage' : 'Zusagen'} · ${sum} ${sum === 1 ? 'Person' : 'Personen'}${e.slots ? ` von ${e.slots}` : ''}`])}${pill(['', `${d.no.length} ${d.no.length === 1 ? 'Absage' : 'Absagen'}`])}${d.none.length ? pill(['a', `${d.none.length} ohne Antwort`]) : ''}</div>
-      ${block('Kommen', d.yes)}${block('Kommen nicht', d.no)}${block('Noch keine Antwort', d.none)}
-      <div class="btns"><a class="btn" href="${BASE}events/${e.id}/answers.xlsx" id="anX">Excel</a><button class="btn" id="anAsk" ${d.none.length && !e.cancelled ? '' : 'disabled'}>Ohne Antwort erinnern</button><button class="btn primary" id="c">Fertig</button></div>`);
+      ${bringBox}${block('Kommen', d.yes)}${block('Kommen nicht', d.no)}${block('Noch keine Antwort', d.none)}
+      <div class="btns"><a class="btn" href="${BASE}events/${e.id}/answers.xlsx" id="anX">Excel</a>${e.cancelled || e.date < st.meta.today ? '' : '<button class="btn" id="anInv">Einladen …</button>'}<button class="btn" id="anAsk" ${d.none.length && !e.cancelled ? '' : 'disabled'}>Ohne Antwort erinnern</button><button class="btn primary" id="c">Fertig</button></div>`);
     const dlg = $('dialog');
     dlg.querySelectorAll('select[data-a]').forEach(sl => { sl.onchange = async () => {
-      const id = +sl.dataset.a, p = dlg.querySelector(`input[data-p="${id}"]`);
-      try { await api(`events/${e.id}/signup`, 'POST', sl.value ? { member_id: id, answer: sl.value, persons: +p.value || 1 } : { member_id: id, remove: true }); p.style.visibility = sl.value === 'ja' ? '' : 'hidden'; toast('Gespeichert.'); } catch (x) { fail(x); }
+      const id = +sl.dataset.a, p = dlg.querySelector(`input[data-p="${id}"]`), bs = dlg.querySelector(`select[data-b="${id}"]`);
+      try { await api(`events/${e.id}/signup`, 'POST', sl.value ? { member_id: id, answer: sl.value, persons: +p.value || 1 } : { member_id: id, remove: true }); p.style.visibility = sl.value === 'ja' ? '' : 'hidden'; toast('Gespeichert.'); if (BR.length) answersDialog(e, after); else if (bs) bs.style.display = sl.value === 'ja' ? '' : 'none'; } catch (x) { fail(x); }   // mit Mitbringliste neu laden: „kommt nicht“ gibt den Posten frei, Übersicht und „vollständig“ stimmen sofort
+    }; });
+    // Posten ändern: neu laden, damit Übersicht und „vollständig“ stimmen (ein anderer Posten bekommt keinen alten Text)
+    dlg.querySelectorAll('select[data-b]').forEach(bs => { bs.onchange = async () => {
+      const id = +bs.dataset.b, r = d.yes.find(x => x.member_id === id), p = dlg.querySelector(`input[data-p="${id}"]`);
+      try { await api(`events/${e.id}/signup`, 'POST', { member_id: id, answer: 'ja', persons: +p.value || 1, bring_id: +bs.value || null, ...(r && r.bring_id === (+bs.value || null) ? {} : { bring_text: '' }) }); toast('Gespeichert.'); answersDialog(e, after); } catch (x) { fail(x); answersDialog(e, after); }
     }; });
     dlg.querySelectorAll('input[data-p]').forEach(p => { p.onchange = () => { const sl = dlg.querySelector(`select[data-a="${p.dataset.p}"]`); if (sl.value === 'ja') api(`events/${e.id}/signup`, 'POST', { member_id: +p.dataset.p, answer: 'ja', persons: +p.value || 1 }).then(() => toast('Gespeichert.')).catch(fail); }; });
+    if ($('anInv')) $('anInv').onclick = () => inviteDialog(e, after, () => answersDialog(e, after));
     $('anAsk').onclick = () => GK.busy($('anAsk'), async () => { try { const r = await api(`events/${e.id}/ask`, 'POST', {}); toast(`${r.count} ${r.count === 1 ? 'Mitglied' : 'Mitglieder'} um Antwort gebeten.`); } catch (x) { fail(x); } });
     $('c').onclick = () => { closeDialog(); after(); };
+  }
+  /** Einladen: Push für alle mit Push in der App, E-Mail mit Antwort-Link für die übrigen Eingeladenen mit Adresse – wer schon eingeladen ist oder geantwortet hat, bekommt nichts.
+   *  Text wie beim Austritt (Mitglieder): Standardtext senden, vor dem Versenden anpassen (nur dieses Mal) oder nur Push. */
+  async function inviteDialog(e, after, back, more = [], keep = null) {
+    const d = await api(`events/${e.id}/invite`).catch(fail); if (!d) return;
+    dialog(`<h2>Einladen: <span translate="no">${esc(e.title)}</span></h2><p class="muted" style="margin-top:0">${esc([deDate(e.date), e.start ? `${e.start} Uhr` : '', e.deadline ? `Antwort bis ${deDate(e.deadline)}` : ''].filter(Boolean).join(' · '))}</p>
+      <div class="aw-people" style="margin:0 0 4px">${pill(['g', T('{0} per Push', [d.push])])}<span id="ivMailP">${pill(['g', T('{0} per E-Mail', [d.mail])])}</span>${d.none ? pill(['a', T('{0} ohne App und E-Mail', [d.none])]) : ''}${d.done ? pill(['', T('{0} schon eingeladen oder geantwortet', [d.done])]) : ''}</div>
+      ${d.why ? `<p class="muted s" style="margin:6px 0 0">${esc(d.why)}</p>` : ''}${more.length ? `<p class="muted s" style="margin:6px 0 0">${esc(T('Die Einladung geht auch zu den {0} weiteren Terminen der Wiederholung (Zahlen oben: erster Termin).', [more.length]))}</p>` : ''}${d.active ? '' : `<p class="muted s" style="margin:6px 0 0">${esc('Der Termin ist vorbei oder deaktiviert – einladen geht nicht mehr.')}</p>`}
+      <h3 class="aw-lbl" style="margin:14px 0 8px">E-Mail an Eingeladene ohne Push</h3>
+      <div class="aw-cons" role="radiogroup" aria-label="${esc(T('E-Mail an Eingeladene ohne Push'))}">
+        <label class="chk"><input type="radio" name="ivMode" value="standard" checked> Standardtext senden</label>
+        <label class="chk"><input type="radio" name="ivMode" value="custom"> Vor dem Versenden anpassen</label>
+        <label class="chk"><input type="radio" name="ivMode" value="push"> Nur Push (keine E-Mail)</label></div>
+      <div id="ivEdit" class="aw-grid" style="--c:1;margin-top:12px;display:none">
+        <label class="f">Betreff<input id="ivSub" maxlength="200" translate="no" value="${esc(d.subject)}"></label>
+        <label class="f">Text<textarea id="ivTxt" style="min-height:220px" maxlength="6000" translate="no">${esc(d.text)}</textarea></label>
+        <p class="muted s" style="margin:0">{Vorname} und {Verein} setzt Clubwerk für jede Person ein. Die Angaben zum Termin und die Knöpfe „Ich komme“ / „Ich komme nicht“ kommen von selbst dazu. Der Text gilt nur für diese Einladung.</p></div>
+      <div class="btns"><button class="btn ghost" id="c">${back ? 'Zurück' : 'Abbrechen'}</button><button class="btn" id="ivPrev">Vorschau</button><button class="btn primary" id="ivOk">Einladen</button></div>`);
+    if (keep) { const r = $('dialog').querySelector(`input[name=ivMode][value="${keep.mode}"]`); if (r) r.checked = true; $('ivSub').value = keep.subject; $('ivTxt').value = keep.text; }   // zurück aus der Vorschau
+    const mode = () => ($('dialog').querySelector('input[name=ivMode]:checked') || {}).value || 'standard';
+    const paint = () => { const m = mode(); $('ivEdit').style.display = m === 'custom' ? '' : 'none'; $('ivMailP').style.opacity = m === 'push' ? '.45' : ''; $('ivOk').disabled = !d.active || !(more.length || d.push + (m === 'push' ? 0 : d.mail)); $('ivPrev').disabled = m === 'push' || !d.mail; };
+    $('dialog').querySelectorAll('input[name=ivMode]').forEach(r => { r.onchange = paint; }); paint();
+    $('c').onclick = () => { if (back) back(); else closeDialog(); };
+    // genau die E-Mails, die „Einladen“ verschickt (Mailart arbeitseinsatz.termin) – mit Platzhalter statt Antwort-Link
+    $('ivPrev').onclick = () => { const k = { mode: mode(), subject: val('ivSub'), text: $('ivTxt').value };
+      GK.mailVorschau({ art: 'arbeitseinsatz.termin', params: { id: e.id, ...k }, titel: T('Vorschau der Einladung'), zurueck: () => inviteDialog(e, after, back, more, k) }).catch(fail); };
+    $('ivOk').onclick = () => GK.busy($('ivOk'), async () => {
+      try {
+        const body = mode() === 'custom' ? { mode: 'custom', subject: val('ivSub'), text: $('ivTxt').value } : { mode: mode() }, r = { push: 0, mail: 0, waiting: 0, failed: 0 };
+        for (const id of [e.id, ...more]) { const x = await api(`events/${id}/invite`, 'POST', body); for (const k of Object.keys(r)) r[k] += x[k] || 0; }
+        closeDialog(); toast(T('Eingeladen: {0} per Push, {1} per E-Mail.', [r.push, r.mail]) + (r.waiting ? ' ' + T('{0} E-Mail(s) warten auf den Versand.', [r.waiting]) : '') + (r.failed ? ' ' + T('{0} E-Mail(s) nicht gesendet – beim nächsten Einladen erneut.', [r.failed]) : ''), Boolean(r.failed)); after();
+      } catch (x) { fail(x); }
+    });
   }
   function helpers(e, after) {
     const people = st.meta.members;
@@ -618,15 +710,17 @@
   const G = { key: 'arbeitseinsatz', label: 'Dienste & Termine', icon: 'arbeit', order: 3 };
   GK.registerPage({ key: 'arbeitseinsatz', title: 'Übersicht', perm: 'arbeitseinsatz', render: renderUebersicht, group: G });
   GK.registerPage({ key: 'aw-plaene', title: 'Dienstpläne', perm: 'arbeitseinsatz', render: renderPlaene, group: G });
-  GK.registerPage({ key: 'aw-einsaetze', title: 'Einsätze', perm: 'arbeitseinsatz', render: renderEinsaetze, group: G });
+  GK.registerPage({ key: 'aw-einsaetze', title: 'Einsätze', perm: 'arbeitseinsatz', render: () => renderEinsaetze('einsatz'), group: G });
+  GK.registerPage({ key: 'aw-termine', title: 'Termine', perm: 'arbeitseinsatz', render: renderTermine, group: G });
   GK.registerPage({ key: 'aw-aufgaben', title: 'Aufgaben', perm: 'arbeitseinsatz', render: renderAufgaben, group: G });
   GK.registerPage({ key: 'aw-stunden', title: 'Stunden', perm: 'arbeitseinsatz', render: renderStunden, group: G });
   GK.registerPage({ key: 'aw-einstellungen', title: 'Einstellungen', perm: 'arbeitseinsatz', render: renderEinstellungen, group: G });
   // Suche (Strg/⌘ K): Reiter findet sie von selbst, hier Aktionen und Einstellungskarten der Helferdienste
   if (GK.registerSearch) GK.registerSearch([
     { label: 'Dienstplan anlegen', page: 'aw-plaene', btn: '+ Neuer Dienstplan', kind: 'aktion', words: 'Veranstaltung Schichten Kirmes Turnier' },
-    { label: 'Einsatz oder Thekendienst anlegen', page: 'aw-einsaetze', btn: '+ Neuer Einsatz', kind: 'aktion', words: 'Arbeitseinsatz Thekendienst Einzeltermin Termin' },
-    { label: 'Termin mit Zu- und Absage anlegen', page: 'aw-einsaetze', btn: '+ Neuer Einsatz', kind: 'aktion', words: 'Termin Weihnachtsfeier Versammlung Feier Einladung Zusage Absage Antwort Teilnehmerliste' },
+    { label: 'Einsatz oder Thekendienst anlegen', page: 'aw-einsaetze', btn: '+ Neuer Einsatz', kind: 'aktion', words: 'Arbeitseinsatz Thekendienst Dienst Helfer' },
+    { label: 'Termin mit Zu- und Absage anlegen', page: 'aw-termine', btn: '+ Neuer Termin', kind: 'aktion', words: 'Termin Weihnachtsfeier Versammlung Feier Einladung Zusage Absage Antwort Teilnehmerliste Mitbringliste' },
+    { label: 'Mitglieder zu einem Termin einladen', page: 'aw-termine', kind: 'aktion', words: 'Einladung einladen E-Mail Push Antwort-Link Abteilung eingeladen' },
     { label: 'Aufgabe anlegen und zuteilen', page: 'aw-aufgaben', btn: '+ Neue Aufgabe', kind: 'aktion', words: 'Aufgabe Verantwortlicher Frist erledigt zuteilen Pokale bestellen To-do' },
     { label: 'Überfällige Aufgaben', page: 'aw-aufgaben', kind: 'aktion', words: 'Aufgaben überfällig offen erledigt Frist' },
     { label: 'Stunden bestätigen', page: 'aw-stunden', kind: 'aktion', words: 'Arbeitsstunden bestätigen ablehnen freigeben gemeldet' },

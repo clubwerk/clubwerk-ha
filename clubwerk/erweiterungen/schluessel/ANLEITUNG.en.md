@@ -59,7 +59,7 @@ At the bottom of the “Return” window: “Report a loss …”. Date, circums
 
 #### Details {#einzelheiten}
 
-The pencil on the row shows keys, deposit and all records of the issue with their PDF. Here you can **“Send reminder”** (email to the person), for taken-over numbers **“Catch up record”** (with signatures; the handover date stays) and – at the very bottom on its own line – **“Cancel issue …”**. A cancellation needs a reason, gets its own record and makes the units available again; the old record stays visible, struck through.
+The pencil on the row shows keys, deposit and all records of the issue with their PDF. Here you can **“Send reminder”** (email to the person; **“Preview”** shows it beforehand, “Send to me” as a test email), for taken-over numbers **“Catch up record”** (with signatures; the handover date stays) and – at the very bottom on its own line – **“Cancel issue …”**. A cancellation needs a reason, gets its own record and makes the units available again; the old record stays visible, struck through.
 
 ### “Stock” tab {#schluessel-bestand}
 

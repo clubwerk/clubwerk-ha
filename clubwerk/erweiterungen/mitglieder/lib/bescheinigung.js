@@ -13,7 +13,7 @@ const pdf = require('./pdf');
 const { lastFirst } = require('../../../src/db');   // Namen immer „Nachname, Vorname“
 
 function register(sh) {
-  const { C, store, one, uname, ar, personRow, saveDocument } = sh;
+  const { C, store, one, txt, uname, ar, personRow, saveDocument } = sh;
   const { S, SET, today, nowTs } = store;
   const { need, bad, int } = C;
   const db = C.db, admin = C.admin, M = C.member;
@@ -142,6 +142,38 @@ function register(sh) {
     const buf = await pdf.certificate(club(), { ...x, date: today(), stamp: stamp(), preview: true });
     res.set({ 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(buf);
   }));
+  /* E-Mails (Mailarten mitglieder.bescheinigung und mitglieder.bescheinigung-abgelehnt) – eine Funktion je Mail für Versand, Vorschau und Muster */
+  const fileName = (year, name) => `Mitgliedsbescheinigung ${year} ${name}`.replace(/[^\wäöüÄÖÜß .-]+/g, '_').slice(0, 100) + '.pdf';
+  const certMail = (r, rid, memberId, year, name, buf, fname, user) => ({ mailart: 'mitglieder.bescheinigung', to: r.email, subject: `Mitgliedsbescheinigung ${year} – ${club().name}`,
+    text: [`Guten Tag ${full(r)},`, '', rid !== memberId ? `anbei die Mitgliedsbescheinigung ${year} für ${name} zur Vorlage bei der Krankenkasse.` : `anbei Ihre Mitgliedsbescheinigung ${year} zur Vorlage bei der Krankenkasse.`, 'Sie ist auch in der Mitglieder-App unter „Meine Daten“ abrufbar.', '', 'Viele Grüße', club().name].join('\n'),
+    attachments: [{ filename: fname, content: buf, contentType: 'application/pdf' }], log: { art: 'antrag', by: user || null, memberId: rid, name: r.name, via: rid !== memberId ? 'Familienoberhaupt' : undefined } });
+  const rejectMail = (r, rid, p, memberId, year, reason, user) => ({ mailart: 'mitglieder.bescheinigung-abgelehnt', to: r.email, subject: `Ihre Anfrage: Mitgliedsbescheinigung ${year} – ${club().name}`,
+    text: [`Guten Tag ${full(r)},`, '', rid !== memberId ? `die angeforderte Mitgliedsbescheinigung ${year} für ${full(p)} können wir leider nicht ausstellen.` : `die angeforderte Mitgliedsbescheinigung ${year} können wir leider nicht ausstellen.`, reason ? `Grund: ${reason}` : 'Bitte sprechen Sie uns kurz an.', '', 'Viele Grüße', club().name].join('\n'),
+    log: { art: 'antrag', by: user || null, memberId: rid, name: r.name } });
+  const sampleR = { first_name: 'Max', last_name: 'Mustermann', name: 'Max Mustermann', email: sh.MUSTER_AN };
+  /** offene Anforderung für die Vorschau (nur Vereinsverwaltung, wie Unterschreiben und Ablehnen) */
+  const certFor = (q, req) => {
+    sh.vorschauVerein(req);
+    const c = openCert(q.change); if (!c || c.status !== 'offen') throw sh.fehler('Diese Anforderung gibt es nicht (mehr).', 404);
+    const d = JSON.parse(c.data || '{}'), rid = recipientOf(c.member_id), r = personRow(rid) || {};
+    return { c, d, rid, r, p: personRow(c.member_id) || {} };
+  };
+  sh.mailArten.push(
+    { id: 'bescheinigung', name: 'Mitgliedsbescheinigung', anlass: 'Unter Mitglieder › Anträge, wenn der Vorstand eine in der App angeforderte Bescheinigung unterschreibt – mit PDF.', empfaenger: 'Mitglied (bei Kindern das Familienoberhaupt)', recht: ['mitglieder'],
+      muster: async () => {
+        const y = Number(today().slice(0, 4)) - 1, x = { person: { first_name: 'Max', last_name: 'Mustermann', street: 'Musterweg 1', zip: '12345', city: 'Musterstadt' }, name: 'Max Mustermann', member_no: '1001', birth_date: '1990-05-17', entry_date: '2019-04-01', status: 'aktiv', departments: ['Tennis'], year: y, from: `${y}-01-01`, to: `${y}-12-31`, whole: true };
+        let buf; try { buf = await pdf.certificate(club(), { ...x, date: today(), stamp: stamp(), preview: true }); } catch (e) { buf = Buffer.from('%PDF-1.4\n'); }
+        return certMail(sampleR, 1, 1, y, 'Max Mustermann', buf, fileName(y, 'Max Mustermann'), null);
+      },
+      vorschau: async (q, req) => {
+        const { c, d, rid, r } = certFor(q, req); if (!r.email) return [];
+        const x = content(c.member_id, d.year); if (!x) throw sh.fehler('Für dieses Jahr lässt sich keine Mitgliedschaft bescheinigen (Eintritt/Austritt prüfen).');
+        const buf = await pdf.certificate(club(), { ...x, date: today(), stamp: stamp(), preview: true });   // ohne Unterschrift – die kommt erst beim Unterschreiben dazu
+        return [certMail(r, rid, c.member_id, d.year, x.name, buf, fileName(d.year, x.name), req.user)];
+      } },
+    { id: 'bescheinigung-abgelehnt', name: 'Bescheinigung abgelehnt', anlass: 'Unter Mitglieder › Anträge, wenn der Vorstand eine angeforderte Bescheinigung ablehnt (mit Grund).', empfaenger: 'Mitglied (bei Kindern das Familienoberhaupt)', recht: ['mitglieder'],
+      muster: () => rejectMail(sampleR, 1, sampleR, 1, Number(today().slice(0, 4)) - 1, 'Im Jahr noch kein Mitglied.', null),
+      vorschau: (q, req) => { const { c, d, rid, r, p } = certFor(q, req); return r.email ? [rejectMail(r, rid, p, c.member_id, d.year, txt(q.reason, 300), req.user)] : []; } });
   /** Unterschreiben & senden – Aufruf aus POST /changes/:id/accept (lib/memberapp.js) */
   sh.signCertificate = async (req, res, c) => {
     if (req.mvScope) return bad(res, 'Bescheinigungen unterschreibt die Vereinsverwaltung.', 403);
@@ -155,7 +187,7 @@ function register(sh) {
     const x = content(c.member_id, d.year); if (!x) return bad(res, 'Für dieses Jahr lässt sich keine Mitgliedschaft bescheinigen (Eintritt/Austritt prüfen).');
     const at = nowTs();
     const buf = await pdf.certificate(club(), { ...x, date: at.slice(0, 10), signature: b.signature, signer, role, stamp: st });
-    const fname = `Mitgliedsbescheinigung ${d.year} ${x.name}`.replace(/[^\wäöüÄÖÜß .-]+/g, '_').slice(0, 100) + '.pdf';
+    const fname = fileName(d.year, x.name);
     const by = uname(req);
     // Erst prüfen, ob noch offen (zwei gleichzeitige Klicks), dann Dokument und Status in einem Zug
     const docId = db.transaction(() => {
@@ -172,9 +204,7 @@ function register(sh) {
     let mail = !r.email ? 'keine-adresse' : !C.mail.ready() ? 'nicht-eingerichtet' : 'fehler';
     if (mail === 'fehler') {
       try {
-        await C.mail.send({ to: r.email, subject: `Mitgliedsbescheinigung ${d.year} – ${club().name}`,
-          text: [`Guten Tag ${full(r)},`, '', rid !== c.member_id ? `anbei die Mitgliedsbescheinigung ${d.year} für ${x.name} zur Vorlage bei der Krankenkasse.` : `anbei Ihre Mitgliedsbescheinigung ${d.year} zur Vorlage bei der Krankenkasse.`, 'Sie ist auch in der Mitglieder-App unter „Meine Daten“ abrufbar.', '', 'Viele Grüße', club().name].join('\n'),
-          attachments: [{ filename: fname, content: buf, contentType: 'application/pdf' }], log: { art: 'antrag', by: req.user, memberId: rid, name: r.name, via: rid !== c.member_id ? 'Familienoberhaupt' : undefined } });
+        await C.mail.send(certMail(r, rid, c.member_id, d.year, x.name, buf, fname, req.user));
         mail = 'gesendet';
       } catch (e) { console.error('Bescheinigung – E-Mail:', e.message); }
     }
@@ -188,9 +218,7 @@ function register(sh) {
     C.audit(req.user, 'Mitglied: Bescheinigung abgelehnt', `${lastFirst(p.name)} (${d.year})`);
     if ((req.body || {}).notify === false || !r.email || !C.mail.ready()) return false;
     try {
-      await C.mail.send({ to: r.email, subject: `Ihre Anfrage: Mitgliedsbescheinigung ${d.year} – ${club().name}`,
-        text: [`Guten Tag ${full(r)},`, '', rid !== c.member_id ? `die angeforderte Mitgliedsbescheinigung ${d.year} für ${full(p)} können wir leider nicht ausstellen.` : `die angeforderte Mitgliedsbescheinigung ${d.year} können wir leider nicht ausstellen.`, reason ? `Grund: ${reason}` : 'Bitte sprechen Sie uns kurz an.', '', 'Viele Grüße', club().name].join('\n'),
-        log: { art: 'antrag', by: req.user, memberId: rid, name: r.name } });
+      await C.mail.send(rejectMail(r, rid, p, c.member_id, d.year, reason, req.user));
       return true;
     } catch (e) { console.error('Bescheinigung – E-Mail:', e.message); return false; }
   };

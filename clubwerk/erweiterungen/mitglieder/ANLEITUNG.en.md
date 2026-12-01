@@ -21,6 +21,8 @@ All other modules work with the same people. Without this module there are only 
 
 ## Admin area {#verwaltung}
 
+> Tip: Next to every button that sends an email (welcome, leaving, invoices, reminders, pre-notification, certificate, replies to notifications from the app) there is **Preview**. It shows the email exactly as it arrives with the member – with their real values, to page through when there are several recipients, as phone or PC, light or dark. **Send to me** sends the same email as a test email with “[Test]” in the subject to your own address. The preview sends nothing and books nothing.
+
 ### “Members” tab {#mitglieder}
 
 ![The member list, here filtered on “Hofmann”: tabs at the top, buttons on the right, warning box, filters and the list.](bild: seite=mitglieder; fuelle=#mvQ::Hofmann)
@@ -153,7 +155,7 @@ One tick box per consent with its date (“since …”), e.g. for photos. Which
 #### More cards and buttons
 
 - **Tablet PIN:** shows whether the member has a PIN. “Reset PIN” deletes it; next time the member sets a new one on the tablet. The member can switch on “Others may book for me” at the tablet (then booking works without the PIN, but without any insight); the accounts list shows the badge “Booking without PIN allowed”, and the committee can switch it off there.
-- **Welcome email:** shows when it was last sent and which address it goes to. “Send welcome email …” asks for confirmation and offers to include the invitation to the member app. Every sending is recorded in the member's history and in the log. Every email sent this way is listed with its full text under Messages › Sent › Automatic.
+- **Welcome email:** shows when it was last sent and which address it goes to. “Send welcome email …” asks for confirmation and offers to include the invitation to the member app. Every sending is recorded in the member's history and in the log. In the window, **Preview** shows the email as it arrives (with the app invitation if the tick box is set; the personal link is a placeholder there). Every email sent this way is listed exactly as it was sent under Messages › Sent › Automatic.
 
 ![“Welcome email” card on the member.](bild: seite=mitglieder/mitglied/7; tab=stamm; tabkey=detail_mitglied; ziel=#sWel)
 
@@ -206,7 +208,7 @@ Two cards side by side. With “+ Honour” and “+ Position” you enter a nam
 
 The **Leaving …** button on the right of the tab bar records the leaving: date (the earliest date based on notice period and financial year is suggested, counted from when the cancellation was received), date the cancellation was received, reason and, if you like, the cancellation letter as a file. You decide whether fees and departments end at the leaving date and whether relatives leave too. The **Let relatives leave too** tick box names everyone who pays via the member or belongs to their family; with the tick they leave on the same day, and their fees and departments end as for the member. Without the tick, Clubwerk asks before the member leaves alone. If the last child or the partner of a family leaves, the window points out that the head of the family will then be alone in the family fee. A member via whom others still pay cannot be anonymised. Until the leaving date everything stays as before. After that the member disappears from the tablet and the app; the data stays until anonymised. A leaving that has not yet taken effect can be withdrawn with **Revert leaving**, one that has been completed with **Rejoin …** (the member gets a new number and needs a new mandate for direct debit).
 
-Under **Confirmation to the member** you choose whether the member gets an email: **Send default text** (preselected, text from Settings › “Leaving confirmation”), **Edit before sending** (subject and text with the values filled in appear in the dialogue and can be changed for this one time) or **No email** (e.g. after a death). Below it you see which address the email goes to; without their own address it goes to the head of family, otherwise to the payer. If there is no address or no mailbox is set up, only “No email” remains, with the reason. Sending is recorded in the member's history and in the log; if it fails, the leaving is still recorded and the message names the reason. If a department head reports the leaving, the club administration chooses when confirming. Every email sent this way is listed with its full text under Messages › Sent › Automatic.
+Under **Confirmation to the member** you choose whether the member gets an email: **Send default text** (preselected, text from Settings › “Leaving confirmation”), **Edit before sending** (subject and text with the values filled in appear in the dialogue and can be changed for this one time) or **No email** (e.g. after a death). Below it you see which address the email goes to; without their own address it goes to the head of family, otherwise to the payer. If there is no address or no mailbox is set up, only “No email” remains, with the reason. Sending is recorded in the member's history and in the log; if it fails, the leaving is still recorded and the message names the reason. If a department head reports the leaving, the club administration chooses when confirming. **Preview email** shows it below exactly as it arrives (also with the adjusted text). Every email sent this way is listed exactly as it was sent under Messages › Sent › Automatic.
 
 ### Member › Payment & family {#mitglied-zahlung}
 
@@ -303,7 +305,7 @@ Applications with a code that have not been signed yet. “New code” creates a
 
 Requests from the member app and reports from department heads:
 
-- **Data change** (e.g. new address): “Apply” shows old and new for confirmation, “Reject” sends the member an email with the reason if you want.
+- **Data change** (e.g. new address): “Apply” shows old and new for confirmation, “Reject” sends the member an email with the reason if you want. In both windows **Preview** shows the email to the member (when rejecting, with the reason entered).
 - **Change of name:** the member reports a new first or last name. “Apply” shows old and new and, as in the master data, asks whether it is a change of name or a correction and, if relevant, about the account holder. The previous name is kept as a former name; the member gets a confirmation by email.
 - **New bank details:** with the member's signature. On applying, a new mandate is created (first-time debit); the signed mandate is filed as a PDF and sent to the member.
 - **Cancellation:** Clubwerk suggests the earliest possible leaving date: the end of the financial year, keeping to the notice period (notice 0 and financial year = calendar year: cancel by 31.12. → leave on 31.12.; notice 3 months: received by 30.09.). The app shows the same date when cancelling, and so does the confirmation of receipt by email. A fee year that has started is charged in full; you confirm or change it. When confirming, you choose as for a leaving: send default text, edit before sending or no email.
@@ -318,7 +320,7 @@ Requests from the member app and reports from department heads:
 
 On the right you see the certificate as a PDF preview. It only contains what the club knows: name, date of birth, address, “Member since”, status (active, passive …), the departments in that year and the period of membership in the chosen year – nothing about training or attendance. At the top is your letterhead from Settings › Club (logo, name, address; phone, email and website in the footer).
 
-On the left you enter **Name** and **Role** (Clubwerk remembers your role for next time) and sign in the field with your finger or mouse; “Delete” starts again. The signature appears only on this certificate and is not stored anywhere else. **Sign & send** creates the PDF with place, date, club stamp and signature, files it under the member's documents, sends it by email and shows it in the app. For a family, the email goes to the head of family. Without a club stamp you cannot sign – the window points this out. Name, role and signature are required: if something is missing, the message appears in red right at the field. If the email cannot be sent, the window says so; the certificate is still available in the app.
+On the left you enter **Name** and **Role** (Clubwerk remembers your role for next time) and sign in the field with your finger or mouse; “Delete” starts again. The signature appears only on this certificate and is not stored anywhere else. **Sign & send** creates the PDF with place, date, club stamp and signature, files it under the member's documents, sends it by email and shows it in the app. **Preview email** shows the email beforehand (the attached PDF there still without signature). For a family, the email goes to the head of family. Without a club stamp you cannot sign – the window points this out. Name, role and signature are required: if something is missing, the message appears in red right at the field. If the email cannot be sent, the window says so; the certificate is still available in the app.
 
 Only users with the “Members” permission without a restriction to a department may sign. Department heads see their department's requests with the preview, but cannot sign or decline them.
 
@@ -455,7 +457,7 @@ Here you switch on where people can join: **on the tablet** (“Join”) and **o
 
 ![“Welcome email” card.](bild: seite=mv-einstellungen; ziel=#eWel)
 
-Subject and text of the email new members receive – when a membership application is accepted, when created with the tick box and via the button on the member. You insert the **placeholders** with a click at the cursor: {Vorname}, {Nachname}, {Mitgliedsnummer}, {Verein}, {Eintritt}, {Beitrag} (first name, surname, membership number, club, joining date, fee). Clubwerk reports unknown placeholders before saving; subject and text must not be empty. **Preview …** shows the email with sample values. For direct debit Clubwerk always adds the mandate reference and creditor ID itself – this part cannot be changed. **Restore default text …** puts the supplied text back. The text is not translated; it goes out exactly as you write it. Every change is logged with before and after.
+Subject and text of the email new members receive – when a membership application is accepted, when created with the tick box and via the button on the member. You insert the **placeholders** with a click at the cursor: {Vorname}, {Nachname}, {Mitgliedsnummer}, {Verein}, {Eintritt}, {Beitrag} (first name, surname, membership number, club, joining date, fee). Clubwerk reports unknown placeholders before saving; subject and text must not be empty. **Preview …** shows the email with the text in the field (even unsaved) and sample values exactly as it arrives. For direct debit Clubwerk always adds the mandate reference and creditor ID itself – this part cannot be changed. **Restore default text …** puts the supplied text back. The text is not translated; it goes out exactly as you write it. Every change is logged with before and after.
 
 
 #### Leaving confirmation
@@ -571,7 +573,7 @@ A collection combines the due items of each payer into **one direct debit**. Clu
 The list shows date, status (created, booked, discarded), number of direct debits, total and whether the pre-notification has gone out. **Details** opens the collection:
 
 - **Download SEPA file:** you upload the file (pain.008.001.08) in online banking under “Bulk direct debit / upload SEPA file”.
-- **Pre-notification by email:** sends each payer amount, date, mandate reference and creditor ID. Anyone without an email gets a printable PDF via **Letters for members without email**.
+- **Pre-notification by email:** sends each payer amount, date, mandate reference and creditor ID. **Preview pre-notification** shows the email for each payer to page through. Anyone without an email gets a printable PDF via **Letters for members without email**.
 - **Returned debit:** you record it per payer with a reason, a fee to pass on and, if you like, blocking the mandate right away. The items become open again, the fee is added as an item. After two returned debits the payer is no longer collected from; they then pay by bank transfer and get reminders.
 - **Payment received:** books all direct debits without a returned debit as paid. Only do this when nothing more comes back (usually after 1–2 weeks). Clubwerk reminds you on the overview.
 - **Discard:** only if the file was **not** submitted to the bank. The items become open again, and if you want the run is undone too.
@@ -613,7 +615,7 @@ The tab has four parts. At the top a box warns if the last bank statement is old
 
 #### Invoices
 
-For payers with **invoice or cash** (and payers who are no longer collected from after two returned debits). Each payer shows number of items and amount in the list. “PDF” shows the invoice, **Send selected by email** sends it with the PDF.
+For payers with **invoice or cash** (and payers who are no longer collected from after two returned debits). Each payer shows number of items and amount in the list. “PDF” shows the invoice, **Send selected by email** sends it with the PDF, **Preview** shows the emails of the selected payers beforehand.
 
 Invoices and reminders carry a **QR code for the banking app** next to the bank details. Scanning it fills in payee, IBAN, amount and invoice number. Because the invoice number then appears unchanged in the payment reference, the bank statement assigns the payment with certainty.
 
@@ -622,6 +624,7 @@ Invoices and reminders carry a **QR code for the banking app** next to the bank 
 The reminder run: Clubwerk shows who gets a letter now, with the **level per item** (e.g. payment reminder, 1st reminder, 2nd reminder), due date, number of items, open amount and fee. You keep the tick boxes and choose:
 
 - **Send emails:** the letter goes as a PDF to everyone with an email address.
+- **Preview:** shows the reminder emails of the selected payers one by one, with the PDF attached. Nothing is booked and no invoice number is assigned.
 - **Letters as PDF:** one combined PDF for everyone without email. Afterwards Clubwerk asks whether the letters have been printed.
 
 Only after sending (or after “Letters printed”) does Clubwerk book level and fee. If something changed in the meantime (e.g. a payment), that payer is skipped and named. Payers with a direct debit mandate are not sent reminders; their items go into the next collection.

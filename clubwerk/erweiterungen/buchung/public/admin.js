@@ -412,11 +412,22 @@
 
   /** Einzelbuchung oder -sperre stornieren (aus „Bearbeiten“ und aus den Einzelheiten) */
   async function cancelBooking(b, after) {
+    if (b.type === 'buchung' && b.member_id) return cancelWithMail(b, after);
     const why = await askText(b.type === 'sperre' ? 'Sperre aufheben?\nOptional ein Hinweis fürs Protokoll:' : `Buchung stornieren?\n${b.member_id ? 'Das Mitglied bekommt eine E-Mail. ' : ''}Grund (optional):`, '', { ok: b.type === 'sperre' ? 'Aufheben' : 'Stornieren' });
     if (why == null) return;
     try { await api(`bookings/${b.id}/cancel`, 'POST', { reason: why }); closeDialog(); toast('Erledigt.'); after(); } catch (e) { fail(e); }
   }
 
+  /** Buchung eines Mitglieds stornieren: Grund, Vorschau der Storno-Mail (dieselbe wie beim Versand) und Stornieren in einem Fenster */
+  function cancelWithMail(b, after) {
+    dialog(`<h2>Buchung stornieren?</h2><p>Das Mitglied und die Mitspieler bekommen eine E-Mail, wenn das unter Einstellungen eingeschaltet ist.</p>
+      <label class="f">Grund (optional)<input id="cxWhy" maxlength="160" autocomplete="off"></label>
+      <div class="row mt12"><button class="btn" type="button" id="cxPrev">Vorschau der E-Mail</button></div><div id="cxMv" class="mt12"></div>
+      <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn danger" id="cxGo">Stornieren</button></div>`, true);
+    $('c').onclick = closeDialog;
+    $('cxPrev').onclick = () => GK.mailVorschau.einbetten($('cxMv'), { art: 'buchung.storno', params: { id: b.id, reason: val('cxWhy') } });
+    $('cxGo').onclick = async () => { $('cxGo').disabled = true; try { await api(`bookings/${b.id}/cancel`, 'POST', { reason: val('cxWhy') }); closeDialog(); toast('Erledigt.'); after(); } catch (e) { $('cxGo').disabled = false; fail(e); } };
+  }
   /** Spieler im Fenster: eine Person je Zeile, „Nachname, Vorname“ sortiert (Server: b.list), Gerät/Allein-Training darunter */
   const playersHtml = b => {
     const rows = [...(b.list || b.who || []).filter(w => !b.label || w !== b.label.name), ...(b.partner_device_name ? ['+ ' + b.partner_device_name] : []), ...(b.solo_label ? ['· ' + b.solo_label] : [])];
@@ -904,9 +915,14 @@ Kontaktdaten löschen wir auf der Buchungsseite 30 Tage nach dem Termin, beim Ve
     if (canG) el.querySelectorAll('tr[data-g]').forEach(tr => { tr.onclick = () => guestDetail(+tr.dataset.g, again).catch(fail); });
     el.querySelectorAll('[data-gdd]').forEach(b => { b.onclick = async () => { try { await api(`gaeste/abweichung/${b.dataset.gdd}/erledigt`, 'POST', { art: 'diff' }); again(); } catch (e) { fail(e); } }; });
     el.querySelectorAll('[data-gpd]').forEach(b => { b.onclick = async () => { try { await api(`gaeste/abweichung/${b.dataset.gpd}/erledigt`, 'POST', { art: 'buchung' }); again(); } catch (e) { fail(e); } }; });
-    el.querySelectorAll('[data-gin]').forEach(b => { b.onclick = async () => {
-      if (!await ask('Trotzdem eintragen?\n\nClubwerk prüft die Zahlung noch einmal bei PayPal (bezahlt, Buchungsnummer, Euro) und trägt die Buchung dann trotz der Abweichung beim Betrag ein. Der Gast bekommt die Bestätigung.', { ok: 'Eintragen' })) return;
-      try { await api(`gaeste/${b.dataset.gin}/eintragen`, 'POST', {}); toast('Eingetragen.'); again(); } catch (e) { fail(e); }
+    // Rückfrage mit der Bestätigung an den Gast darunter (dieselbe Mail wie beim Eintragen, Art buchung.gast-bestaetigt)
+    el.querySelectorAll('[data-gin]').forEach(b => { b.onclick = () => {
+      const id = +b.dataset.gin;
+      dialog(`<h2>Trotzdem eintragen?</h2><p class="muted" style="margin-top:0">Clubwerk prüft die Zahlung noch einmal bei PayPal (bezahlt, Buchungsnummer, Euro) und trägt die Buchung dann trotz der Abweichung beim Betrag ein. Der Gast bekommt diese Bestätigung:</p>
+        <div id="ginMv"></div><div class="btns"><button class="btn ghost" id="ginX" type="button">Abbrechen</button><button class="btn primary" id="ginOk" type="button">Eintragen</button></div>`, true);
+      GK.mailVorschau.einbetten($('ginMv'), { art: 'buchung.gast-bestaetigt', params: { id } });
+      $('ginX').onclick = closeDialog;
+      $('ginOk').onclick = () => GK.busy($('ginOk'), async () => { try { await api(`gaeste/${id}/eintragen`, 'POST', {}); closeDialog(); toast('Eingetragen.'); again(); } catch (e) { fail(e); } });
     }; });
   }
   async function guestDetail(id, after) {
@@ -923,9 +939,11 @@ Kontaktdaten löschen wir auf der Buchungsseite 30 Tage nach dem Termin, beim Ve
         ${g.cancel_reason ? `<dt>Storno</dt><dd>${esc(g.cancel_reason)}${g.cancelled_at ? ` · ${deDate(g.cancelled_at.slice(0, 10))}` : ''}</dd>` : ''}
         <dt>E-Mail an den Gast</dt><dd>${g.mailed ? esc(/^bestaetigt/.test(g.mailed) ? GK.T('Bestätigung verschickt') : /^storno/.test(g.mailed) ? GK.T('Storno verschickt') : GK.T('„Platz vergeben“ verschickt')) : '–'}</dd>
       </dl>
-      ${can0 ? `<div class="dz"><label class="f" style="flex:1">Grund (steht in der Mail an den Gast)<input id="gxR" maxlength="160" placeholder="z. B. Platz gesperrt wegen Regen"></label><button class="btn ghost danger" id="gxC" type="button">Stornieren und erstatten</button></div>` : ''}
+      ${can0 ? `<div class="dz"><label class="f" style="flex:1">Grund (steht in der Mail an den Gast)<input id="gxR" maxlength="160" placeholder="z. B. Platz gesperrt wegen Regen"></label><button class="btn ghost danger" id="gxC" type="button">Stornieren und erstatten</button></div>
+        ${g.email ? '<div class="row mt12"><button class="btn" id="gxPrev" type="button">Vorschau der Storno-Mail</button></div><div id="gxMv" class="mt12"></div>' : ''}` : ''}
       <div class="btns"><span style="flex:1"></span><button class="btn primary" id="c" type="button">Schließen</button></div>`);
     $('c').onclick = closeDialog;
+    if ($('gxPrev')) $('gxPrev').onclick = () => GK.mailVorschau.einbetten($('gxMv'), { art: 'buchung.gast-storno', params: { id: g.id, grund: val('gxR') } });
     if ($('gxC')) $('gxC').onclick = async () => {
       if (!await ask(GK.T('Gastbuchung {0} stornieren?\n\nDie Buchungsseite erstattet {1} über PayPal. Clubwerk prüft die Erstattung, trägt die Buchung aus und schreibt dem Gast.', [g.ref, euro(g.amount_cents)]), { ok: 'Stornieren', danger: true })) return;
       try { await api(`gaeste/${g.id}/storno`, 'POST', { grund: val('gxR') }); closeDialog(); toast('Storniert – die Erstattung läuft.'); after(); } catch (e) { fail(e); }

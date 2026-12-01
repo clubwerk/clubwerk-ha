@@ -227,7 +227,7 @@ function load({ app, admin, helpers }) {
         securityAlert: (ev, text, opts) => require('./security').securityAlert(`${id}.${ev}`, text, opts),
         // Benachrichtigung bei Störungen (Karte „Benachrichtigungen“, GK.stoerungKarte): E-Mail-Empfänger, Push an Verwaltungsnutzer, optional notify-Dienst von Home Assistant
         stoerung: (st => ({ ...st, einrichten: o => st.einrichten(o, adminR) }))(require('./stoerung').fuerModul(id, p.meta)),
-        push: { send: (ids, ev, msg) => require('./push').send(ids, `${id}.${ev}`, msg), enabled: ev => require('./push').enabled(`${id}.${ev}`), lead: ev => require('./push').lead(`${id}.${ev}`) },
+        push: { send: (ids, ev, msg) => require('./push').send(ids, `${id}.${ev}`, msg), enabled: ev => require('./push').enabled(`${id}.${ev}`), lead: ev => require('./push').lead(`${id}.${ev}`), subscribed: ids => require('./push').subscribed(ids) },   // subscribed: wer hat Push (Set der IDs)
         addColumns: (table, cols) => require('./util').addColumns(db, table, cols),   // fehlende Spalten nachrüsten: { spalte: 'TEXT …' } → Namen der neu angelegten
         userName: req => (req.user && (req.user.name || req.user.username)) || '',   // Name des angemeldeten Admins für Protokoll und „erstellt von“
         xlsx: require('./xlsx'),   // Excel-Ausgabe: book() · sheet(wb, name, columns, rows, { freeze }) · safe(text) · buffer(wb) · send(res, dateiname, wb)
@@ -262,7 +262,7 @@ function load({ app, admin, helpers }) {
         /** Adresse der Mitglieder-App (https) für Links in E-Mails, z. B. Kalender – leer, wenn keine eingetragen ist */
         appUrl: () => memberapp.appUrl(),
         /** E-Mail-Einladung zur Mitglieder-App für eine eigene Mail des Moduls (Willkommens-Mail): state(id) → { ok, reason, email }, create(id, user) → { url, until, steps, note, to, revoke } */
-        appInvite: { state: mid => memberapp.mailInviteState(mid), create: (mid, user) => memberapp.mailInviteFor(mid, user),
+        appInvite: { state: mid => memberapp.mailInviteState(mid), create: (mid, user) => memberapp.mailInviteFor(mid, user), preview: mid => memberapp.invitePreview(mid),   // preview: Link mit Platzhalter, legt nichts an (E-Mail-Vorschau)
           /** Anleitung „Mitglieder-App einrichten“ als Anhang ({ filename, content }) in der Vereinssprache */
           guide: async () => { const g = require('./appanleitung'), l = g.langNow(); return { filename: g.FILE(l), content: await g.pdf(l), contentType: 'application/pdf' }; } },
         /** Nachrichten, die ein Mitglied in der App hat (für die Datenauskunft) */
@@ -286,6 +286,8 @@ function load({ app, admin, helpers }) {
     }
   }
   require('./security').setModules(() => [...plugins.values()].filter(q => isActive(q.meta.id)).map(q => [q.meta.id, { name: q.meta.name, hooks: q.hooks }]));
+  // Mailarten (src/mailarten.js): Katalog nur aus aktiven Modulen; known() kennt auch die Arten abgeschalteter Module
+  require('./mailarten').setModules(all => [...plugins.values()].filter(q => all || isActive(q.meta.id)).map(q => [q.meta.id, { name: q.meta.name, hooks: q.hooks, recht: q.meta.verwaltung ? q.meta.verwaltung.recht : null }]));
   const n = [...plugins.values()];
   if (n.length) console.log('Erweiterungen:', n.map(p => `${p.meta.id} ${p.meta.version}${p.error ? ' (Fehler)' : isActive(p.meta.id) ? ' (aktiv)' : ''}`).join(', '));
 }

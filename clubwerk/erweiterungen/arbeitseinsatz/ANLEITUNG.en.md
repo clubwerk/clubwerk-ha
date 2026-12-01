@@ -111,14 +111,13 @@ Each shift shows the time, the task, how full it is (“✓ full”, “3 missin
 
 ### “Shifts” tab {#aw-einsaetze}
 
-![The “Shifts” tab with permanent assignments, upcoming work assignments and club dates.](bild: seite=aw-einsaetze)
+![The “Shifts” tab with permanent assignments and upcoming work assignments.](bild: seite=aw-einsaetze)
 
-This is where everything that does not belong to a duty roster lives: work assignments (e.g. spring clean), bar duty and club dates. The “Upcoming” and “Past” chips switch the list. Each row shows the date, the title with its **type** as a tag, the time, the location and, for work assignments, the number of places and the helpers signed up by name.
+This is where everything lives that does not belong to a duty roster and needs helpers: work assignments (e.g. spring clean), duties and bar duty. Club dates with replies have their own “Dates” tab. The “Upcoming” and “Past” chips switch the list. Each row shows the date, the title with its **type** as a tag, the time, the location and, for work assignments, the number of places and the helpers signed up by name.
 
 The buttons on the right of each row:
 
 - **Helpers** (work assignments): add or remove members, as with a roster.
-- **Replies** (club dates): the attendance list, see below.
 - **Credit hours:** for past assignments, as with a roster.
 - **Deactivate / Activate:** a deactivated entry is kept (grey, tag “deactivated”), but does not appear on the tablet or in the app, and no reminders go out. Handy as a draft or when something is cancelled.
 - **Edit:** the window with all the details.
@@ -139,7 +138,6 @@ The top card holds assignments without a fixed date, above all **bar duty**, whi
 | Bar duty | A duty at the bar |
 | Duty | A single duty |
 | Other | Anything else that counts hours |
-| Date | A club date with replies (never counts towards work hours) |
 
 The other fields: **Title**, **Date**, **From** and **To**, **Location / meeting point**, **Helpers needed** (empty = any number), **Note** (e.g. “bring work gloves”) and the **Active** tick. With **Permanent** (not for club dates) it becomes an all-year assignment like bar duty; date and time are dropped. With **Repeat weekly** you create several weeks in one go.
 
@@ -147,24 +145,72 @@ The other fields: **Title**, **Date**, **From** and **To**, **Location / meeting
 
 An existing assignment can be changed with “Edit” or removed with “Delete shift …”; the confirmation says how many helpers disappear with it.
 
-#### Club dates with replies
+### “Dates” tab {#aw-termine}
 
-Choose **Date** as the type, e.g. for a Christmas party or general meeting. The fields change: **Reply by** (empty = until the date) and **Maximum number of people** (empty = any). With the tick **Invite members straight away by notification and ask for a reply** (only when creating) all members with the app get a message at once.
+![The “Dates” tab with upcoming dates, acceptances, declines and what to bring.](bild: seite=aw-termine)
 
-![The window of a club date with reply deadline and maximum.](bild: seite=aw-einsaetze; klick=.aw-ev:has([data-eva2]) [data-eve]; ziel=dialog)
+Here are the club dates with replies (e.g. Christmas party, general meeting) – separate from the assignments in which helpers collect hours. The chips “Upcoming” and “Past” switch the list; the number next to them says how many there are. Each row shows date, title, time, place, reply deadline, maximum, who is invited, the number of acceptances, declines and those without a reply, and the state of the list of what to bring.
+
+The buttons on the right of each row: **Replies** (attendance list, see below), **Invite …** (see below), **Deactivate / Activate** and **Edit**.
+
+#### New date
+
+“+ New date” opens the window with title, date, from and to, place, note and the **Active** tick, plus: **Reply by** (empty = until the date) and **Maximum number of people** (empty = any). With the tick **Invite after saving** (only when creating) the “Invite” window opens straight after saving (see below).
+
+The tick **Show number of confirmations in the app** is on by default. Remove it if members should not see how many have already accepted (e.g. for a meeting). The app then shows no “… confirmed so far”; if there is a maximum, “… places left” or “fully booked” stays visible. The row of the date then says “Number of confirmations hidden in the app”.
+
+![The window of a club date with reply deadline, maximum and what to bring.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-eve]; ziel=dialog)
+
+#### What to bring
+
+If everyone should bring something (salad, dessert, cake), use **+ Item** under **What to bring (optional)** to set what is wanted: per item a name and the **Number wanted**, e.g. “Salad – 4”. At most 20 items per date. Members pick an item under “I’m coming” and write briefly what exactly they will bring.
+
+- If an item already has entries, the number is shown (“Number wanted (3 signed up)”) and **Remove** is grey: no entry is lost silently. Change the entries under “Replies” first, then the item can be deleted.
+- **Reducing the number** is always possible. Anyone already signed up stays; the item then counts as complete.
+- A full item can no longer be chosen in the app. If two members accept for the last place at the same time, only one gets it; the other sees “… is already complete”.
+- The row of the date shows “What to bring: 4 still wanted” or “What to bring: complete”.
+
+#### Invited
+
+Under **Invited**, **All members** is the default. With **Specific departments and people** you pick departments (from the member management, with the number of people) and individual members (“Surname, First name”) in the field below – also both together, e.g. “Department Football” and two honorary members. Type the start of a name or department; “×” removes an entry. Without the member management only individual people can be chosen.
+
+- Only invited people see the date in the app (also in “For me” and the calendar subscription), can reply and get the invitation and reminders. “Without a reply” only counts invited people.
+- Family members count individually.
+- If you remove someone, they no longer see the date; a reply already given stays in the attendance list.
+- The row of the date names the selection (“Invited: Department Football, Adler, Felix”).
+
+#### Inviting
+
+The **Invite …** button in the row of the date (and in the attendance list) opens the “Invite” window. It shows how many invited people are reached **by push** (member app with notifications) and how many **by email**, who has neither the app nor an email address and who has already been invited or replied – they get nothing twice. If you invite more people later, push and email only go to the new ones.
+
+![The “Invite” window with push, email and the choice of text.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-evi]; ziel=dialog)
+
+For the email to everyone without push you choose, as with leaving in the member management:
+
+- **Send default text:** greeting with first name, invitation with date, time and place, reply deadline, the items still wanted if there is a list of what to bring, the note of the date and the club name.
+- **Edit before sending:** subject and text can be changed for this invitation only. Clubwerk fills in {Vorname} and {Verein} for each person.
+- **Push only (no email):** only members with push in the app are invited.
+
+**Preview** shows every email about to go out exactly as it arrives (‹ 1 of … ›, phone/PC, light/dark) – also with edited text. In the preview the buttons “I’m coming” and “I’m not coming” lead to an invalid placeholder; every member gets their own link. **Back** returns to the “Invite” window.
+
+The email contains a card with when, where, reply deadline and what to bring, and the buttons **I’m coming** and **I’m not coming**. They lead to a small page at the address of the member app (public address, otherwise the address in the club network) – without login, only for this person and this date. There you enter the number of people, the item to bring and a note; changing is possible until the reply deadline via the same link. The reply then appears in the attendance list like a reply from the app. The link only works while the date is open and the person remains invited.
+
+Without an address of the member app (Settings › Member app), without a mailbox or without the member management there is no email, only push; the window gives the reason. Every invitation is in the log, every email under Messages › Sent (type “Date invitation”) – without the personal link.
 
 #### Attendance list
 
 The row of a club date shows, instead of helpers, the number of **acceptances** (with people), **declines** and those **without a reply**. The **Replies** button opens the attendance list:
 
-![The attendance list of a club date.](bild: seite=aw-einsaetze; klick=[data-eva2]; ziel=dialog)
+![The attendance list of a club date.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-eva2]; ziel=dialog)
 
-- Three blocks: **Coming**, **Not coming**, **No reply yet**, alphabetical by surname, with the member’s note.
-- You can **reply for a member**, e.g. after a phone call: choose “coming”, “not coming” or “no reply”; for “coming” a field takes the number of people. Every change is saved straight away.
-- **Excel** downloads the list as a spreadsheet (e.g. for the caterer).
-- **Remind those without a reply** sends everyone without a reply a notification. The button is grey if everyone has replied or the date is deactivated.
+- If the date has a list of what to bring, the **What to bring** block comes first: per item how many have signed up (“4 of 5”), who brings what (“Surname, First name (pasta salad)”) and on the right “1 still wanted” or “complete”.
+- Three blocks: **Coming**, **Not coming**, **No reply yet**, alphabetical by surname, with the member’s note and the chosen item (“brings Salad: pasta salad”).
+- You can **reply for a member**, e.g. after a phone call: choose “coming”, “not coming” or “no reply”; for “coming” a field takes the number of people and a further choice the item to bring (“brings nothing” or an item; full items are grey). Every change is saved straight away. With “not coming” the item is dropped.
+- **Excel** downloads the list as a spreadsheet (e.g. for the caterer), with the column **Brings**.
+- **Invite …** opens the “Invite” window (see above).
+- **Remind those without a reply** sends all invited people without a reply a notification. The button is grey if everyone has replied or the date is deactivated.
 
-> In the app members only see the number of acceptances, never names. Only the admin area sees declines.
+> In the app members only see the number of acceptances (if switched on) and what is already being brought, never names. Only the admin area sees declines.
 
 ### “Tasks” tab {#aw-aufgaben}
 
@@ -315,11 +361,17 @@ With **Report hours** the member reports date, duration and activity; the admin 
 
 #### Answering club dates
 
-If there are club dates, a **Dates** switch appears (with the number still unanswered). There people reply with **I’m coming** (the app asks “How many people are coming? (including you)”, plus a note) or **I’m not coming**. Changing is possible until the reply deadline. Members see the number of acceptances and free places, no names.
+If there are club dates, a **Dates** switch appears (with the number still unanswered). There people reply with **I’m coming** (the app asks “How many people are coming? (including you)”, plus a note) or **I’m not coming**. Changing is possible until the reply deadline. Members see the number of acceptances (unless the board has hidden it) and free places, no names.
 
 ![The dates in the app with “I’m coming” and “I’m not coming”.](bild: app=arbeitseinsatz; klick=[data-tab="termine"])
 
-![Accepting with guests.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; klick2=[data-ans="ja"])
+If the date has a list of **what to bring**, it is shown on the card: per item what is already coming (without names, e.g. “pasta salad, potato salad”), and on the right “1 still wanted” or “complete”. Duplicates stand out straight away.
+
+![What to bring on the card of a date.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; zeige=.ds-br)
+
+In the “I’m coming” window, choose an item under **I’ll bring (optional)** and write briefly under **What exactly?** what it will be. Full items cannot be chosen (“complete”). Until the reply deadline the item can be changed or deselected with “nothing”; with “I’m not coming” the entry is dropped.
+
+![Accepting with guests and what to bring.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; klick2=.ds-tm:has(.ds-br) [data-ans="ja"])
 
 #### Club calendar
 

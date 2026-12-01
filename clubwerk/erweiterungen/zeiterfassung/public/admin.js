@@ -151,10 +151,17 @@
     const gm = $('main').querySelector('[data-gomail]'); if (gm) gm.onclick = e => { e.preventDefault(); GK.go('einstellungen'); };
     $('zToSave').onclick = async () => { try { await api('mail', 'PUT', { to: $('zTo').value }); toast('Empfänger gespeichert.'); } catch (e) { fail(e); } };
     $('zTest').onclick = async () => { try { await api('mail', 'PUT', { to: $('zTo').value }); await api('mail/test', 'POST', {}); toast('Testmail verschickt.'); } catch (e) { fail(e); } };
-    $('zSend').onclick = async () => {
-      if (!await GK.ask(`Monatsnachweis ${prevName} jetzt an ${$('zTo').value || '(kein Empfänger)'} senden?`)) return;
-      try { await api('mail', 'PUT', { to: $('zTo').value }); await api('mail/send', 'POST', { month: m.prev }); toast('Monatsnachweis verschickt.'); } catch (e) { fail(e); }
-      renderEinstellungen().catch(fail);
+    // „… jetzt senden“: Rückfrage mit dem Nachweis darunter (dieselbe Mail wie beim Versand, Art zeiterfassung.monat) – die Vorschau speichert nichts
+    $('zSend').onclick = () => {
+      const to = $('zTo').value;
+      dialog(`<h2>${esc(`Monatsnachweis ${prevName} jetzt senden?`)}</h2><p class="muted" style="margin-top:0" translate="no">${esc(to || '(kein Empfänger)')}</p><div id="zMv"></div>
+        <div class="btns"><button class="btn ghost" id="zX" type="button">Abbrechen</button><button class="btn primary" id="zOk" type="button">Senden</button></div>`, true);
+      GK.mailVorschau.einbetten($('zMv'), { art: 'zeiterfassung.monat', params: { month: m.prev, to } });
+      $('zX').onclick = closeDialog;
+      $('zOk').onclick = () => GK.busy($('zOk'), async () => {
+        try { await api('mail', 'PUT', { to }); await api('mail/send', 'POST', { month: m.prev }); closeDialog(); toast('Monatsnachweis verschickt.'); } catch (e) { fail(e); }
+        renderEinstellungen().catch(fail);
+      });
     };
   }
 

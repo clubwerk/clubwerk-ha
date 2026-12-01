@@ -109,9 +109,9 @@ function register(sh) {
   /* ---------- Schreiben ---------- */
   const fill = (t, x, deadline) => String(t || '').replace(/\{name\}/g, x.name).replace(/\{betrag\}/g, euro(x.total)).replace(/\{frist\}/g, deD(deadline));
   /** Daten für das PDF (Rechnungsnummer wird bei Bedarf vergeben – Verwendungszweck, Kontoauszug erkennt sie) */
-  function letterData(x, pl) {
+  function letterData(x, pl, peek = false) {   // peek: Vorschau der E-Mail – Nummer nur ansehen, nicht vergeben
     const list = db.prepare(`SELECT * FROM mv_charge WHERE id IN (${x.items.map(() => '?').join(',')})`).all(...x.items.map(i => i.id));
-    const no = sh.invoiceNo(list);
+    const no = sh.invoiceNo(list, peek);
     const L = pl.levels;
     const charges = x.items.map(i => ({ due_date: i.due_date, text: i.text, cents: i.cents, stage: i.stage }));
     if (x.fee) charges.push({ due_date: pl.day, text: `Mahngebühr (${x.title})`, cents: x.fee, stage: '' });
@@ -171,6 +171,33 @@ function register(sh) {
     for (const x of ok) if (commit(x, pl, letterData(x, pl).no, 'brief', req)) done++; else changed.push(x.name);
     res.json({ ok: true, done, changed });
   });
+  /** Die Mahn-E-Mail – dieselbe für Versand, Vorschau und Muster (Mailart mitglieder.mahnung) */
+  async function mailOf(x, pl, no, o, cl, user) {
+    const buf = await pdf.invoice(cl, o);
+    return { mailart: 'mitglieder.mahnung', to: x.email, subject: `${x.title} ${no} – ${cl.name}`, text: [`Guten Tag ${x.name},`, '', o.dunning.text, '',
+      ...o.charges.map(c => `- ${c.text}: ${euro(c.cents)}${c.stage ? ` (${c.stage})` : ''}`), `Offen gesamt: ${euro(x.total)}`, '',
+      `Bitte überweisen Sie den Betrag bis zum ${deD(pl.deadline)} auf das Konto des Vereins:`, cl.name, cl.iban ? `IBAN ${String(cl.iban).replace(/(.{4})/g, '$1 ').trim()}` : null, `Verwendungszweck: ${no}`, '',
+      'Die Einzelheiten stehen im angehängten PDF.', '', 'Viele Grüße', cl.name].filter(l => l !== null).join('\n'),
+      attachments: [{ filename: `${no}.pdf`, content: buf }],
+      log: { art: 'mahnung', memberId: x.member_id, by: user || null, name: x.name, via: x.via } };
+  }
+  /* Vorschau: q = { ids: [Zahler] } wie ausgewählt (ohne ids alle fälligen mit E-Mail) – vergibt keine Nummer, bucht nichts */
+  sh.mailArten.push({ id: 'mahnung', name: 'Mahnung', anlass: 'Unter Rechnungen & Mahnungen › „E-Mails senden“ – je Zahler das Schreiben der fälligen Stufe mit PDF.', empfaenger: 'Zahler', recht: ['mitglieder_finanzen'],
+    muster: async () => {
+      const cl = sh.club(), day = today(), L = levels(), dl = fees.addDays(day, deadlineDays());
+      const x = { member_id: null, name: 'Max Mustermann', email: sh.MUSTER_AN, via: 'email', title: L[0].title, total: 12000 + (L[0].fee_cents || 0) };
+      const charges = [{ due_date: fees.addDays(day, -40), text: `Mitgliedsbeitrag ${day.slice(0, 4)}`, cents: 12000, stage: L[0].title }, ...(L[0].fee_cents ? [{ due_date: day, text: `Mahngebühr (${L[0].title})`, cents: L[0].fee_cents, stage: '' }] : [])];
+      const no = `RE-${day.slice(0, 4)}-0042`;
+      const o = { person: { first_name: 'Max', last_name: 'Mustermann', street: 'Musterweg 1', zip: '12345', city: 'Musterstadt' }, name: x.name, no, date: day, charges, payment: 'ueberweisung', dunning: { title: x.title, text: fill(L[0].text, x, dl), deadline: dl } };
+      return mailOf(x, { deadline: dl }, no, o, cl, null);
+    },
+    vorschau: (q, req) => {
+      sh.vorschauVerein(req);
+      const pl = plan(), ids = Array.isArray(q.ids) ? q.ids.map(Number) : null;
+      const list = pl.due.filter(x => x.email && (!ids || ids.includes(x.member_id)));
+      const charges = x => db.prepare(`SELECT * FROM mv_charge WHERE id IN (${x.items.map(() => '?').join(',')})`).all(...x.items.map(c => c.id));
+      return { total: list.length, item: async i => { const { no, o } = letterData(list[i], pl, sh.peekOffset(list.map(charges), i)); return mailOf(list[i], pl, no, o, sh.club(), req.user); } };
+    } });
   let sending = false;   // Versand läuft (wartet je Mail) – ein zweiter Klick darf nicht dieselben Schreiben noch einmal schicken
   admin.post('/dunning/send', PF, rateLimit('mvdun', 10, 10 * 60000), ar(async (req, res) => {
     if (!C.mail.ready()) return bad(res, 'Kein Postfach eingerichtet (Einstellungen → Postfach).');
@@ -189,13 +216,7 @@ function register(sh) {
       if (!now || now.sig !== x.sig) { changed.push(x.name); continue; }
       const { no, o } = letterData(x, pl);
       try {
-        const buf = await pdf.invoice(cl, o);
-        await C.mail.send({ to: x.email, subject: `${x.title} ${no} – ${cl.name}`, text: [`Guten Tag ${x.name},`, '', o.dunning.text, '',
-          ...o.charges.map(c => `- ${c.text}: ${euro(c.cents)}${c.stage ? ` (${c.stage})` : ''}`), `Offen gesamt: ${euro(x.total)}`, '',
-          `Bitte überweisen Sie den Betrag bis zum ${deD(pl.deadline)} auf das Konto des Vereins:`, cl.name, cl.iban ? `IBAN ${String(cl.iban).replace(/(.{4})/g, '$1 ').trim()}` : null, `Verwendungszweck: ${no}`, '',
-          'Die Einzelheiten stehen im angehängten PDF.', '', 'Viele Grüße', cl.name].filter(l => l !== null).join('\n'),
-          attachments: [{ filename: `${no}.pdf`, content: buf }],
-          log: { art: 'mahnung', memberId: x.member_id, by: req.user, name: x.name, via: x.via } });
+        await C.mail.send(await mailOf(x, pl, no, o, cl, req.user));
       } catch (e) { failed.push(`${x.name}: ${e.message}`); continue; }   // nicht raus → keine Stufe, keine Gebühr
       if (commit(x, pl, no, 'email', req)) sent++; else changed.push(x.name);
       await new Promise(r => setTimeout(r, 150));

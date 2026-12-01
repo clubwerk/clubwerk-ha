@@ -47,7 +47,7 @@ The card tells you what to do now and has the matching button. A season runs lik
 
 #### Overdue matches
 
-Only appears when matches are still open after their deadline. On each line the bell sends a **reminder** (push to the app and email, if the member administration knows an address). “Remind all” reminds everyone at once.
+Only appears when matches are still open after their deadline. On each line the bell sends a **reminder** (push to the app and email, if the member administration knows an address). “Remind all” reminds everyone at once; **Preview** next to it shows each of these emails beforehand.
 
 #### Season
 
@@ -106,6 +106,7 @@ Filters at the top: **Open**, **Overdue**, **Scored** and **All**, each with a c
 
 - **Scoring:** “Played” (set by set, e.g. 6:4 3:6 10:7), “Walkover (w/o)” (then you choose the winner), “Retired” (who retired, plus the score) or “Not played (doesn’t count)”.
 - **Send reminder:** Reminds both players as long as the match is open.
+- **Preview:** The preview shows the email exactly as it arrives (on a phone and on a PC, light and dark); “Send to me” sends it as a test email to your own address.
 - **Delete result:** The match is open again afterwards.
 
 Clubwerk rejects impossible results (6:5, 8:5, match tie-break 9:7 …). Players can enter their own result only once; after that only you can correct it. Once the season is closed, nothing can be changed any more.

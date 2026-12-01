@@ -1922,7 +1922,7 @@
           <label class="f fx1-240">Kopie an (optional, z. B. Vorstand)<input id="oCc" type="email" value="${esc(st.order_cc)}" placeholder="vorstand@verein.de" autocomplete="off"></label></div>
         <label class="f mt8">Betreff<textarea id="oSubj" data-grow rows="1"></textarea></label>
         <label class="f mt8">Text<textarea id="oText" rows="16" style="font-family:inherit"></textarea></label>
-        <div class="row knopfspalte" style="margin-top:10px;align-items:center"><button class="btn primary" id="oSend" ${o.mailReady ? '' : 'disabled'}>Bestellung jetzt senden</button><button class="btn" id="oCopy">Text kopieren</button><a class="btn" id="oMailBtn" href="#">In E-Mail-Programm öffnen</a>
+        <div class="row knopfspalte" style="margin-top:10px;align-items:center"><button class="btn primary" id="oSend" ${o.mailReady ? '' : 'disabled'}>Bestellung jetzt senden</button><button class="btn" id="oPrev">Vorschau</button><button class="btn" id="oCopy">Text kopieren</button><a class="btn" id="oMailBtn" href="#">In E-Mail-Programm öffnen</a>
           <span class="muted s" id="oInfo"></span></div>
         ${o.lastSent ? `<p class="muted s m-8-0-0">Zuletzt gesendet: ${esc(deTime(o.lastSent.split(' · ')[0]))} Uhr an ${esc(o.lastSent.split(' · ')[1] || '')}</p>` : ''}</div>`;
 
@@ -1960,6 +1960,8 @@
         RENDER.bestellung();
       } catch (e) { fail(e); $('oSend').disabled = false; $('oSend').textContent = 'Bestellung jetzt senden'; }
     };
+    // genau die Mail, die „Bestellung jetzt senden“ verschickt (Art kern.bestellung)
+    $('oPrev').onclick = () => window.GK.mailVorschau({ art: 'kern.bestellung', params: { to: $('oMail').value.trim(), cc: $('oCc').value.trim(), subject: $('oSubj').value, text: $('oText').value }, titel: 'Vorschau der Bestellung' }).catch(fail);
     $('oCopy').onclick = () => copyText(`Betreff: ${$('oSubj').value}\n\n${$('oText').value}`, 'Bestelltext kopiert – jetzt in die E-Mail einfügen.');
   };
 
@@ -3225,7 +3227,7 @@
       let guideMail = true, guideBrief = false;
       const pick = await askBoxOpen(`<h2>${esc(lastFirst(info.name))} einladen</h2><p>Wie soll die Einladung zum Mitglied kommen?</p>
           <div class="rmopts"><button class="rmopt" data-v="qr"><b>QR-Code hier am Bildschirm</b><span>Das Mitglied scannt ihn mit dem Handy – am sichersten, weil es dabei vor Ort ist.</span></button>
-            <button class="rmopt" data-v="mail" ${iv.mail ? '' : 'disabled'}><b>Per E-Mail schicken</b><span>${iv.mail ? `An ${esc(iv.email)}, gilt ${iv.days} Tage.${iv.sms ? ' Von unterwegs mit Code per SMS.' : ' Sensible Bereiche erst nach dem ersten Öffnen im Vereins-WLAN.'}` : !iv.email ? 'Keine E-Mail-Adresse in der Mitgliederverwaltung hinterlegt.' : iv.shared ? esc(T('E-Mail-Adresse gehört zu {0} – bitte per QR-Code freischalten.', [lastFirst(iv.shared.name)])) : 'Erst ein Postfach einrichten (Einstellungen → Postfach).'}</span></button>${!iv.mail && iv.email && !iv.shared ? '<a href="#einstellungen" class="rmlink" data-v="__postfach">Postfach einrichten …</a>' : ''}
+            <button class="rmopt" data-v="mail" ${iv.mail ? '' : 'disabled'}><b>Per E-Mail schicken</b><span>${iv.mail ? `An ${esc(iv.email)}, gilt ${iv.days} Tage.${iv.sms ? ' Von unterwegs mit Code per SMS.' : ' Sensible Bereiche erst nach dem ersten Öffnen im Vereins-WLAN.'}` : !iv.email ? 'Keine E-Mail-Adresse in der Mitgliederverwaltung hinterlegt.' : iv.shared ? esc(T('E-Mail-Adresse gehört zu {0} – bitte per QR-Code freischalten.', [lastFirst(iv.shared.name)])) : 'Erst ein Postfach einrichten (Einstellungen → Postfach).'}</span></button>${!iv.mail && iv.email && !iv.shared ? '<a href="#einstellungen" class="rmlink" data-v="__postfach">Postfach einrichten …</a>' : ''}${iv.mail ? '<a href="#" class="rmlink" data-v="__vorschau">Vorschau der E-Mail …</a>' : ''}
             <button class="rmopt" data-v="brief"><b>Einladungsbrief drucken</b><span>QR-Code mit Anleitung auf Papier – zum Mitgeben oder per Post. Gilt ${iv.days || 7} Tage.</span></button>
             ${info.device && info.device.remote ? '<button class="rmopt" data-v="trust"><b>Bereiche im Vereins-WLAN jetzt freigeben</b><span>Das Handy wurde von unterwegs ohne SMS-Code gekoppelt. Nur freigeben, wenn sicher ist, dass es dem Mitglied gehört.</span></button>' : ''}</div>
           <div class="ivguide"><label class="chk"${iv.mail ? '' : ' hidden'}><input type="checkbox" id="ivGuideMail" checked> ${esc(T('E-Mail: Anleitung als PDF anhängen'))}</label><label class="chk"><input type="checkbox" id="ivGuideBrief"> ${esc(T('Brief: Anleitung mitdrucken'))}</label></div>
@@ -3234,6 +3236,7 @@
       });
       if (!pick) return;
       if (pick === '__postfach') { sset('cw_setsec', 'mail'); go('einstellungen'); return; }   // Weg zum Postfach statt nur ein Hinweis (Punkt 13)
+      if (pick === '__vorschau') { window.GK.mailVorschau({ art: 'kern.app-einladung', params: { ids: [memberId], guide: guideMail }, titel: 'Vorschau der Einladung' }).catch(fail); return; }   // legt keine Einladung an
       if (pick === 'qr') return appInvite(memberId, after);
       if (pick === 'mail') { if (await inviteByMail(memberId, info, guideMail) && after) after(); return; }
       if (pick === 'trust') { await api(`app/member/${memberId}/trust`, 'POST', {}); toast('Freigegeben – alle Bereiche funktionieren jetzt auch auf diesem Handy.'); if (after) after(); return; }
@@ -3263,7 +3266,7 @@
           <span>${paired ? '<span class="pill g">Handy freigeschaltet</span>' : x.inApp ? devPill(x.dev) : '<span class="pill">neu in der App</span>'}</span><span class="muted s"${shared[x.id] ? ` title="${esc(T('E-Mail-Adresse gehört zu {0} – bitte per QR-Code freischalten.', [lastFirst(shared[x.id].name)]))}"` : ''}>${mail.has(x.id) ? 'E-Mail ✓' : shared[x.id] ? esc(sharedTxt(shared[x.id])) : 'keine E-Mail'}</span></label>`; }).join('') || '<p class="empty">Niemand.</p>'}</div>
         ${!r.security.mailReady ? '<p class="muted s m-10-0-0">Für E-Mails erst ein Postfach einrichten (Einstellungen → Postfach).</p>' : n > nm ? `<p class="muted s m-10-0-0">${n - nm - ns ? esc(T('{0} ohne E-Mail-Adresse – für sie Briefe drucken.', [n - nm - ns])) + ' ' : ''}${ns ? esc(T('{0} mit geteilter E-Mail-Adresse – nur per QR-Code (Bildschirm oder Brief).', [ns])) : ''}</p>` : ''}
         <div class="ivguide mt12"><label class="chk"><input type="checkbox" id="ivGuideMail" data-nodirty ${guideMail ? 'checked' : ''}> ${esc(T('E-Mail: Anleitung als PDF anhängen'))}</label><label class="chk"><input type="checkbox" id="ivGuideBrief" data-nodirty ${guideBrief ? 'checked' : ''}> ${esc(T('Brief: Anleitung mitdrucken'))}</label></div>
-        <div class="btns"><button class="btn" id="ivX">Abbrechen</button><button class="btn" id="ivBrief" ${n ? '' : 'disabled'}>${n} ${n === 1 ? 'Brief' : 'Briefe'} drucken</button><button class="btn primary" id="ivMail" ${nm && r.security.mailReady ? '' : 'disabled'}>${nm} ${nm === 1 ? 'E-Mail' : 'E-Mails'} schicken</button></div>`, true);
+        <div class="btns"><button class="btn" id="ivX">Abbrechen</button><button class="btn" id="ivBrief" ${n ? '' : 'disabled'}>${n} ${n === 1 ? 'Brief' : 'Briefe'} drucken</button><button class="btn" id="ivPrev" ${nm ? '' : 'disabled'}>Vorschau</button><button class="btn primary" id="ivMail" ${nm && r.security.mailReady ? '' : 'disabled'}>${nm} ${nm === 1 ? 'E-Mail' : 'E-Mails'} schicken</button></div>`, true);
       $('ivX').onclick = closeDialog;
       $('ivGuideMail').onchange = () => { guideMail = $('ivGuideMail').checked; }; $('ivGuideBrief').onchange = () => { guideBrief = $('ivGuideBrief').checked; };
       $('ivAll').onchange = () => { list().forEach(x => { if (!(x.dev && x.dev.status === 'gekoppelt')) { if ($('ivAll').checked) sel.add(x.id); else sel.delete(x.id); } }); draw(); };
@@ -3282,6 +3285,8 @@
         } catch (e) { fail(e); }
       });
       $('ivMail').onclick = () => run('mail'); $('ivBrief').onclick = () => run('brief');
+      // genau die Einladungs-Mails der Auswahl (Art kern.app-einladung), „Zurück“ führt wieder in dieses Fenster
+      $('ivPrev').onclick = () => window.GK.mailVorschau({ art: 'kern.app-einladung', params: { ids: list().filter(x => sel.has(x.id) && mail.has(x.id)).map(x => x.id), guide: guideMail }, titel: 'Vorschau der Einladung', zurueck: draw }).catch(fail);
     };
     draw();
   }
@@ -4945,7 +4950,9 @@
       };
     }
   }
-  RENDER.einstellungen = async () => { await renderSettings(); sectionize(); if ($('bankBody')) renderBank().catch(e => { if ($('bankBody')) $('bankBody').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); if ($('dsBody')) renderPrivacy().catch(e => { if ($('dsBody')) $('dsBody').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); if ($('dqBody')) renderQuality().catch(e => { if ($('dqBody')) $('dqBody').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); if ($('swBody')) renderSecurity().catch(e => { if ($('swBody')) $('swBody').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); if ($('gbJournal')) renderBooks().catch(e => { if ($('gbJournal')) $('gbJournal').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); renderUpdate().catch(() => {}); renderLanguages().catch(e => { if ($('langBody')) $('langBody').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); };
+  RENDER.einstellungen = async () => { await renderSettings(); sectionize(); if ($('bankBody')) renderBank().catch(e => { if ($('bankBody')) $('bankBody').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); if ($('dsBody')) renderPrivacy().catch(e => { if ($('dsBody')) $('dsBody').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); if ($('dqBody')) renderQuality().catch(e => { if ($('dqBody')) $('dqBody').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); if ($('swBody')) renderSecurity().catch(e => { if ($('swBody')) $('swBody').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); if ($('gbJournal')) renderBooks().catch(e => { if ($('gbJournal')) $('gbJournal').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); if ($('mailArten') && window.GK.mailArtenKarte) {   // Liste aller Mailarten erst, wenn der Reiter „E-Mails“ zu sehen ist (spart beim Öffnen der Einstellungen Anfrage und Aufbau)
+      const el = $('mailArten'), load = () => window.GK.mailArtenKarte(el).catch(e => { el.innerHTML = `<h3>E-Mails</h3><div class="banner r">${esc(e.message)}</div>`; });
+      if (!window.IntersectionObserver) load(); else { const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); load(); } }); io.observe(el); } } renderUpdate().catch(() => {}); renderLanguages().catch(e => { if ($('langBody')) $('langBody').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; }); };
 
   /* =================== Mein Konto (Benutzerchip): Passwort, Sprache und Aussehen in diesem Browser, E-Mail-Absender =================== */
   RENDER.konto = async () => {
@@ -5101,7 +5108,7 @@
     };
   }
   /* Einstellungen in Unterbereiche aufteilen (Karten werden nach ihrer Überschrift zugeordnet) */
-  const SETTING_SECS = [['verein', 'Verein'], ['bank', 'Bankkonten'], ['buchfuehrung', 'Buchführung'], ['mail', 'Postfach'], ['erreichbar', 'Erreichbarkeit'], ['sicherheit', 'Sicherheit'], ['datenschutz', 'Datenschutz'], ['daten', 'Datenqualität'], ['tablet', 'Tablet'], ['module', 'Module'], ['sprache', 'Sprachen'], ['update', 'Update']];
+  const SETTING_SECS = [['verein', 'Verein'], ['bank', 'Bankkonten'], ['buchfuehrung', 'Buchführung'], ['mail', 'Postfach'], ['emails', 'E-Mails'], ['erreichbar', 'Erreichbarkeit'], ['sicherheit', 'Sicherheit'], ['datenschutz', 'Datenschutz'], ['daten', 'Datenqualität'], ['tablet', 'Tablet'], ['module', 'Module'], ['sprache', 'Sprachen'], ['update', 'Update']];
   const SETTING_OF = h => (/^Sprachen/.test(h) ? 'sprache' : /^Update/.test(h) ? 'update' : /^(Verein$|Vereinslogo|Vereinssprache|Seitenleiste)/.test(h) ? 'verein' : /^(E-Mail|Postfach)/.test(h) ? 'mail' : /^Module/.test(h) ? 'module'
     : /^(Vereinsnetz|Weitere Adressen|Verschlüsselung)/.test(h) ? 'erreichbar' : 'tablet');
   /** Karten eines Bereichs nach Bereichen ordnen – Kern-Einstellungen: als Reiter oben; Einstellungsseiten der Module (GK.sectionize, root im Reiter):
@@ -5436,6 +5443,7 @@
         </div></div>
         <div id="logoColors" class="hidden mt12"><div class="muted s" style="margin-bottom:6px">Farben im Logo – antippen, um sie als Vereinsfarbe zu übernehmen:</div><div class="row" id="swatches" style="gap:8px"></div></div>
         <p class="muted s">SVG, PNG, JPG oder WebP, max. 2 MB. Das Logo erscheint auf dem Tablet, in der Verwaltung und auf der Anmeldeseite und ist in jeder Datensicherung enthalten. Beim Hochladen wird das Grün aus dem Logo automatisch als Vereinsfarbe übernommen.</p></div>` : ''}
+      ${can('einstellungen') ? '<div class="card" data-set="emails" id="mailArten"><h3>E-Mails</h3><p class="muted">Wird geladen …</p></div>' : ''}
       ${can('einstellungen') ? '<div class="card" data-set="verein"><h3>Vereinssprache</h3><div id="clubLangBody"><p class="muted">Wird geladen …</p></div></div>' : ''}
       ${ml ? `<div class="card" id="mailCard"><h3>Postfach</h3>
         <p class="muted s mt0">Ein Postfach für alle Module: Bestellungen an den Lieferanten, Monatsnachweis der Zeiterfassung und Erweiterungen. Wohin die Mails gehen, legt jedes Modul selbst fest.</p>

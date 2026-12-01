@@ -99,7 +99,7 @@
       <div class="card tu-step" data-card="naechster"><h3>Nächster Schritt</h3>${step}</div>
       ${late.length ? `<div class="card" data-card="ueberfaellig"><h3>Überfällige Spiele</h3><table class="tbl kompakt"><tr><th>Spiel</th><th>Runde</th><th>Frist</th><th></th></tr>
         ${late.map(m => `<tr><td translate="no"><b>${esc(m.a)} – ${esc(m.b)}</b></td><td>${esc(m.where)}</td><td class="nw">${dm(m.due)}</td><td class="r"><span class="acts"><button class="btn ico" data-rem="${m.id}" title="Erinnerung schicken" aria-label="Erinnerung schicken">${BELL}</button></span></td></tr>`).join('')}</table>
-        <div class="btns"><button class="btn" id="tuRemAll">Alle erinnern</button></div></div>` : ''}
+        <div class="btns"><button class="btn" id="tuRemPrev">Vorschau</button><button class="btn" id="tuRemAll">Alle erinnern</button></div></div>` : ''}
       <div class="card" data-card="saison"><h3>Saison</h3>
         <dl class="vh-kv tu-kv"><dt>Name</dt><dd>${esc(s.name)}</dd><dt>Ligen</dt><dd>${esc(s.leagues.join(', '))}</dd><dt>Doppel-Ligen</dt><dd>${esc(s.doubles.join(', ') || '–')}</dd><dt>Anmeldeschluss</dt><dd>${dm(s.reg_until)}</dd>
           <dt>Frist Gruppenphase</dt><dd>${dm(s.due_groups)}</dd><dt>Frist Endspiele + Relegation</dt><dd>${dm(s.due_final)}</dd></dl>
@@ -115,6 +115,7 @@
     if ($('tuDGroups')) $('tuDGroups').onclick = () => drawStep('doppel');
     if ($('tuClose')) $('tuClose').onclick = closeSeason;
     el.querySelectorAll('[data-rem]').forEach(b => { b.onclick = () => GK.busy(b, async () => { try { await api(`spiel/${b.dataset.rem}/erinnern`, 'POST', {}); toast('Erinnerung geschickt.'); } catch (e) { fail(e); } }); });
+    if ($('tuRemPrev')) $('tuRemPrev').onclick = () => GK.mailVorschau({ art: 'turniere.erinnerung', params: { saison: st.sid }, titel: 'Erinnerung an offene Spiele' }).catch(fail);
     if ($('tuRemAll')) $('tuRemAll').onclick = () => GK.busy($('tuRemAll'), async () => { try { const r = await api(`saison/${st.sid}/erinnern`, 'POST', {}); toast(`${r.n} ${r.n === 1 ? 'Erinnerung' : 'Erinnerungen'} geschickt.`); } catch (e) { fail(e); } });
   }
   async function draw(league) {
@@ -327,12 +328,13 @@
         <label class="f" style="flex:1 1 200px" id="trRL">Hat aufgegeben<select id="trR"><option value="a" translate="no">${esc(m.a)}</option><option value="b" translate="no" ${m.retired !== 'a' ? 'selected' : ''}>${esc(m.b)}</option></select></label></div>
       <div class="tu-sets" id="trS"><span></span><span class="h" translate="no">${esc(m.a.split(',')[0])}</span><span></span><span class="h" translate="no">${esc(m.b.split(',')[0])}</span>
         ${['Satz 1', 'Satz 2', 'Match-Tiebreak'].map((l, i) => `<b>${l}</b><input inputmode="numeric" id="trA${i}" value="${m.sets[i] ? m.sets[i][0] : ''}" aria-label="${l}: ${esc(m.a)}"><span class="c">:</span><input inputmode="numeric" id="trB${i}" value="${m.sets[i] ? m.sets[i][1] : ''}" aria-label="${l}: ${esc(m.b)}">`).join('')}</div>
-      <div class="btns">${m.done ? '' : '<button class="btn" id="trRem">Erinnerung schicken</button>'}<button class="btn ghost" id="trX">Abbrechen</button><button class="btn primary" id="trOk">Speichern</button></div>
+      <div class="btns">${m.done ? '' : '<button class="btn" id="trRem">Erinnerung schicken</button><button class="btn" id="trRemPrev">Vorschau</button>'}<button class="btn ghost" id="trX">Abbrechen</button><button class="btn primary" id="trOk">Speichern</button></div>
       ${m.done ? '<div class="btns" style="margin-top:8px;border-top:1px solid var(--line);padding-top:12px"><button class="btn danger" id="trDel">Ergebnis löschen</button></div>' : ''}`, true);
     const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
     const sync = () => { const k = $('trK').value; show('trWL', k === 'wo'); show('trRL', k === 'aufgabe'); show('trS', k !== 'wo' && k !== 'ausgefallen'); };
     sync(); $('trK').onchange = sync;
     $('trX').onclick = GK.closeDialog;
+    if ($('trRemPrev')) $('trRemPrev').onclick = () => GK.mailVorschau({ art: 'turniere.erinnerung', params: { id: m.id }, titel: 'Erinnerung an das Spiel', zurueck: () => resultDialog(m) }).catch(fail);
     if ($('trRem')) $('trRem').onclick = () => GK.busy($('trRem'), async () => { try { await api(`spiel/${m.id}/erinnern`, 'POST', {}); toast('Erinnerung an beide Spieler geschickt.'); } catch (e) { fail(e); } });
     const save = body => GK.busy($('trOk'), async () => {
       try { const r = await api('spiel/' + m.id, 'PUT', body); GK.closeDialog(); toast('Gespeichert.'); if (r.warnings && r.warnings.length) toast(r.warnings.join(' '), true); reloadAll(); } catch (e) { fail(e); }

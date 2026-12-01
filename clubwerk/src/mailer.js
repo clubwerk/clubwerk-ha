@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS mail_template (id INTEGER PRIMARY KEY AUTOINCREMENT, 
 `);
 {
   const cols = db.prepare('PRAGMA table_info(mail_message)').all().map(c => c.name);
-  for (const [c, t] of [['per_conn', 'INTEGER'], ['signature_html', 'TEXT'], ['channels', `TEXT NOT NULL DEFAULT '["mail"]'`], ['keep_months', 'INTEGER'], ['expires_at', 'TEXT'], ['pinned', 'INTEGER NOT NULL DEFAULT 0'], ['app_stats', 'TEXT'], ['poll', 'TEXT'], ['poll_closed_at', 'TEXT'], ['art', 'TEXT'], ['member_id', 'INTEGER'], ['perm', 'TEXT']])
+  for (const [c, t] of [['per_conn', 'INTEGER'], ['signature_html', 'TEXT'], ['channels', `TEXT NOT NULL DEFAULT '["mail"]'`], ['keep_months', 'INTEGER'], ['expires_at', 'TEXT'], ['pinned', 'INTEGER NOT NULL DEFAULT 0'], ['app_stats', 'TEXT'], ['poll', 'TEXT'], ['poll_closed_at', 'TEXT'], ['art', 'TEXT'], ['member_id', 'INTEGER'], ['perm', 'TEXT'], ['versand', 'TEXT']])
     if (!cols.includes(c)) db.exec(`ALTER TABLE mail_message ADD COLUMN ${c} ${t}`);
 }
 /* Postfach in der Mitglieder-App: eine Zeile je Empfänger und Nachricht (read_at = vom Mitglied geöffnet, push = ja/nein) */
@@ -116,6 +116,16 @@ const sigBlock = sig => (sig ? `<div style="margin-top:20px">${sig}</div>` : '')
 const plainLen = html => toText(html).replace(/\s+/g, '').length;
 /** Mail-Hülle: derselbe Rahmen wie bei den System-Mails (Logo, Vereinsfarbe, Fußtext), der Inhalt bleibt unverändert */
 const frame = (subject, body, preview) => require('./mailtpl').render({ subject, htmlBody: body, footer: 'Diese Nachricht wurde von {0} verschickt.', lang: require('./i18n').clubLang(), preview });
+/** Rundmail an einen Empfänger – genau so beim Versand (work) und in der Vorschau (src/mailarten.js, Art kern.rundmail).
+    m: Nachricht (subject, html, signature_html, from_name, reply_to, files), x: Empfänger { email, name, via, person }, files: Anhänge [{ filename, path, contentType }] */
+function rundOf(m, x, files) {
+  const kopie = x.via === '__kopie';
+  const v = kopie ? vars({ name: m.from_name, email: x.email }) : vars(x);
+  const subject = (kopie ? '[Kopie] ' : '') + fillText(m.subject, v);
+  const body = fillHtml(m.html, v) + sigBlock(m.signature_html);
+  const fr = frame(subject, body);
+  return { mailart: 'kern.rundmail', to: x.email, replyTo: m.reply_to || undefined, fromName: m.from_name ? `${m.from_name} · ${club()}` : club(), subject, html: fr.html, text: toText(body), attachments: [...(files || []), ...fr.attachments], raw: true };
+}
 
 /* ---------- Empfänger ---------- */
 const hasMv = () => {
@@ -242,6 +252,22 @@ function vars(r) {
 const fillText = (t, v) => String(t).replace(/\{(vorname|nachname|name|anrede|briefanrede|mitgliedsnr|verein)\}/g, (m, k) => v[k] || '');
 const fillHtml = (t, v) => String(t).replace(/\{(vorname|nachname|name|anrede|briefanrede|mitgliedsnr|verein)\}/g, (m, k) => esc(v[k] || ''));
 
+/** Vorschau einer Rundmail vor dem Senden (Art kern.rundmail): je Empfänger genau die Mail aus rundOf – mit der Unterschrift und dem Absender von jetzt */
+function rundVorschau(p, req) {
+  const m = db.prepare('SELECT * FROM mail_message WHERE id = ?').get(parseInt(p && p.draft, 10));
+  if (!m || m.status !== 'entwurf' || m.user_id !== req.user.id) throw Object.assign(new Error('Entwurf nicht gefunden.'), { status: 404 });
+  const me = identity(req.user), rc = resolve(cleanSpec(J(m.spec, {})), req.user).rcpt;
+  const mm = { ...m, signature_html: me.signature ? clean(me.signature) : null, from_name: me.name || null, reply_to: me.reply_to || null };
+  const files = J(m.files, []).map(f => ({ filename: f.name, path: filePath(m.id, f), contentType: f.type || undefined }));
+  return { total: rc.length, item: i => ({ ...rundOf(mm, rc[i], files), vorschauName: rc[i].name, vorschauPerson: Boolean(rc[i].member_id) }) };
+}
+/** Muster einer Rundmail mit erfundenem Text und Empfänger */
+function rundMuster() {
+  const m = { subject: 'Einladung zur Mitgliederversammlung', from_name: 'Vorstand', reply_to: null, signature_html: '<p>Mit sportlichen Grüßen<br>Der Vorstand</p>',
+    html: '<p>{briefanrede},</p><p>herzliche Einladung zur Mitgliederversammlung am Freitag um 19 Uhr im Vereinsheim.</p><ul><li>Bericht des Vorstands</li><li>Kassenbericht</li><li>Wahlen</li></ul><p>Wir freuen uns auf dich!</p>' };
+  return rundOf(m, { email: require('./mailarten').MUSTER_AN, name: 'Max Mustermann', person: { name: 'Max Mustermann', first_name: 'Max', last_name: 'Mustermann', member_no: '1001' } }, []);
+}
+
 /* ---------- Absender je Benutzer ---------- */
 function identity(user) {
   const cur = J(getSetting('mail_id_' + user.id, '{}'), {});
@@ -257,11 +283,11 @@ function identity(user) {
    Willkommen, Austrittsbestätigung, Einladung zur Mitglieder-App und Mahnung stehen mit vollem Text unter Nachrichten › Gesendet (Filter „Automatisch“).
    Sie liegen in derselben Tabelle wie Rundschreiben (art gesetzt, ein Empfänger), sind aber keine Entwürfe: nicht erneut sendbar, nicht in der App, eigene Löschfrist.
    Einladungslinks und Codes werden nie gespeichert (→ „[Code ausgeblendet]“). Versand ohne Nachrichten-Verlauf bleibt möglich: ein Fehler hier stört nie den Versand. */
-const ARTEN = ['willkommen', 'austritt', 'einladung', 'mahnung', 'rechnung', 'vorabinfo', 'spende', 'antrag', 'bestellung'];
+const ARTEN = ['willkommen', 'austritt', 'einladung', 'mahnung', 'rechnung', 'vorabinfo', 'spende', 'antrag', 'bestellung', 'termin'];
 /* Wer sieht eine automatische Mail unter Nachrichten › Gesendet? Nur wer das Recht ihrer Herkunft hat – das Recht „E-Mail“ allein reicht nicht
    (Mahnungen, Rechnungen, Anträge enthalten Geld- und Bankangaben einzelner Mitglieder). Spalte perm: abweichendes Recht für eine einzelne Mail (Bankwechsel → Bankdaten). */
 const AUTO_PERMS = { willkommen: ['mitglieder'], austritt: ['mitglieder'], einladung: ['mitglieder', 'konten'], antrag: ['mitglieder'],
-  mahnung: ['mitglieder_finanzen'], rechnung: ['mitglieder_finanzen'], vorabinfo: ['mitglieder_finanzen'], spende: ['buchhaltung'], bestellung: ['bestellung', 'lieferungen'], automatisch: ['einstellungen'] };
+  mahnung: ['mitglieder_finanzen'], rechnung: ['mitglieder_finanzen'], vorabinfo: ['mitglieder_finanzen'], spende: ['buchhaltung'], bestellung: ['bestellung', 'lieferungen'], termin: ['arbeitseinsatz'], automatisch: ['einstellungen'] };
 const autoPerms = m => (m.perm ? [m.perm] : AUTO_PERMS[m.art] || AUTO_PERMS.automatisch);
 /** darf user diese automatische Mail sehen? Bei Mitglieder-Mails gilt zusätzlich die Abteilungsbeschränkung des Rechts „Mitglieder“ */
 function autoAllowed(user, m) {
@@ -283,8 +309,9 @@ const hideSecrets = (text, hide) => {
 };
 const textHtml = t => String(t).split(/\n{2,}/).map(par => `<p>${esc(par).replace(/\n/g, '<br>')}</p>`).join('');
 /** → Nummer des Verlaufseintrags. state: 'ok' | 'wartet' | 'fehler' */
-function recordAuto(log, o, state, err) {
+function recordAuto(log, o, state, err, built) {
   const art = ARTEN.includes(log.art) ? log.art : 'automatisch';
+  const versand = sentDoc(built, o, log.hide);
   const text = hideSecrets(log.text != null ? log.text : o.text, log.hide).slice(0, 30000), subject = hideSecrets(log.subject != null ? log.subject : o.subject, log.hide).replace(/\s+/g, ' ').trim().slice(0, 200);
   const by = log.by || null, at = now();
   const st = state === 'ok' ? 'gesendet' : state === 'wartet' ? 'sendet' : 'teilweise';
@@ -292,10 +319,28 @@ function recordAuto(log, o, state, err) {
   return db.transaction(() => {
     const r = db.prepare("INSERT INTO mail_message(subject, html, spec, channels, status, copy_me, user_id, user_name, sent_at, total, sent, failed, art, member_id, perm) VALUES (?,?,?,?,?,0,?,?,?,1,?,?,?,?,?)")
       .run(subject, textHtml(text), '{}', '["mail"]', st, by && by.id != null ? by.id : null, by ? by.name || by.username || null : null, at, state === 'ok' ? 1 : 0, state === 'fehler' ? 1 : 0, art, log.memberId || null, /^[a-z_]+$/.test(log.perm || '') ? log.perm : null);
+    if (versand) db.prepare('UPDATE mail_message SET versand = ? WHERE id = ?').run(versand, r.lastInsertRowid);
     db.prepare('INSERT INTO mail_recipient(message_id, member_id, name, email, via, status, error, sent_at) VALUES (?,?,?,?,?,?,?,?)')
       .run(r.lastInsertRowid, log.memberId || null, String(log.name || '').slice(0, 200) || null, String(o.to || '').slice(0, 300), log.via ? String(log.via).slice(0, 200) : null, state === 'ok' ? 'ok' : state === 'wartet' ? 'wartet' : 'fehler', state === 'fehler' ? msg : null, state === 'ok' ? at : null);
     return Number(r.lastInsertRowid);
   })();
+}
+/** Versandfassung für „Gesendet“: das fertige HTML ohne Logo (nur Verweis cid:…, beim Anzeigen das aktuelle Logo) und ohne Links mit persönlichem Code,
+    dazu die Liste der Anhänge (Name, Größe – nicht der Inhalt). Ein Fehler hier stört nie den Versand (→ null, „Gesendet“ zeigt dann den Text). */
+function sentDoc(msg, o, hide, extra, { links = true } = {}) {
+  try {
+    // ohne fertige Mail (wartet: Tresor gesperrt, Stundengrenze) ohne Anhänge aus dem Tresor bauen – sie sind dann nicht lesbar; die Namen bleiben
+    const built = msg || mail.build({ ...o, attachments: (o.attachments || []).map(a => (a && a.path ? { filename: a.filename, content: Buffer.alloc(0), contentType: a.contentType } : a)) });
+    if (!built || !built.html) return null;
+    const ms = require('./mailarten');
+    const html = ms.entschaerfen(String(built.html), hide, { links }).text;
+    if (html.length > 400000) return null;
+    const files = (built.attachments || []).filter(a => a && !a.cid).map(a => ({ name: String(a.filename || 'Anhang').slice(0, 120), size: a.content && a.content.length ? Buffer.byteLength(a.content) : null }));
+    return JSON.stringify({ html, files, ...(extra || {}) });
+  } catch (e) { console.error('Mail-Verlauf (HTML):', e.message); return null; }
+}
+function keepSent(id, msg, extra) {
+  try { const v = sentDoc(msg, null, null, extra, { links: false }); if (v) db.prepare('UPDATE mail_message SET versand = ? WHERE id = ? AND versand IS NULL').run(v, id); } catch (e) { console.error('Mail-Verlauf (HTML):', e.message); }
 }
 /** eine wartende Mail ist doch noch rausgegangen (Tresor entsperrt, Wartezeit vorbei) */
 function markAuto(id, state) {
@@ -364,7 +409,7 @@ async function work(id) {
       db.prepare("UPDATE mail_recipient SET next_try = ?, tries = tries + ?, first_temp = ?, error = ? WHERE id = ?").run(t + ms, count ? 1 : 0, r.first_temp || (count ? t : null), String(err).slice(0, 300), r.id);
     };
     const dueAll = db.prepare("SELECT * FROM mail_recipient WHERE message_id = ? AND status = 'wartet' AND (next_try IS NULL OR next_try <= ?)"), dueOne = db.prepare("SELECT * FROM mail_recipient WHERE message_id = ? AND status = 'wartet' AND (next_try IS NULL OR next_try <= ?) ORDER BY id LIMIT 1");
-    let streak = 0, limitTries = 0;
+    let streak = 0, limitTries = 0, stored = Boolean(m.versand);
     for (;;) {
       const wait = mail.hourWait();
       if (wait > 0) {   // Stundengrenze erreicht: alle übrigen warten, bis wieder ein Platz frei ist
@@ -375,12 +420,10 @@ async function work(id) {
       if (!r) break;
       try {
         // Vorbereitung gehört in den Versuch: ein unerwarteter Fehler betrifft nur diesen Empfänger, die übrigen werden weiter zugestellt
-        const v = r.via === '__kopie' ? vars({ name: m.from_name, email: r.email }) : vars({ ...r, person: r.member_id ? all.get(r.member_id) : null });
-        const subject = (r.via === '__kopie' ? '[Kopie] ' : '') + fillText(m.subject, v);
-        const body = fillHtml(m.html, v) + sigBlock(m.signature_html);
-        const fr = frame(subject, body);
-        await sess.send({ to: r.email, replyTo: m.reply_to || undefined, fromName: m.from_name ? `${m.from_name} · ${club()}` : club(), subject, html: fr.html, text: toText(body), attachments: [...files, ...fr.attachments], raw: true });
+        const sent = await sess.send(rundOf(m, { ...r, person: r.member_id ? all.get(r.member_id) : null }, files));
         upd.run('ok', null, now(), r.id); streak = 0; limitTries = 0;
+        // „Gesendet“ zeigt die Mail genau so, wie sie rausging: das HTML des ersten Empfängers einmal gespeichert (Logo nur als Verweis, Anhänge stehen schon in files)
+        if (!stored && r.via !== '__kopie' && sent && sent.msg) { stored = true; keepSent(id, sent.msg, { an: r.name || r.email }); }
       } catch (e) {
         if (!mail.temporary(e)) { upd.run('fehler', String(e.message || e).slice(0, 300), now(), r.id); streak = 0; }
         else if (mail.limitHit(e) && perConn > 1 && limitTries < 8) {
@@ -585,7 +628,11 @@ function routes(admin, { need, bad }) {
     const m = db.prepare('SELECT * FROM mail_message WHERE id = ?').get(parseInt(req.params.id, 10));
     if (!visible(req, m)) return bad(res, 'Nicht gefunden.', 404);
     const rcpt = m.status === 'entwurf' ? [] : db.prepare("SELECT name, email, via, status, error, sent_at, member_id, next_try, tries FROM mail_recipient WHERE message_id = ? AND COALESCE(via, '') != '__kopie' ORDER BY id").all(m.id);
-    res.json({ ...out(m), ...(m.art || m.status === 'entwurf' || !cleanChannels(m.channels).includes('mail') ? {} : { mailHtml: frame(m.subject, m.html + sigBlock(m.signature_html), true).html }), rcpt: rcpt.map(({ member_id, ...r }) => (m.art ? { ...r, person: Boolean(member_id) } : r)), waiting: rcpt.filter(r => r.status === 'wartet').length, wait: waitOf(m.id), ...(m.status === 'entwurf' ? {} : { reach: reachOf(m, rcpt), app: appStats(m) }) });
+    // „Gesendet“: genau das versandte HTML (beim Versand gespeichert, Logo als Verweis → aktuelles Logo); ältere Einträge ohne HTML: Text wie bisher mit Hinweis
+    const vs = m.status === 'entwurf' ? null : J(m.versand, null);
+    const sentView = vs && vs.html ? { versand: { html: require('./mailarten').inlineLogo(vs.html), files: m.art ? vs.files || [] : null, an: vs.an || null } }
+      : m.status !== 'entwurf' && cleanChannels(m.channels).includes('mail') ? { versandFehlt: true } : {};
+    res.json({ ...out(m), ...sentView, rcpt: rcpt.map(({ member_id, ...r }) => (m.art ? { ...r, person: Boolean(member_id) } : r)), waiting: rcpt.filter(r => r.status === 'wartet').length, wait: waitOf(m.id), ...(m.status === 'entwurf' ? {} : { reach: reachOf(m, rcpt), app: appStats(m) }) });
   });
 
   entwurfRouten({ admin, bad, draftOf, P, visible });
@@ -714,7 +761,7 @@ function versandRouten({ admin, bad, draftOf, mine, P, visible }) {
       app: ch.includes('app') ? { count: r.app.length, noDevice: r.app.filter(x => !paired.has(x.member_id)).length, push: ch.includes('push') ? r.app.filter(x => subs.has(x.member_id)).length : null, pushOn: push.enabled(PUSH_KEY),
         keepMonths: m.pinned ? null : (m.keep_months || keepDefault()), pinned: Boolean(m.pinned) } : null,
       from: `${me.name ? me.name + ' · ' : ''}${club()} <${mail.config().from || '–'}>`, reply_to: me.reply_to,
-      sample: { to: first ? first.email : '', who: first ? first.email : firstApp ? firstApp.name : '', subject: subjT, html: bodyH, ...(mailOn ? { mailHtml: frame(subjT, bodyH, true).html } : {}) }, ready: mailOn ? mail.ready() : true });
+      sample: { to: first ? first.email : '', who: first ? first.email : firstApp ? firstApp.name : '', subject: subjT, html: bodyH }, ready: mailOn ? mail.ready() : true });
   });
   admin.post('/mail/drafts/:id/send', P, (req, res) => {
     const m = draftOf(req, res); if (!m) return;
@@ -844,4 +891,4 @@ function verteilerRouten({ admin, bad, P }) {
 }
 
 
-module.exports = { routes, clean, toText, resolve, DIR, oldSent, purgeSent, oldAuto, purgeAuto, recordAuto, markAuto, forgetMember, autoOf, ARTEN, inApp, fillHtml, fillText, vars, filePath, J, club, sigBlock, pollOf, pollOpen, pollResult };
+module.exports = { rundOf, sentDoc, rundVorschau, rundMuster, identity, routes, clean, toText, resolve, DIR, oldSent, purgeSent, oldAuto, purgeAuto, recordAuto, markAuto, forgetMember, autoOf, ARTEN, inApp, fillHtml, fillText, vars, filePath, J, club, sigBlock, pollOf, pollOpen, pollResult };

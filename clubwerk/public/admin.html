@@ -517,7 +517,7 @@
   .rmopt { display: grid; gap: 4px; text-align: left; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: inherit; font: inherit; cursor: pointer; }
   .rmopt { position: relative; padding-right: 40px; }
   .rmopt:not(:disabled)::after { content: ''; position: absolute; right: 18px; top: 50%; width: 8px; height: 8px; margin-top: -5px; border-top: 2px solid var(--muted); border-right: 2px solid var(--muted); transform: rotate(45deg); }   /* Pfeil: die Karte ist ein Knopf (Punkt 13) */
-  .rmopt:disabled + .rmlink { display: inline-flex; align-items: center; min-height: 36px; margin: 2px 0 4px 14px; font-size: 13px; font-weight: 700; color: var(--brand-ink); }
+  .rmopt:disabled + .rmlink, .rmopts > .rmlink { display: inline-flex; align-items: center; min-height: 36px; margin: 2px 0 4px 14px; font-size: 13px; font-weight: 700; color: var(--brand-ink); }
   .rmopt span { color: var(--muted); font-size: 13px; line-height: 1.45; }
   .rmopt:hover, .rmopt:focus-visible { border-color: var(--brand); outline: none; }
   .rmopt.danger b { color: var(--red); }
@@ -883,6 +883,7 @@
 <script src="artikel-icons.js"></script>
 <script src="names.js"></script>
 <script src="mail.js"></script>
+<script src="mailvorschau.js"></script>
 <script src="einrichtung.js"></script>
 <script src="kontoauszug.js"></script>
 <script src="unterschrift.js"></script>

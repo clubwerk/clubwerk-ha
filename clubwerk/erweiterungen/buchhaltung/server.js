@@ -330,23 +330,30 @@ function activate(ctx) {
     try { buf = req.query.reminder ? await pdfInvoice(r, { title: `${Number(req.query.reminder) > 1 ? req.query.reminder + '. ' : ''}Zahlungserinnerung` }) : await invoicePdf(r); } catch (e) { return bad(res, e.message, 409); }
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${fileName('Rechnung', r.no)}"` }).send(buf);
   }));
-  async function sendInvoice(id, req, { reminder = false } = {}) {
-    const r = db.prepare('SELECT * FROM bh_invoice WHERE id = ?').get(id);
+  /** Rechnung bzw. Zahlungserinnerung als Mail – dieselbe für Versand, Vorschau und Muster (Mailarten buchhaltung.rechnung / buchhaltung.erinnerung).
+      preview: kein Beleg einfrieren (eine noch nicht abgelegte Rechnung wird nur gezeichnet) */
+  async function invoiceMail(r, user, { reminder = false, preview = false } = {}) {
     const v = invView(r);
-    if (!ctx.mail.ready()) throw new Error('Für den Versand ist noch kein Postfach eingerichtet (Einstellungen → Postfach).');
-    if (!v.recipient.email) throw new Error(`Für ${v.recipient.name} ist keine E-Mail-Adresse hinterlegt – bitte das PDF ausdrucken oder die Adresse ergänzen.`);
     const n = reminder ? r.reminders + 1 : 0;
     const title = reminder ? `${n > 1 ? n + '. ' : ''}Zahlungserinnerung` : 'Rechnung';
-    const buf = reminder ? await pdfInvoice(r, { title }) : await invoicePdf(r);
+    const buf = reminder ? await pdfInvoice(r, { title }) : preview && !r.pdf_file && !r.storno_file ? await pdfInvoice(r) : await invoicePdf(r);
     const cl = club(v.bank);
     const greet = v.recipient.contact ? `Guten Tag ${v.recipient.contact},` : 'Guten Tag,';
     const lines = reminder
       ? [greet, '', `unsere Rechnung ${r.no} vom ${deD(r.date)} über ${euro(r.gross)} war am ${deD(r.due_date)} fällig. Vielleicht ist sie im Alltag untergegangen – wir bitten freundlich um Überweisung.`, 'Sollten Sie inzwischen gezahlt haben, betrachten Sie diese Erinnerung bitte als gegenstandslos.']
       : v.kind === 'member' && r.charge_id && v.recipient.payment === 'lastschrift' ? [greet, '', `anbei erhalten Sie unsere Rechnung ${r.no} über ${euro(r.gross)}.`, 'Der Betrag wird wie gewohnt per SEPA-Lastschrift von Ihrem Konto eingezogen.']
       : [greet, '', `anbei erhalten Sie unsere Rechnung ${r.no} über ${euro(r.gross)}.`, `Bitte überweisen Sie den Betrag bis zum ${deD(r.due_date)}${cl.iban ? ` auf das Konto ${cl.iban.replace(/(.{4})/g, '$1 ').trim()}` : ''} unter Angabe der Rechnungsnummer.`];
-    await ctx.mail.send({ to: v.recipient.email, subject: `${title} ${r.no} – ${cl.name}`, text: [...lines, '', 'Vielen Dank!', '', 'Mit freundlichen Grüßen', cl.name].join('\n'),
+    return { mailart: reminder ? 'buchhaltung.erinnerung' : 'buchhaltung.rechnung', to: v.recipient.email, subject: `${title} ${r.no} – ${cl.name}`, text: [...lines, '', 'Vielen Dank!', '', 'Mit freundlichen Grüßen', cl.name].join('\n'),
       attachments: [{ filename: fileName(reminder ? 'Zahlungserinnerung' : 'Rechnung', r.no), content: buf }],
-      log: { art: reminder ? 'mahnung' : 'rechnung', memberId: r.member_id || null, by: req.user, name: v.recipient.name || '' } });
+      log: { art: reminder ? 'mahnung' : 'rechnung', memberId: r.member_id || null, by: user || null, name: v.recipient.name || '' } };
+  }
+  async function sendInvoice(id, req, { reminder = false } = {}) {
+    const r = db.prepare('SELECT * FROM bh_invoice WHERE id = ?').get(id);
+    const v = invView(r);
+    if (!ctx.mail.ready()) throw new Error('Für den Versand ist noch kein Postfach eingerichtet (Einstellungen → Postfach).');
+    if (!v.recipient.email) throw new Error(`Für ${v.recipient.name} ist keine E-Mail-Adresse hinterlegt – bitte das PDF ausdrucken oder die Adresse ergänzen.`);
+    const n = reminder ? r.reminders + 1 : 0;
+    await ctx.mail.send(await invoiceMail(r, req.user, { reminder }));
     if (reminder) db.prepare('UPDATE bh_invoice SET reminders = ?, reminded_at = ? WHERE id = ?').run(n, ctx.nowTs(), r.id);
     else db.prepare('UPDATE bh_invoice SET sent_at = ? WHERE id = ?').run(ctx.nowTs(), r.id);
     ctx.audit(req.user, reminder ? 'Zahlungserinnerung verschickt' : 'Rechnung verschickt', r.no);   // ohne Adresse: Empfänger liegen im Tresor
@@ -478,17 +485,49 @@ function activate(ctx) {
     let buf; try { buf = await donationPdf(d); } catch (e) { return bad(res, e.message, 409); }
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${fileName('Zuwendungsbestaetigung', d.no)}"` }).send(buf);
   }));
+  /** Zuwendungsbestätigung als Mail – für Versand, Vorschau und Muster (Mailart buchhaltung.spende) */
+  async function donationMail(d, user, { preview = false } = {}) {
+    const v = donView(d), cl = club();
+    return { mailart: 'buchhaltung.spende', to: v.donor.email, subject: `Ihre Zuwendungsbestätigung ${d.no} – ${cl.name}`,
+      text: ['Guten Tag,', '', `herzlichen Dank für Ihre ${d.kind === 'sach' ? 'Sachspende' : 'Spende'} vom ${deD(d.date)} über ${euro(d.cents)}!`, 'Die Zuwendungsbestätigung für das Finanzamt finden Sie im Anhang.', '', 'Mit freundlichen Grüßen', cl.name].join('\n'),
+      attachments: [{ filename: fileName('Zuwendungsbestaetigung', d.no), content: preview && !d.pdf_file ? await pdfDonation(d) : await donationPdf(d) }],
+      log: { art: 'spende', memberId: d.member_id || null, by: user || null, name: v.donor.name || '' } };
+  }
+  /* Mailarten (Einstellungen › E-Mails, Vorschau vor dem Senden): Muster mit erfundenen Werten über dieselben Funktionen */
+  const fail = (m, status) => Object.assign(new Error(m), { status });
+  const MUSTER_ADDR = { name: 'Max Mustermann', street: 'Musterweg 12', zip: '12345', city: 'Musterstadt', email: 'max.mustermann@beispiel.de', member_no: '1001' };
+  const musterInv = () => ({ id: 0, no: `${settings().inv_prefix || 'R-'}${today().slice(0, 4)}-0042`, kind: 'partner', date: today(), due_date: today(), period: '', status: 'offen', reminders: 0, partner_id: null, member_id: null, charge_id: null,
+    recipient: JSON.stringify({ ...MUSTER_ADDR, name: 'Muster GmbH', contact: 'Max Mustermann' }), items: JSON.stringify([{ text: 'Bandenwerbung Platz 1, Saison', qty: 1, unit_cents: 25000, vat: 19 }]),
+    bank: null, small_business: S('small_business') === '1' ? 1 : 0, net: 25000, vat: 4750, gross: 29750, intro: '', note: '' });
+  const invFor = async (p, req, reminder) => {
+    const r = db.prepare('SELECT * FROM bh_invoice WHERE id = ?').get(int(p.id));
+    if (!r) throw fail('Rechnung nicht gefunden.', 404);
+    if (r.status === 'storniert') throw fail('Die Rechnung ist storniert.');
+    if (!invView(r).recipient.email) throw fail('Für diesen Empfänger ist keine E-Mail-Adresse hinterlegt.');
+    return [await invoiceMail(r, req.user, { reminder, preview: true })];
+  };
+  ctx.hooks.mailArten = () => [
+    { id: 'rechnung', name: 'Rechnung', anlass: 'Wenn eine Rechnung per E-Mail verschickt wird.', empfaenger: 'Firma, Sponsor oder Mitglied', recht: ['buchhaltung'],
+      muster: () => invoiceMail(musterInv(), null, { preview: true }), vorschau: (p, req) => invFor(p, req, false) },
+    { id: 'erinnerung', name: 'Zahlungserinnerung', anlass: 'Wenn zu einer überfälligen Rechnung eine Zahlungserinnerung verschickt wird.', empfaenger: 'Firma, Sponsor oder Mitglied', recht: ['buchhaltung'],
+      muster: () => invoiceMail(musterInv(), null, { reminder: true, preview: true }), vorschau: (p, req) => invFor(p, req, true) },
+    { id: 'spende', name: 'Zuwendungsbestätigung', anlass: 'Wenn eine Spendenquittung per E-Mail verschickt wird.', empfaenger: 'Spender', recht: ['buchhaltung'],
+      muster: () => donationMail({ id: 0, no: `${S('don_prefix') || 'S'}${today().slice(0, 4)}-0007`, kind: 'geld', date: today(), cents: 15000, item: null, sach_origin: null, sach_docs: 0, member_id: null, status: 'aktiv', donor: JSON.stringify(MUSTER_ADDR) }, null, { preview: true }),
+      vorschau: async (p, req) => {
+        const d = db.prepare('SELECT * FROM bh_donation WHERE id = ?').get(int(p.id));
+        if (!d) throw fail('Spendenquittung nicht gefunden.', 404);
+        if (d.status !== 'aktiv') throw fail('Diese Spendenquittung ist storniert.');
+        if (!donView(d).donor.email) throw fail('Für diesen Spender ist keine E-Mail-Adresse hinterlegt.');
+        return [await donationMail(d, req.user, { preview: true })];
+      } },
+  ];
   admin.post('/donations/:id/send', P, ar(async (req, res) => {
     const d = donOr404(req, res); if (!d) return;
     if (d.status !== 'aktiv') return bad(res, 'Diese Spendenquittung ist storniert.');
     const v = donView(d);
     if (!ctx.mail.ready()) return bad(res, 'Für den Versand ist noch kein Postfach eingerichtet (Einstellungen → Postfach).');
     if (!v.donor.email) return bad(res, `Für ${v.donor.name} ist keine E-Mail-Adresse hinterlegt – bitte das PDF ausdrucken.`);
-    const cl = club();
-    await ctx.mail.send({ to: v.donor.email, subject: `Ihre Zuwendungsbestätigung ${d.no} – ${cl.name}`,
-      text: ['Guten Tag,', '', `herzlichen Dank für Ihre ${d.kind === 'sach' ? 'Sachspende' : 'Spende'} vom ${deD(d.date)} über ${euro(d.cents)}!`, 'Die Zuwendungsbestätigung für das Finanzamt finden Sie im Anhang.', '', 'Mit freundlichen Grüßen', cl.name].join('\n'),
-      attachments: [{ filename: fileName('Zuwendungsbestaetigung', d.no), content: await donationPdf(d) }],
-      log: { art: 'spende', memberId: d.member_id || null, by: req.user, name: v.donor.name || '' } });
+    await ctx.mail.send(await donationMail(d, req.user));
     db.prepare('UPDATE bh_donation SET sent_at = ? WHERE id = ?').run(ctx.nowTs(), d.id);
     ctx.audit(req.user, 'Spendenquittung verschickt', d.no);   // ohne Adresse (Tresor)
     res.json({ sent: true, to: v.donor.email });

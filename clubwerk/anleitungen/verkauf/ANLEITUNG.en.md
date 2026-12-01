@@ -300,6 +300,7 @@ The table gives for each item the **stock**, **minimum** and **order by** and th
 Subject and text are built from your quantities and update as you type. You can change them by hand. You also enter **To (supplier)** and optionally **Copy to** (for example the board).
 
 - **Send order now:** Clubwerk sends the email immediately and notes it in the log. This requires the club mailbox under Settings › Mailbox. It asks once more beforehand, because sent is sent.
+- **Preview:** shows the order exactly as it reaches the supplier (phone/PC, light/dark); **Send to me** sends it to yourself as a test email.
 - **Copy text:** for any other mail program.
 - **Open in email program:** opens a ready-made email in the device’s mail program.
 

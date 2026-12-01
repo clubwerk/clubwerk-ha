@@ -155,8 +155,8 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
   /* ---------- Mails an den Gast (über das Postfach des Vereins) ---------- */
   const club = () => ctx.getSetting('club_name', 'Verein');
   const whenOf = g => `${WD[isoDow(g.date)]}, ${deD(g.date)} · ${g.start}–${g.end} Uhr`;
-  async function mail(g, art, extra = {}) {
-    if (!ctx.mail.ready() || !g.email) return false;
+  /** Mail an den Gast (bestaetigt | belegt | storno) – dieselbe für Versand, Vorschau und Muster (Mailarten buchung.gast-*) */
+  function gastMail(g, art, extra = {}) {
     const r = resource(g.resource_id) || { name: 'Platz' }, hi = `Hallo ${g.first_name || ''},`.replace(' ,', ','), c = club();
     const rows = [['Platz', r.name], ['Wann', whenOf(g)], ['Buchungsnummer', g.ref], ['Betrag', euro(g.amount_cents)]];
     let subject, heading, intro, outro, button = null;
@@ -175,8 +175,13 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
       outro = 'Die Erstattung siehst du in deinem PayPal-Konto bzw. auf deiner Karte.';
     }
     const text = [hi, '', intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', outro, ...(button ? ['', `${button.label}: ${button.url}`] : []), '', 'Viele Grüße', c].join('\n');
+    return { mailart: `buchung.gast-${art === 'bestaetigt' ? 'bestaetigt' : art === 'belegt' ? 'belegt' : 'storno'}`, to: g.email, subject: `${subject} – ${c}`, text, vorschauName: [g.first_name, g.last_name].filter(Boolean).join(' '),
+      card: { heading, before: [hi, '', intro].join('\n'), title: `${r.name} · ${whenOf(g)}`, rows, after: [outro, '', 'Viele Grüße', c].join('\n'), button }, ...(extra.link ? { hide: [extra.link], platzhalter: true } : {}) };
+  }
+  async function mail(g, art, extra = {}) {
+    if (!ctx.mail.ready() || !g.email) return false;
     try {
-      await ctx.mail.send({ to: g.email, subject: `${subject} – ${c}`, text, card: { heading, before: [hi, '', intro].join('\n'), title: `${r.name} · ${whenOf(g)}`, rows, after: [outro, '', 'Viele Grüße', c].join('\n'), button } });
+      await ctx.mail.send(gastMail(g, art, extra));
       db.prepare('UPDATE bk_gast SET mailed = ? WHERE id = ?').run(`${art} ${nowTs()}`, g.id);
       return true;
     } catch (e) { console.error('Gästebuchung: Mail nicht versendet:', e.message); return false; }
@@ -625,7 +630,27 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
   }
   /** Für die Belegung: ist das eine Gastbuchung (nicht in der Verwaltung ändern)? */
   const isGuest = b => /^gast(-halt)?:/.test((b && b.ext_key) || '');
-  return { abgleichen, tagesabgleich, gobdKeys, gobdPaid, overview, retention, privacy, exportSettings, importSettings, importCourt, isGuest, freieZeiten, cfg, stand };
+  /** Mailarten der Gästebuchung (hooks.mailArten in server.js): Muster und Vorschau über gastMail */
+  const fail = (m, status) => Object.assign(new Error(m), { status });
+  const muster = (art) => { const r0 = h.resources()[0], d = addDays(today(), 3);
+    return gastMail({ id: 0, ref: 'G7K2QF', resource_id: r0 ? r0.id : 0, booking_id: null, date: d, start: '17:00', end: '18:00', first_name: 'Max', last_name: 'Mustermann', email: 'max.mustermann@beispiel.de', amount_cents: 1500,
+      cancel_by: 'verein', cancel_reason: 'Platz wegen Regen gesperrt' }, art, art === 'bestaetigt' ? { link: 'https://www.dein-verein.de/platz/#b=G7K2QF-muster-ohne-code-0042' } : {}); };
+  const mailArten = () => [
+    { id: 'gast-bestaetigt', name: 'Gästebuchung bestätigt', anlass: 'Wenn eine Gastbuchung bezahlt und eingetragen ist (auch nach dem Eintragen von Hand).', empfaenger: 'Gast', recht: ['buchung_gaeste'],
+      muster: () => muster('bestaetigt'), vorschau: p => {
+        const g = db.prepare('SELECT * FROM bk_gast WHERE id = ?').get(Number(p.id) || 0);
+        if (!g || g.status !== 'pruefen') throw fail('Nur Gastbuchungen „bitte prüfen“ lassen sich von Hand eintragen.', 404);
+        return g.email ? [gastMail(g, 'bestaetigt')] : [];
+      } },
+    { id: 'gast-belegt', name: 'Gästebuchung: Platz vergeben', anlass: 'Wenn der Platz während der Zahlung schon vergeben wurde (das Geld wird erstattet).', empfaenger: 'Gast', auto: true, recht: ['buchung_gaeste'], muster: () => muster('belegt') },
+    { id: 'gast-storno', name: 'Gästebuchung storniert', anlass: 'Wenn der Gast oder der Verein eine Gastbuchung storniert und das Geld erstattet ist.', empfaenger: 'Gast', recht: ['buchung_gaeste'],
+      muster: () => muster('storno'), vorschau: p => {
+        const g = db.prepare('SELECT * FROM bk_gast WHERE id = ?').get(Number(p.id) || 0);
+        if (!g || !['reserviert', 'vorlaeufig', 'bezahlt', 'pruefen'].includes(g.status)) throw fail('Diese Gastbuchung lässt sich nicht (mehr) stornieren.', 404);
+        return g.email ? [gastMail({ ...g, cancel_by: 'verein', cancel_reason: txt(p.grund, 160) || 'Storno durch den Verein' }, 'storno')] : [];
+      } },
+  ];
+  return { mailArten, abgleichen, tagesabgleich, gobdKeys, gobdPaid, overview, retention, privacy, exportSettings, importSettings, importCourt, isGuest, freieZeiten, cfg, stand };
 }
 
 module.exports = { activate };
