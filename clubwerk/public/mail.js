@@ -75,6 +75,7 @@
   .ml-row .t{min-width:0}.ml-row .t b{display:block;overflow-wrap:anywhere}
   .ml-row .t em{font-style:normal;display:table;max-width:100%;white-space:normal;margin-bottom:3px}.ml-row .t span.ml-auto{white-space:normal;overflow:visible}.ml-row .t span{display:block;color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ml-row .c{font-size:13px;color:var(--muted)}.ml-row .c:not(.who):not(.r){font-family:var(--num);font-weight:600;font-size:15px}.ml-row .r{text-align:right}
+  .ml-frame{display:block;width:100%;height:min(66vh,640px);border:1px solid var(--edge);border-radius:var(--r-tile);box-shadow:var(--shadow);background:var(--bg)}
   .ml-view{border:1px solid var(--edge);border-radius:var(--r-tile);box-shadow:var(--shadow);padding:16px 18px;font-size:15px;line-height:1.55;background:var(--card);overflow-wrap:anywhere}
   .ml-nkopf{display:flex;align-items:center;gap:8px;margin-bottom:12px}.ml-aktion{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto;justify-content:flex-end}
   @media (max-width:700px){.ml-nkopf{flex-direction:column;align-items:stretch}.ml-aktion{display:grid;grid-template-columns:1fr;margin-left:0}.ml-aktion .btn,.ml-nkopf>.btn{width:100%;justify-content:center}.ml-aktion .abgesetzt{margin-left:0}}
@@ -96,6 +97,8 @@
   }`;
   document.head.appendChild(style);
 
+  /** die fertige Mail im selben Rahmen wie beim Empfänger (ohne Skripte, eigenes Dokument) */
+  const mailFrame = h => `<iframe class="ml-frame" sandbox title="${esc(T('Vorschau der E-Mail'))}" srcdoc="${esc(h)}"></iframe>`;
   const kb = n => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1).replace('.', ',')} MB`);
   // nächster Versuch: heute nur die Uhrzeit, sonst mit Datum
   const atT = ms => { const d = new Date(ms), t = new Date(), hh = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === t.toDateString() ? hh : `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} ${hh}`; };
@@ -435,7 +438,7 @@
           ${st.files.length ? `<dt>${esc(T('Anhänge'))}</dt><dd translate="no">${st.files.map(f => esc(f.name)).join(', ')} (${kb(st.files.reduce((s, f) => s + f.size, 0))})</dd>` : ''}</dl>
         <div class="ml-rc hidden" id="mlRc"><table class="tbl kompakt">${p.rcpt.map(r => `<tr><td translate="no">${esc(window.CWNames.lastFirst(r.name))}${r.via ? ` <span class="muted s">(${esc(T('über'))} ${esc(r.via)})</span>` : ''}</td><td translate="no" class="muted s">${esc(r.email)}</td></tr>`).join('')}</table></div>
         ${p.sample.who ? `<p class="muted s" style="margin:14px 0 6px">${esc(T('So sieht es bei'))} <span translate="no">${esc(p.sample.who)}</span> ${esc(T('aus'))}:</p>` : ''}
-        <div class="ml-view"><h3 style="margin-top:0" translate="no">${esc(p.sample.subject)}</h3><div translate="no">${p.sample.html}</div></div>
+        ${p.sample.mailHtml ? mailFrame(p.sample.mailHtml) : `<div class="ml-view"><h3 style="margin-top:0" translate="no">${esc(p.sample.subject)}</h3><div translate="no">${p.sample.html}</div></div>`}
         <div class="btns"><button class="btn ghost" id="c">${esc(sendMode ? T('Abbrechen') : T('Schließen'))}</button>${sendMode && !p.errors.length && p.ready ? `<button class="btn primary" id="go">${esc(T('Jetzt senden'))}</button>` : ''}</div>`, true);
       $('c').onclick = closeDialog;
       if ($('mlRcShow')) $('mlRcShow').onclick = e => { e.preventDefault(); $('mlRc').classList.toggle('hidden'); };
@@ -501,7 +504,7 @@
           ${m.app ? `<dt>${esc(T('In der App'))}</dt><dd>${m.app.expired ? `${esc(T('abgelaufen oder entfernt'))} · ` : ''}<b>${m.app.opened}</b> ${esc(T('von'))} ${m.app.total} ${esc(T(m.app.opened === 1 ? 'hat sie geöffnet' : 'haben sie geöffnet'))}${m.app.total ? `<div class="ml-prog"><i style="width:${Math.round(m.app.opened / m.app.total * 100)}%"></i></div>` : ''}<span class="muted s">${m.app.expired ? '' : m.app.pinned ? esc(T('Angeheftet – bleibt, bis du sie löst.')) : m.app.expires_at ? `${esc(T('Sichtbar bis'))} ${m.app.expires_at.slice(8, 10)}.${m.app.expires_at.slice(5, 7)}.${m.app.expires_at.slice(0, 4)}` : ''}</span></dd>` : ''}
           ${mailOn ? `<dt>${esc(T('Empfänger'))}</dt><dd>${m.total}${m.status === 'sendet' && m.wait && m.wait.waiting ? ` · ${m.sent} ${esc(T('zugestellt'))} · <b>${m.wait.waiting} ${esc(T('warten'))}</b>${m.wait.next_try ? ` (${esc(T('nächster Versuch'))} ${atT(m.wait.next_try)})` : ''}${m.failed ? `, <b style="color:var(--red)">${m.failed} ${esc(T('fehlgeschlagen'))}</b>` : ''}<div class="ml-prog"><i style="width:${m.rcpt.length ? Math.round(done / m.rcpt.length * 100) : 0}%"></i></div><span class="muted s">${esc(T('Der Mailserver hat vorübergehend abgelehnt. Clubwerk versucht es von selbst noch einmal.'))}</span>` : m.status === 'sendet' ? ` · ${esc(T('wird gesendet'))} (${done}/${m.rcpt.length})<div class="ml-prog"><i style="width:${m.rcpt.length ? Math.round(done / m.rcpt.length * 100) : 0}%"></i></div>` : ` · ${m.sent} ${esc(T('zugestellt'))}${m.failed ? `, <b style="color:var(--red)">${m.failed} ${esc(T('fehlgeschlagen'))}</b>` : ''}`}</dd>` : ''}
           ${m.files.length ? `<dt>${esc(T('Anhänge'))}</dt><dd style="display:flex;flex-wrap:wrap;gap:6px">${m.files.map(f => `<a class="ml-file" href="api/admin/mail/messages/${m.id}/files/${encodeURIComponent(f.id)}" download translate="no"><b>${SV_CLIP}${esc(f.name)}</b><small>${kb(f.size)}</small></a>`).join('')}</dd>` : ''}</dl>
-        <div class="ml-view" translate="no">${m.html}${m.signature_html ? `<div style="margin-top:20px">${m.signature_html}</div>` : ''}</div>
+        ${m.mailHtml ? mailFrame(m.mailHtml) : `<div class="ml-view" translate="no">${m.html}${m.signature_html ? `<div style="margin-top:20px">${m.signature_html}</div>` : ''}</div>`}
         ${m.poll ? pollHtml(m.poll) : ''}
         ${m.app && m.reach ? `<h3 style="margin:18px 0 8px">${esc(T('Wer wurde erreicht'))}</h3>
         <div class="ml-rc"><table class="tbl kompakt"><tr><th>${esc(T('Name'))}</th><th>${esc(T('Erreicht über'))}</th></tr>${m.reach.map(r => `<tr><td translate="no">${esc(window.CWNames.lastFirst(r.name))}</td><td>${r.reached ? esc(r.ways.map(w => T(w)).join(' · ')) : `<span class="pill r">${esc(T('nicht erreichbar'))}</span>`} <span class="muted s">${esc(r.note ? T(r.note) : '')}</span></td></tr>`).join('')}</table></div>` : ''}

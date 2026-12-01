@@ -40,14 +40,17 @@ function body(text) {
 /**
  * render({ subject, text, card }) → { html, attachments }
  * card: { title, rows: [[k, v]], button: { label, url } | true (= Mitglieder-App) }
+ * htmlBody: fertiges HTML (selbst geschriebene Rundmail) – kommt unverändert in denselben Rahmen; footer: eigener Fußtext (mit {0} für den Vereinsnamen)
+ * preview: Logo als data:-Bild statt cid (für die Vorschau im Browser)
  */
-function render({ subject, text, card, preheader }) {
+function render({ subject, text = undefined, card = undefined, preheader = undefined, htmlBody = undefined, footer = undefined, preview = false, lang = undefined }) {
   const c = require('./theme').vars(color(), '', 'light').brand, soft = tint(color(), 0.9), line = tint(color(), 0.8), club = getSetting('club_name', 'Verein');   // Knöpfe und Kopf mit weißer Schrift: kontrastgesicherte Vereinsfarbe (auch bei hellem Gelb lesbar)
   const lg = logo();
-  const att = lg ? [{ filename: `logo.${lg.ext}`, content: lg.content, contentType: lg.contentType, cid: 'vereinslogo@clubwerk', contentDisposition: 'inline' }] : [];
+  const logoSrc = lg && preview ? `data:${lg.contentType};base64,${lg.content.toString('base64')}` : 'cid:vereinslogo@clubwerk';
+  const att = preview ? [] : lg ? [{ filename: `logo.${lg.ext}`, content: lg.content, contentType: lg.contentType, cid: 'vereinslogo@clubwerk', contentDisposition: 'inline' }] : [];
   const initials = club.split(/\s+/).filter(w => /^[A-ZÄÖÜ]/.test(w)).map(w => w[0]).slice(0, 2).join('') || club.slice(0, 2).toUpperCase();
   const head = `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-      <td style="vertical-align:middle;padding-right:12px;">${lg ? `<img src="cid:vereinslogo@clubwerk" width="${logoWidth(lg)}" height="40" alt="" style="display:block;width:${logoWidth(lg)}px;height:40px;border:0;">`
+      <td style="vertical-align:middle;padding-right:12px;">${lg ? `<img src="${logoSrc}" width="${logoWidth(lg)}" height="40" alt="" style="display:block;width:${logoWidth(lg)}px;height:40px;border:0;">`
         : `<div style="width:40px;height:40px;border-radius:10px;background:${c};color:#ffffff;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;line-height:40px;text-align:center;">${esc(initials)}</div>`}</td>
       <td style="vertical-align:middle;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;font-weight:700;line-height:1.3;color:#1f2723;">${esc(club)}</td></tr></table>`;
   const heading = (card && card.heading) || String(subject || '').replace(new RegExp(`\\s+[–-]\\s+${club.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '');
@@ -80,7 +83,8 @@ function render({ subject, text, card, preheader }) {
     : btn && /^https?:\/\//i.test(String(btn.url || '')) ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 6px;"><tr>
       <td style="border-radius:10px;background:${c};"><a href="${esc(btn.url)}" style="display:inline-block;padding:12px 20px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;line-height:1;color:#ffffff;text-decoration:none;border-radius:10px;">${esc(btn.label || 'Öffnen')}</a></td></tr></table>` : '';
   const pre = preheader || (card && card.title) || '';
-  const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(subject)}</title></head>
+  const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(subject)}</title>
+<style>.cw-user p{margin:0 0 14px}.cw-user h2{font-size:18px;margin:18px 0 8px}.cw-user h3{font-size:16px;margin:16px 0 6px}.cw-user ul,.cw-user ol{margin:0 0 14px;padding-left:22px}.cw-user blockquote{margin:0 0 14px;padding:2px 0 2px 14px;border-left:3px solid ${line};color:#5b6660}.cw-user hr{border:0;border-top:1px solid #edf1ef;margin:16px 0}.cw-user a{color:${c}}.cw-user img{max-width:100%;height:auto}.cw-user table{max-width:100%}.cw-user pre{white-space:pre-wrap}</style></head>
 <body style="margin:0;padding:0;background:#f2f4f3;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 ${pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(pre)}</div>` : ''}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f4f3;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"><tr><td align="center" style="padding:24px 12px;">
@@ -89,10 +93,11 @@ ${pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc
     <tr><td style="padding:22px 26px 6px;">${head}</td></tr>
     <tr><td style="padding:14px 26px 22px;"><div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;font-weight:700;line-height:1.3;color:#1f2723;margin:0 0 14px;">${esc(heading)}</div>
       <div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">${(() => { const top = wide && card.buttonTop;   // breiter Knopf gleich nach der Anrede
-        const main = card && (card.before != null || card.after != null) ? body(card.before) + (top ? btnHtml : '') + stepsHtml + cardHtml + body(card.after) : stepsHtml + cardHtml + body(text);
+        const main = htmlBody != null ? `<div class="cw-user" style="font-size:15px;line-height:1.55;color:#1f2723;overflow-wrap:anywhere;word-break:break-word;">${htmlBody}</div>`
+          : card && (card.before != null || card.after != null) ? body(card.before) + (top ? btnHtml : '') + stepsHtml + cardHtml + body(card.after) : stepsHtml + cardHtml + body(text);
         return top ? main : main.includes('<!--SIG-->') ? main.replace('<!--SIG-->', btnHtml) : main + btnHtml; })()}</div></td></tr>
     <tr><td style="padding:18px 26px 22px;border-top:1px solid #edf1ef;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;font-weight:400;line-height:1.5;color:#8a948f;">
-      Diese Nachricht wurde automatisch von ${esc(club)} verschickt.</td></tr>
+      ${esc(require('./i18n').tr(footer || 'Diese Nachricht wurde automatisch von {0} verschickt.', lang)).split('{0}').join(esc(club))}</td></tr>
   </table>
 </td></tr></table></body></html>`;
   return { html, attachments: att };

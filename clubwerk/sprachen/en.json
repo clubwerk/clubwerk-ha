@@ -3612,6 +3612,8 @@
   "Diese Mitglieder haben in der Mitgliederverwaltung eine Schlüsselnummer. Sie werden als „übernommen, ohne Protokoll“ geführt – das Protokoll holst du später mit einem Klick nach.": "These members have a key number in Member management. They are kept as “taken over, no record” – you can catch up the record later with one click.",
   "Diese Nachricht gibt es nicht (mehr).": "This message no longer exists.",
   "Diese Nachricht wurde automatisch von {0} verschickt.": "This message was sent automatically by {0}.",
+  "Diese Nachricht wurde von {0} verschickt.": "This message was sent by {0}.",
+  "Vorschau der E-Mail": "Email preview",
   "Diese PIN ist zu leicht zu erraten (z. B. 1111 oder 1234) – bitte eine andere wählen.": "This PIN is too easy to guess (e.g. 1111 or 1234) – please choose another one.",
   "Diese Person hat kein Recht für Mängel.": "This person does not have the Faults permission.",
   "Diese Person hat kein Recht für den Mängelmelder.": "This person does not have the Fault reports permission.",

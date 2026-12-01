@@ -279,7 +279,7 @@ Von oben nach unten:
 - **Betreff** und **Text** mit Werkzeugleiste: fett, kursiv, unterstrichen, Überschriften, Listen, Zitat, Trennlinie, Link. **Platzhalter …** fügt zum Beispiel die Briefanrede oder den Vornamen ein, die für jeden Empfänger ersetzt werden. **Vorlage …** setzt eine gespeicherte Vorlage ein.
 - **＋ Datei anhängen** oder Dateien hineinziehen: bis 10 MB je Datei, insgesamt 20 MB. In der Mitglieder-App öffnen Bilder und PDFs im Vollbild direkt in der App: PDFs mit allen Seiten untereinander, mit Zwei-Finger-Zoom, Doppeltippen und „+“/„–“, dazu der Knopf „Teilen/Sichern“. Andere Dateien gehen über das Teilen-Menü des Handys.
 - **＋ Umfrage anhängen** (nur mit „In der Mitglieder-App“): Frage, 2 bis 10 Antworten, **Ergebnis für Mitglieder** (nach der eigenen Stimme, erst nach dem Ende oder nie), **Ende** (leer = bis ihr sie beendet), **mehrere Antworten erlaubt** und **anonym**. Abgestimmt wird in der App, jedes Mitglied hat eine Stimme und kann sie bis zum Ende ändern. Anonym heißt: Niemand in Clubwerk sieht, wer was gewählt hat – auch nicht die Verwaltung. Für geheime Wahlen nach Satzung ist das kein Ersatz.
-- Unten: **Als Vorlage speichern**, **Verwerfen**, **Vorschau** („So sieht es bei … aus“) und **Senden …**. Vor dem Senden fragt Clubwerk mit der Zahl der Empfänger nach.
+- Unten: **Als Vorlage speichern**, **Verwerfen**, **Vorschau** („So sieht es bei … aus“) und **Senden …**. Vor dem Senden fragt Clubwerk mit der Zahl der Empfänger nach. Die E-Mail kommt im selben Rahmen an wie alle Mails von Clubwerk (Logo, Vereinsfarbe, Fußzeile); euer Text bleibt darin unverändert, und die Vorschau sowie „Gesendet“ zeigen genau diesen Rahmen.
 
 Die Nachricht wird beim Schreiben automatisch als Entwurf gespeichert.
 

@@ -4,6 +4,10 @@
 
 ### Behoben
 - Vereinslogo: Ein SVG-Logo ohne feste Größe erschien in E-Mails und PDFs (Rechnungen, Beitrittserklärung) nur als Ausschnitt, oft als halber Ring. Das Logo wird jetzt vollständig und ohne leere Ränder gezeichnet; das App-Symbol nutzt dieselbe Zeichnung.
+## 2026.12.1
+
+### Verbessert
+- E-Mail: Selbst geschriebene Rundmails kommen im selben Rahmen an wie alle anderen Mails von Clubwerk (Logo, Vereinsfarbe, Fußzeile). Der Text bleibt unverändert; die Vorschau und „Gesendet“ zeigen den Rahmen ebenfalls. Auch die Fußzeile der Systemmails erscheint nun in der gewählten Sprache.
 
 ## 2026.11.67
 

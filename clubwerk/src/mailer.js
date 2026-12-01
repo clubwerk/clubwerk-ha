@@ -114,8 +114,8 @@ function toText(html) {
 }
 const sigBlock = sig => (sig ? `<div style="margin-top:20px">${sig}</div>` : '');
 const plainLen = html => toText(html).replace(/\s+/g, '').length;
-/** Mail-Hülle: schlicht, gut lesbar in allen Programmen */
-const wrap = body => `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;background:#ffffff"><div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#1d1f1e;max-width:640px;padding:16px">${body}</div></body></html>`;
+/** Mail-Hülle: derselbe Rahmen wie bei den System-Mails (Logo, Vereinsfarbe, Fußtext), der Inhalt bleibt unverändert */
+const frame = (subject, body, preview) => require('./mailtpl').render({ subject, htmlBody: body, footer: 'Diese Nachricht wurde von {0} verschickt.', lang: require('./i18n').clubLang(), preview });
 
 /* ---------- Empfänger ---------- */
 const hasMv = () => {
@@ -378,7 +378,8 @@ async function work(id) {
         const v = r.via === '__kopie' ? vars({ name: m.from_name, email: r.email }) : vars({ ...r, person: r.member_id ? all.get(r.member_id) : null });
         const subject = (r.via === '__kopie' ? '[Kopie] ' : '') + fillText(m.subject, v);
         const body = fillHtml(m.html, v) + sigBlock(m.signature_html);
-        await sess.send({ to: r.email, replyTo: m.reply_to || undefined, fromName: m.from_name ? `${m.from_name} · ${club()}` : club(), subject, html: wrap(body), text: toText(body), attachments: files, raw: true });
+        const fr = frame(subject, body);
+        await sess.send({ to: r.email, replyTo: m.reply_to || undefined, fromName: m.from_name ? `${m.from_name} · ${club()}` : club(), subject, html: fr.html, text: toText(body), attachments: [...files, ...fr.attachments], raw: true });
         upd.run('ok', null, now(), r.id); streak = 0; limitTries = 0;
       } catch (e) {
         if (!mail.temporary(e)) { upd.run('fehler', String(e.message || e).slice(0, 300), now(), r.id); streak = 0; }
@@ -584,7 +585,7 @@ function routes(admin, { need, bad }) {
     const m = db.prepare('SELECT * FROM mail_message WHERE id = ?').get(parseInt(req.params.id, 10));
     if (!visible(req, m)) return bad(res, 'Nicht gefunden.', 404);
     const rcpt = m.status === 'entwurf' ? [] : db.prepare("SELECT name, email, via, status, error, sent_at, member_id, next_try, tries FROM mail_recipient WHERE message_id = ? AND COALESCE(via, '') != '__kopie' ORDER BY id").all(m.id);
-    res.json({ ...out(m), rcpt: rcpt.map(({ member_id, ...r }) => (m.art ? { ...r, person: Boolean(member_id) } : r)), waiting: rcpt.filter(r => r.status === 'wartet').length, wait: waitOf(m.id), ...(m.status === 'entwurf' ? {} : { reach: reachOf(m, rcpt), app: appStats(m) }) });
+    res.json({ ...out(m), ...(m.art || m.status === 'entwurf' || !cleanChannels(m.channels).includes('mail') ? {} : { mailHtml: frame(m.subject, m.html + sigBlock(m.signature_html), true).html }), rcpt: rcpt.map(({ member_id, ...r }) => (m.art ? { ...r, person: Boolean(member_id) } : r)), waiting: rcpt.filter(r => r.status === 'wartet').length, wait: waitOf(m.id), ...(m.status === 'entwurf' ? {} : { reach: reachOf(m, rcpt), app: appStats(m) }) });
   });
 
   entwurfRouten({ admin, bad, draftOf, P, visible });
@@ -705,6 +706,7 @@ function versandRouten({ admin, bad, draftOf, mine, P, visible }) {
     const mailOn = ch.includes('mail'), first = r.rcpt[0];
     const firstApp = !first && r.app[0] ? { name: r.app[0].name, email: '', person: everyone().find(p => p.id === r.app[0].member_id) || null } : null;   // nur App: Beispiel mit dem ersten Mitglied
     const v = first ? vars(first) : firstApp ? vars(firstApp) : vars({ name: '', email: '' });
+    const subjT = fillText(m.subject, v), bodyH = fillHtml(m.html, v) + sigBlock(me.signature);
     const paired = pairedIds(), subs = new Set(db.prepare('SELECT DISTINCT member_id FROM push_subs').all().map(x => x.member_id));
     const push = require('./push');
     res.json({ count: mailOn ? r.rcpt.length : 0, without: mailOn ? r.without.slice(0, 100) : [], withoutCount: mailOn ? r.without.length : 0, bad: mailOn ? r.bad : [], errors: errs, channels: ch,
@@ -712,7 +714,7 @@ function versandRouten({ admin, bad, draftOf, mine, P, visible }) {
       app: ch.includes('app') ? { count: r.app.length, noDevice: r.app.filter(x => !paired.has(x.member_id)).length, push: ch.includes('push') ? r.app.filter(x => subs.has(x.member_id)).length : null, pushOn: push.enabled(PUSH_KEY),
         keepMonths: m.pinned ? null : (m.keep_months || keepDefault()), pinned: Boolean(m.pinned) } : null,
       from: `${me.name ? me.name + ' · ' : ''}${club()} <${mail.config().from || '–'}>`, reply_to: me.reply_to,
-      sample: { to: first ? first.email : '', who: first ? first.email : firstApp ? firstApp.name : '', subject: fillText(m.subject, v), html: fillHtml(m.html, v) + sigBlock(me.signature) }, ready: mailOn ? mail.ready() : true });
+      sample: { to: first ? first.email : '', who: first ? first.email : firstApp ? firstApp.name : '', subject: subjT, html: bodyH, ...(mailOn ? { mailHtml: frame(subjT, bodyH, true).html } : {}) }, ready: mailOn ? mail.ready() : true });
   });
   admin.post('/mail/drafts/:id/send', P, (req, res) => {
     const m = draftOf(req, res); if (!m) return;
