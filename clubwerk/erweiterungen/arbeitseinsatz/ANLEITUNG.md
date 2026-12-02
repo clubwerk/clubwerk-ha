@@ -139,7 +139,7 @@ Die oberste Karte enthält Einsätze ohne festen Termin, vor allem den **Thekend
 | Dienst | Einzelner Dienst |
 | Sonstiges | Alles andere, das Stunden zählt |
 
-Die weiteren Felder: **Titel**, **Datum**, **Von** und **Bis**, **Ort / Treffpunkt**, **Helfer gesucht** (leer = beliebig), **Hinweis** (z. B. „Arbeitshandschuhe mitbringen“) und der Haken **Aktiv**. Mit **Dauerhaft** (nicht bei Terminen) wird daraus ein ganzjähriger Einsatz wie der Thekendienst; Datum und Zeit entfallen. Mit **Wöchentlich wiederholen** legt ihr gleich mehrere Wochen auf einmal an.
+Die weiteren Felder: **Titel**, **Datum**, **Von** und **Bis**, **Ort / Treffpunkt**, **Helfer gesucht** (leer = beliebig), **Hinweis** (z. B. „Arbeitshandschuhe mitbringen“) und der Haken **Aktiv**. Mit **Dauerhaft** (nicht bei Terminen) wird daraus ein ganzjähriger Einsatz wie der Thekendienst; Datum und Zeit entfallen. Mit **Wiederholen (Wochen)** legt ihr gleich mehrere Wochen auf einmal an (je eine Woche später).
 
 ![Das Fenster „Neuer Einsatz“.](bild: seite=aw-einsaetze; klick=#evNew; ziel=dialog)
 
@@ -215,6 +215,25 @@ Die Zeile eines Termins zeigt statt der Helfer die Zahl der **Zusagen** (mit Per
 - **Ohne Antwort erinnern** schickt allen Eingeladenen ohne Antwort eine Benachrichtigung (Push) und, wer eine E-Mail-Adresse hat, eine Erinnerungs-Mail mit den Knöpfen „Ich komme“ und „Ich komme nicht“ (der Link aus der Einladung gilt weiter). Am Tag der Antwortfrist erinnert Clubwerk von selbst auf demselben Weg. Der Knopf ist grau, wenn alle geantwortet haben oder der Termin deaktiviert ist.
 
 > Mitglieder sehen in der App nur die Zahl der Zusagen (wenn eingeschaltet) und was schon mitgebracht wird, nie Namen. Absagen sieht nur die Verwaltung.
+
+#### Termin und Vereinskalender
+
+Steht ein Termin auch im Kalender der Homepage (Einstellungen › Kalender der Homepage), sähen Mitglieder ihn in der App sonst doppelt: einmal mit Zu- und Absage, einmal im Vereinskalender. Verknüpft ihr beide, steht in der App nur noch der Termin mit Zu- und Absage – unter „Termine“, in „Für mich“ (Als Nächstes) und beim Antippen. Das gilt für alle, die zum Termin eingeladen sind; wer nicht eingeladen ist oder wenn der Termin deaktiviert ist, sieht weiter den Eintrag des Vereinskalenders.
+
+![Die Karte „Aus dem Vereinskalender“ unter den kommenden Terminen.](bild: seite=aw-termine; ziel=#awKal)
+
+- **Aus dem Vereinskalender:** Unter den kommenden Terminen stehen die nächsten Einträge der Homepage, die noch kein Termin sind. **Als Termin mit Zusage übernehmen** öffnet das Fenster „Neuer Termin“, schon ausgefüllt mit Titel, Datum, Von, Bis, Ort und der Beschreibung als Hinweis. Ergänzt Antwortfrist, Mitbringliste und Eingeladene und speichert – der Termin ist dann mit dem Eintrag verknüpft.
+- **Gleicher Eintrag im Vereinskalender:** Im Fenster eines Termins wählt ihr den passenden Eintrag aus allen Einträgen am selben Tag; Clubwerk setzt den passendsten (ähnlicher Titel, ähnliche Uhrzeit) als „Vorschlag:“ nach oben. „nicht verknüpft“ löst die Verknüpfung. Ohne Abo-Link oder ohne Einträge an dem Tag gibt es das Feld nicht. Ein Eintrag gehört immer nur zu einem Termin.
+- **Hinweise in der Zeile des Termins:** „Steht auch im Vereinskalender (…) – verknüpfen?“ erscheint, wenn am selben Tag ein freier Eintrag mit ähnlichem Titel liegt; **Verknüpfen …** öffnet das Fenster mit dem Vorschlag. Ein verknüpfter Termin trägt das Schild „im Vereinskalender“.
+
+![Hinweise in der Zeile eines Termins: geändert, nicht mehr im Vereinskalender, Vorschlag zum Verknüpfen.](bild: seite=aw-termine; ziel=.card:has(.aw-cal))
+
+- **Im Vereinskalender geändert:** Ändert die Homepage Datum, Beginn, Ende oder Ort eines verknüpften Eintrags, zeigt die Zeile, was jetzt dort steht („Beginn 19:00 statt 18:30“). Clubwerk ändert den Termin nicht von selbst: **Übernehmen** setzt die neuen Werte in den Termin, **Nicht übernehmen** lässt ihn, wie er ist, und blendet den Hinweis aus.
+- **Nicht mehr im Vereinskalender:** Verschwindet der Eintrag von der Homepage, bleibt der Termin mit allen Antworten. **Verknüpfung lösen** nimmt den Hinweis weg.
+
+![Das Fenster eines Termins mit dem Feld „Gleicher Eintrag im Vereinskalender“.](bild: seite=aw-termine; klick=[data-calv]; ziel=dialog)
+
+Die Verknüpfung hängt an der Kennung des Eintrags im Kalender der Homepage und bleibt über jeden Abruf erhalten. Verknüpfen, Übernehmen und Lösen stehen im Protokoll.
 
 ### Reiter „Aufgaben“ {#aw-aufgaben}
 
@@ -337,6 +356,7 @@ Hat eure Homepage einen Kalender zum Abonnieren (z. B. ein Kalender-Plugin oder 
 - Darunter steht, wann zuletzt abgerufen wurde, wie viele Termine es sind und die nächsten drei. Klappt ein Abruf nicht (Homepage nicht erreichbar, keine Kalenderdatei, Datei größer als 2 MB), steht der Grund in Rot. Die App zeigt dann weiter den letzten Stand.
 - Serientermine, ganztägige und mehrtägige Termine werden erkannt, abgesagte Termine fallen weg.
 - Ist das Feld leer, gibt es keinen Vereinskalender.
+- Steht ein Termin auch im Vereinskalender, verknüpft ihr beide im Reiter „Termine“ (siehe „Termin und Vereinskalender“) – dann erscheint er in der App nur einmal.
 
 #### Einstellungen übertragen
 
@@ -379,7 +399,7 @@ Im Fenster „Ich komme“ wählt man unter **Ich bringe mit (freiwillig)** eine
 
 #### Vereinskalender
 
-Ist unter Einstellungen ein Kalender der Homepage eingetragen, steht im Reiter **Termine** unter den Terminen die Karte **Vereinskalender** mit Datum, Uhrzeit und Ort. Antippen zeigt die Beschreibung. Zu- oder Absagen gibt es hier nicht. Im Fenster übernimmt **In den Kalender** genau diesen Termin in den Kalender des Handys. Das gleiche gibt es unter jedem Termin mit Zu- und Absage.
+Ist unter Einstellungen ein Kalender der Homepage eingetragen, steht im Reiter **Termine** unter den Terminen die Karte **Vereinskalender** mit Datum, Uhrzeit und Ort. Antippen zeigt die Beschreibung. Zu- oder Absagen gibt es hier nicht. Im Fenster übernimmt **In den Kalender** genau diesen Termin in den Kalender des Handys. Das gleiche gibt es unter jedem Termin mit Zu- und Absage. Einträge, die der Verein als Termin mit Zu- und Absage verknüpft hat, stehen hier nicht zusätzlich – nur oben beim Termin.
 
 ![Der Vereinskalender im Reiter „Termine“.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; ziel=#dsKal)
 

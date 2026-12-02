@@ -1,5 +1,13 @@
 # Änderungen
 
+## 2026.12.5
+
+### Neu
+- Dienste & Termine: Termine aus dem Kalender der Homepage lassen sich als Termin mit Zu- und Absage übernehmen. Der Reiter „Termine“ zeigt dafür die kommenden Einträge unter „Aus dem Vereinskalender“; das Fenster „Neuer Termin“ ist schon mit Titel, Datum, Zeit, Ort und Beschreibung ausgefüllt.
+- Dienste & Termine: Bestehende Termine lassen sich mit dem gleichen Eintrag im Vereinskalender verknüpfen (Feld „Gleicher Eintrag im Vereinskalender“, mit Vorschlag). Liegt am selben Tag ein Eintrag mit ähnlichem Titel, schlägt die Zeile des Termins das Verknüpfen vor.
+- Mitglieder-App: Ein verknüpfter Termin steht unter „Termine“ und in „Für mich“ nur noch einmal – mit Zu- und Absage statt zusätzlich als Eintrag im Vereinskalender.
+- Dienste & Termine: Ändert die Homepage Datum, Zeit oder Ort eines verknüpften Eintrags, zeigt die Zeile des Termins die Änderung mit „Übernehmen“; nichts wird von selbst überschrieben. Verschwindet der Eintrag, steht „Nicht mehr im Vereinskalender“ mit „Verknüpfung lösen“ da.
+
 ## 2026.12.4
 
 ### Neu

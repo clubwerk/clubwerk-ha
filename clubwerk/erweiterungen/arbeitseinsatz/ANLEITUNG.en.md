@@ -139,7 +139,7 @@ The top card holds assignments without a fixed date, above all **bar duty**, whi
 | Duty | A single duty |
 | Other | Anything else that counts hours |
 
-The other fields: **Title**, **Date**, **From** and **To**, **Location / meeting point**, **Helpers needed** (empty = any number), **Note** (e.g. “bring work gloves”) and the **Active** tick. With **Permanent** (not for club dates) it becomes an all-year assignment like bar duty; date and time are dropped. With **Repeat weekly** you create several weeks in one go.
+The other fields: **Title**, **Date**, **From** and **To**, **Location / meeting point**, **Helpers needed** (empty = any number), **Note** (e.g. “bring work gloves”) and the **Active** tick. With **Permanent** (not for club dates) it becomes an all-year assignment like bar duty; date and time are dropped. With **Repeat (weeks)** you create several weeks in one go (one week apart each).
 
 ![The “New assignment” window.](bild: seite=aw-einsaetze; klick=#evNew; ziel=dialog)
 
@@ -215,6 +215,25 @@ The row of a club date shows, instead of helpers, the number of **acceptances** 
 - **Remind those without a reply** sends all invited people without a reply a notification (push) and, to those with an email address, a reminder email with the buttons “I’m coming” and “I’m not coming” (the link from the invitation stays valid). On the day of the reply deadline Clubwerk reminds them the same way by itself. The button is grey if everyone has replied or the date is deactivated.
 
 > In the app members only see the number of acceptances (if switched on) and what is already being brought, never names. Only the admin area sees declines.
+
+#### Dates and the club calendar
+
+If a date is also in the website calendar (Settings › Homepage calendar), members would otherwise see it twice in the app: once with accept and decline, once in the club calendar. Link the two and the app shows only the date with accept and decline – under “Dates”, in “For me” (Up next) and when tapped. This applies to everyone invited to the date; anyone not invited, or if the date is deactivated, still sees the club calendar entry.
+
+![The “From the club calendar” card below the upcoming dates.](bild: seite=aw-termine; ziel=#awKal)
+
+- **From the club calendar:** Below the upcoming dates you see the next website entries that are not yet a date. **Take over as date with replies** opens the “New date” window, already filled in with title, date, from, to, place and the description as note. Add the reply deadline, what to bring and who is invited, and save – the date is then linked to the entry.
+- **Same entry in the club calendar:** In a date’s window you choose the matching entry from all entries on the same day; Clubwerk puts the best match (similar title, similar time) at the top as “Suggestion:”. “not linked” removes the link. Without a subscription link, or without entries on that day, the field is not shown. An entry always belongs to one date only.
+- **Notes in the date’s row:** “Also in the club calendar (…) – link it?” appears if there is a free entry with a similar title on the same day; **Link …** opens the window with the suggestion. A linked date carries the label “in the club calendar”.
+
+![Notes in a date’s row: changed, no longer in the club calendar, suggestion to link.](bild: seite=aw-termine; ziel=.card:has(.aw-cal))
+
+- **Changed in the club calendar:** If the website changes the date, start, end or place of a linked entry, the row shows what it says now (“Start 19:00 instead of 18:30”). Clubwerk never changes the date by itself: **Take over** puts the new values into the date, **Don't take over** leaves it as it is and hides the note.
+- **No longer in the club calendar:** If the entry disappears from the website, the date stays with all replies. **Remove link** clears the note.
+
+![A date’s window with the field “Same entry in the club calendar”.](bild: seite=aw-termine; klick=[data-calv]; ziel=dialog)
+
+The link is tied to the entry’s ID in the website calendar and survives every fetch. Linking, taking over and removing a link are recorded in the log.
 
 ### “Tasks” tab {#aw-aufgaben}
 
@@ -337,6 +356,7 @@ If your club website has a calendar to subscribe to (for example a calendar plug
 - Below it you see when it was last fetched, how many dates there are and the next three. If fetching fails (website not reachable, no calendar file, file larger than 2 MB), the reason is shown in red. The app then keeps showing the last state.
 - Recurring, all-day and multi-day dates are recognised; cancelled dates are left out.
 - If the field is empty, there is no club calendar.
+- If a date is also in the club calendar, link the two in the “Dates” tab (see “Dates and the club calendar”) – then it appears only once in the app.
 
 #### Transfer settings
 
@@ -379,7 +399,7 @@ In the “I’m coming” window, choose an item under **I’ll bring (optional)
 
 #### Club calendar
 
-If a homepage calendar is set under Settings, the **Dates** tab shows the card **Club calendar** below the dates, with date, time and place. Tapping shows the description. There is no accepting or declining here. In that window **Add to calendar** puts exactly this date into the phone’s calendar. Every date with accept/decline has the same button.
+If a homepage calendar is set under Settings, the **Dates** tab shows the card **Club calendar** below the dates, with date, time and place. Tapping shows the description. There is no accepting or declining here. In that window **Add to calendar** puts exactly this date into the phone’s calendar. Every date with accept/decline has the same button. Entries the club has linked to a date with accept and decline are not listed here as well – only above with the date.
 
 ![The club calendar in the “Dates” tab.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; ziel=#dsKal)
 

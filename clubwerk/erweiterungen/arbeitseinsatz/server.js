@@ -72,7 +72,10 @@ function activate(ctx) {
     // Termine: Antwortfrist und „Bitte um Antwort“ schon verschickt
     deadline: 'TEXT', asked: 'INTEGER NOT NULL DEFAULT 0',
     // Termine: Zahl der Zusagen in der Mitglieder-App zeigen (bestehende Termine: ja)
-    show_count: 'INTEGER NOT NULL DEFAULT 1' });
+    show_count: 'INTEGER NOT NULL DEFAULT 1',
+    // Termin = Eintrag im Vereinskalender der Homepage: UID des Eintrags, sein Tag und Stand (Zeit, Ort) beim Verknüpfen bzw. letzten Übernehmen
+    ical_uid: 'TEXT', ical_date: 'TEXT', ical_seen: 'TEXT' });
+  db.exec('CREATE INDEX IF NOT EXISTS ix_awe_ical ON aw_event(ical_uid) WHERE ical_uid IS NOT NULL');
   // Antworten auf Termine: bisherige Eintragungen gelten als Zusage mit einer Person
   ctx.addColumns('aw_signup', { answer: "TEXT NOT NULL DEFAULT 'ja'", persons: 'INTEGER NOT NULL DEFAULT 1', note: 'TEXT',
     // Mitbringliste: gewählter Posten und was genau (z. B. „Nudelsalat“) – nur bei einer Zusage
@@ -277,16 +280,20 @@ function activate(ctx) {
   admin.get('/events', P, (req, res) => {
     const past = req.query.past === '1';
     const perm = past && req.query.perm !== '1' ? [] : db.prepare('SELECT * FROM aw_event WHERE permanent = 1 ORDER BY cancelled, title COLLATE NOCASE').all();
-    res.json([...perm, ...db.prepare(`SELECT * FROM aw_event WHERE permanent = 0 AND plan_id IS NULL AND ${past ? 'date < ?' : 'date >= ?'} ORDER BY date ${past ? 'DESC' : 'ASC'}, start LIMIT 200`).all(today())].map((c => e => eventRow(e, c))(inv.cache())));
+    const ix = calIndex();   // Vereinskalender: Zustand der Verknüpfung und Vorschlag je Termin (ohne Abo-Link leer)
+    res.json([...perm, ...db.prepare(`SELECT * FROM aw_event WHERE permanent = 0 AND plan_id IS NULL AND ${past ? 'date < ?' : 'date >= ?'} ORDER BY date ${past ? 'DESC' : 'ASC'}, start LIMIT 200`).all(today())]
+      .map((c => e => { const { ical_seen, ...x } = eventRow(e, c); void ical_seen; return e.kind !== 'termin' ? x : { ...x, ical: calState(e, ix), ical_hint: calHint(e, ix) }; })(inv.cache())));
   });
   admin.post('/events', P, ar(async (req, res) => {
     const r = evInput({ ...(req.body || {}), ...((req.body || {}).permanent && !isDate((req.body || {}).date) ? { date: today() } : {}) }); if (r.error) return bad(res, r.error);
     const br = bringInput((req.body || {}).bring); if (br.error) return bad(res, br.error);
+    const cal = r.v.kind === 'termin' ? calInput((req.body || {}).ical, 0) : { keep: true }; if (cal.error) return bad(res, cal.error);
     const repeat = Math.max(0, Math.min(52, int((req.body || {}).repeat_weeks)));
     const ids = [];
     const perm = (req.body || {}).permanent && r.v.kind !== 'termin' ? 1 : 0;
     for (let i = 0; i <= (perm ? 0 : repeat); i++) { const v = { ...r.v, date: addDays(r.v.date, 7 * i), cancelled: (req.body || {}).active === false ? 1 : 0, permanent: perm }; const k = Object.keys(v); ids.push(Number(db.prepare(`INSERT INTO aw_event(${k.join(',')}, created_by) VALUES (${k.map(() => '?').join(',')}, ?)`).run(...k.map(x => v[x]), uname(req)).lastInsertRowid)); }
     if (r.v.kind === 'termin' && br.v && br.v.length) for (const id of ids) saveBring(id, br.v.map(x => ({ ...x, id: null })));
+    if (cal.v) { calSet(ids[0], cal.v); ctx.audit(req.user, 'Termin mit dem Vereinskalender verknüpft', `${r.v.title} ${deD(r.v.date)} = ${cal.v.title} ${deD(cal.v.date)}`); }   // bei Wiederholung nur der erste
     ctx.audit(req.user, `${KIND[r.v.kind]} angelegt`, `${r.v.title} ${deD(r.v.date)}${repeat ? ` (+${repeat} Wochen)` : ''}${r.v.kind === 'termin' && br.v && br.v.length ? ` · Mitbringliste: ${bringText(br.v).join(', ')}` : ''}`);
     // gleich einladen (Push bzw. E-Mail mit Antwort-Link): invite = true (Standardtext) oder { mode, subject, text }
     const iv = (req.body || {}).invite;
@@ -303,14 +310,17 @@ function activate(ctx) {
     const off = b.active !== undefined ? !b.active : b.cancelled !== undefined ? Boolean(b.cancelled) : Boolean(e.cancelled);
     const perm = r.v.kind === 'termin' ? 0 : b.permanent !== undefined ? (b.permanent ? 1 : 0) : e.permanent;
     const br = bringInput(b.bring); if (br.error) return bad(res, br.error);
+    const cal = r.v.kind === 'termin' ? calInput(b.ical, e.id) : { v: null }; if (cal.error) return bad(res, cal.error);
     const before = { ...e, date: deD(e.date), deadline: e.deadline ? deD(e.deadline) : null, bring: e.kind === 'termin' ? bringText(bringOf(e.id)) : [], invite: inv.specLabel(e.invite) };
     try {
       db.transaction(() => {
         if (e.kind === 'termin' && r.v.kind !== 'termin') { db.prepare("DELETE FROM aw_signup WHERE event_id = ? AND answer = 'nein'").run(e.id); dropBring(e.id); inv.dropEvent(e.id); }   // Absagen und Mitbringliste gibt es nur bei Terminen
         if (r.v.kind === 'termin' && br.v) saveBring(e.id, br.v);
         db.prepare(`UPDATE aw_event SET ${k.map(x => `${x} = ?`).join(', ')}, cancelled = ?, permanent = ? WHERE id = ?`).run(...k.map(x => r.v[x]), off ? 1 : 0, perm, e.id);
+        if (!cal.keep && (cal.v ? !(e.ical_uid === cal.v.uid && e.ical_date === cal.v.date) : e.ical_uid)) calSet(e.id, cal.v);   // neu verknüpft, gewechselt oder gelöst (gleicher Eintrag: Stand bleibt)
       })();
     } catch (x) { if (x.status) return bad(res, x.message); throw x; }
+    if (!cal.keep && (cal.v ? !(e.ical_uid === cal.v.uid && e.ical_date === cal.v.date) : e.ical_uid)) ctx.audit(req.user, cal.v ? 'Termin mit dem Vereinskalender verknüpft' : 'Termin: Verknüpfung mit dem Vereinskalender gelöst', `${r.v.title} ${deD(r.v.date)}${cal.v ? ` = ${cal.v.title} ${deD(cal.v.date)}` : ''}`);
     if (r.v.kind === 'termin') { const d = ctx.auditDiff(EV_LABELS, before, { ...r.v, date: deD(r.v.date), deadline: r.v.deadline ? deD(r.v.deadline) : null, bring: bringText(bringOf(e.id)), invite: inv.specLabel(r.v.invite) }); if (d) ctx.audit(req.user, 'Termin geändert', `${e.title} ${deD(e.date)}: ${d}`); }
     res.json({ ok: true });
   });
@@ -585,6 +595,8 @@ function activate(ctx) {
      Klappt ein Abruf nicht, bleibt der letzte Stand. Beispieladressen (…example…) und die Demo-Kopie rufen nichts ab. */
   const ical = ctx.require('./ical');
   const ICAL_MAX = 2 * 1024 * 1024;
+  const icalUid = e => e.uid || 'cw-' + require('crypto').createHash('sha1').update([e.date, e.title].join('|')).digest('hex').slice(0, 16);   // Einträge ohne UID: Tag und Titel
+  for (const r of db.prepare("SELECT id, date, title FROM aw_ical WHERE uid IS NULL OR uid = ''").all()) db.prepare('UPDATE aw_ical SET uid = ? WHERE id = ?').run(icalUid(r), r.id);   // gespeichert vor der Verknüpfung mit Terminen
   const aussen = ctx.require('./aussenabruf');
   const icalUrl = v => { const u = String(v || '').trim().replace(/^webcal:\/\//i, 'https://'); return !u ? '' : /^https?:\/\/[^\s/?#]+[^\s]*$/i.test(u) && u.length <= 500 ? u : null; };
   const icalHost = u => { try { return new URL(u).hostname.toLowerCase(); } catch (e) { return ''; } };
@@ -606,7 +618,7 @@ function activate(ctx) {
         db.transaction(() => {
           db.prepare('DELETE FROM aw_ical').run();
           const ins = db.prepare('INSERT INTO aw_ical(uid, date, start, end_date, end, title, place, note) VALUES (?,?,?,?,?,?,?,?)');
-          for (const e of list) ins.run(e.uid, e.date, e.start || null, e.end_date || null, e.end || null, e.title, e.place || null, e.note || null);
+          for (const e of list) ins.run(icalUid(e), e.date, e.start || null, e.end_date || null, e.end || null, e.title, e.place || null, e.note || null);
         })();
         SET('ical_ok', JSON.stringify({ at: nowTs(), n: list.length })); SET('ical_err', 'null');
       } catch (e) {
@@ -631,7 +643,95 @@ function activate(ctx) {
     res.json({ url: u, sample: icalSample(u), ...(u ? await icalSync() : icalState()) });
   }));
   admin.post('/ical/sync', P, rateLimit('awical', 10, 60000), ar(async (req, res) => res.json({ url: S('ical_url'), sample: icalSample(S('ical_url')), ...(await icalSync()) })));
-  const icalList = (from, to, max) => db.prepare('SELECT date, start, end_date, end, title, place, note FROM aw_ical WHERE COALESCE(end_date, date) >= ? AND date <= ? ORDER BY date, start IS NOT NULL, start, title LIMIT ?').all(from, to, max);
+  const icalList = (from, to, max) => db.prepare('SELECT id, uid, date, start, end_date, end, title, place, note FROM aw_ical WHERE COALESCE(end_date, date) >= ? AND date <= ? ORDER BY date, start IS NOT NULL, start, title LIMIT ?').all(from, to, max);
+
+  /* ---------------------------------------------------------------- Vereinskalender ↔ Termin mit Zusage
+     Steht ein Termin auch im Kalender der Homepage, verknüpft die Verwaltung beide (UID des Kalendereintrags, stabil über Abrufe; bei Serien zusätzlich der Tag).
+     Die App zeigt einen verknüpften Eintrag dann nicht zusätzlich – der Termin mit Zusage steht an seiner Stelle. Ändert die Homepage Datum, Zeit oder Ort,
+     zeigt die Verwaltung einen Hinweis; überschrieben wird nur auf Knopfdruck. Ohne Abo-Link gibt es weder Auswahl noch Hinweise. */
+  const icalOn = () => Boolean(S('ical_url'));
+  const CAL_KEYS = ['date', 'start', 'end', 'place'];
+  const calSnap = r => JSON.stringify({ start: r.start || '', end: r.end || '', place: r.place || '' });   // Tag steht in ical_date (so verschiebt ihn auch die Demo mit)
+  /** passende Zeile zu einer UID: die am gemerkten Tag; nur eine Zeile (Eintrag verlegt) zählt, solange der gemerkte Tag nicht vorbei ist –
+      sonst wäre es bei einer Serie schon der nächste Tag (Vergangenes ruft Clubwerk nicht ab) */
+  const calPick = (rows, date) => (!rows || !rows.length ? null : rows.find(r => r.date === date) || (rows.length === 1 && date >= today() ? rows[0] : null));
+  /** Kalenderzeilen nach UID und die Zeilen, die schon an einem Termin hängen (eine Abfrage je Tabelle) */
+  function calIndex() {
+    const rows = icalOn() ? db.prepare('SELECT id, uid, date, start, end_date, end, title, place, note FROM aw_ical ORDER BY date, start').all() : [];
+    const byUid = new Map(); for (const r of rows) { if (!byUid.has(r.uid)) byUid.set(r.uid, []); byUid.get(r.uid).push(r); }
+    const linked = rows.length ? db.prepare("SELECT * FROM aw_event WHERE ical_uid IN (SELECT uid FROM aw_ical) AND kind = 'termin'").all() : [];
+    const taken = new Map();   // aw_ical.id → Termin
+    for (const e of linked) { const r = calPick(byUid.get(e.ical_uid), e.ical_date); if (r && !taken.has(r.id)) taken.set(r.id, e); }
+    return { rows, byUid, taken };
+  }
+  /* Ähnlichkeit zweier Titel (Buchstabenpaare, ohne Groß-/Kleinschreibung und Akzente; enthält einer den anderen = gleich) */
+  const normT = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
+  const titleSim = (a, b) => {
+    const x = normT(a), y = normT(b); if (!x || !y) return 0; if (x === y || (x.length >= 4 && y.includes(x)) || (y.length >= 4 && x.includes(y))) return 1;
+    const g = t => { const o = new Set(); for (let i = 0; i < t.length - 1; i++) o.add(t.slice(i, i + 2)); return o; }, A = g(x), B = g(y);
+    let n = 0; for (const p of A) if (B.has(p)) n++; return A.size + B.size ? 2 * n / (A.size + B.size) : 0;
+  };
+  const SIM = 0.5;   // ab hier gilt ein Titel als ähnlich
+  const toMin = t => (isTime(t) ? +t.slice(0, 2) * 60 + +t.slice(3) : null);
+  const calScore = (e, r) => { const a = toMin(e.start), b = toMin(r.start); return titleSim(e.title, r.title) + (a != null && b != null ? (a === b ? 0.3 : Math.abs(a - b) <= 60 ? 0.15 : 0) : 0); };
+  const onDay = (r, day) => r.date === day || (r.date < day && (r.end_date || r.date) >= day);
+  /** Zustand der Verknüpfung für die Termin-Zeile: ok | geaendert (mit den Feldern, die sich gegenüber dem Termin unterscheiden) | weg */
+  function calState(e, ix) {
+    if (!e.ical_uid || !icalOn()) return null;
+    const r = calPick(ix.byUid.get(e.ical_uid), e.ical_date);
+    if (!r) return { state: e.date < today() || (e.ical_date || '') < today() ? 'ok' : 'weg' };   // Vergangenes ruft Clubwerk nicht mehr ab
+    let seen = {}; try { seen = JSON.parse(e.ical_seen || '{}') || {}; } catch (x) { seen = {}; }   // kaputter Stand: alles gilt als geändert
+    seen.date = e.ical_date;
+    const changes = CAL_KEYS.filter(k => String(r[k] || '') !== String(seen[k] == null ? '' : seen[k]) && String(r[k] || '') !== String(e[k] || '')).map(k => ({ k, now: r[k] || '', was: e[k] || '' }));
+    return { state: changes.length ? 'geaendert' : 'ok', title: r.title, changes };
+  }
+  /** Vorschlag für einen unverknüpften Termin: freier Kalendereintrag am selben Tag mit ähnlichem Titel */
+  function calHint(e, ix) {
+    if (e.ical_uid || e.cancelled || e.date < today() || !ix.rows.length) return null;
+    const best = ix.rows.filter(r => onDay(r, e.date) && !ix.taken.has(r.id) && titleSim(e.title, r.title) >= SIM).sort((a, b) => calScore(e, b) - calScore(e, a))[0];
+    return best ? { uid: best.uid, date: best.date, title: best.title, start: best.start || '' } : null;
+  }
+  const calOut = r => ({ uid: r.uid, date: r.date, start: r.start || '', end: r.end || '', end_date: r.end_date && r.end_date !== r.date ? r.end_date : '', title: r.title, place: r.place || '', note: r.note || '' });
+  /* Auswahl im Termin-Fenster: Einträge des Tages (ohne die, die an einem anderen Termin hängen), der passendste zuerst und als Vorschlag markiert */
+  admin.get('/ical/tag', P, (req, res) => {
+    const day = String(req.query.date || ''), id = int(req.query.event) || 0; if (!isDate(day)) return bad(res, 'Ungültiges Datum.');
+    const ix = calIndex(), me = { title: String(req.query.title || ''), start: String(req.query.start || '') };
+    const list = ix.rows.filter(r => onDay(r, day) && (!ix.taken.has(r.id) || ix.taken.get(r.id).id === id)).map(r => ({ ...calOut(r), score: calScore(me, r), similar: titleSim(me.title, r.title) >= SIM })).sort((a, b) => b.score - a.score);
+    res.json({ on: icalOn(), rows: list.map((r, i) => ({ ...r, best: i === 0 && r.similar })) });
+  });
+  /* Termine-Seite: kommende Einträge des Vereinskalenders, die noch kein Termin mit Zusage sind */
+  admin.get('/ical/offen', P, (req, res) => {
+    const ix = calIndex(), d = today();
+    res.json({ on: icalOn(), rows: ix.rows.filter(r => (r.end_date || r.date) >= d && !ix.taken.has(r.id)).slice(0, 12).map(calOut) });
+  });
+  /** Verknüpfung aus der Anfrage prüfen: undefined = bleibt, null = lösen, { uid, date } = mit diesem Eintrag */
+  function calInput(v, eventId) {
+    if (v === undefined) return { keep: true };
+    if (!v || !v.uid) return { v: null };
+    const ix = calIndex(), r = (ix.byUid.get(String(v.uid)) || []).find(x => x.date === v.date);
+    if (!r) return { error: 'Diesen Eintrag gibt es im Vereinskalender nicht (mehr).' };
+    const other = ix.taken.get(r.id); if (other && other.id !== eventId) return { error: `Dieser Eintrag im Vereinskalender gehört schon zu „${other.title}“ am ${deD(other.date)}.` };
+    return { v: r };
+  }
+  const calSet = (id, r) => db.prepare('UPDATE aw_event SET ical_uid = ?, ical_date = ?, ical_seen = ? WHERE id = ?').run(r ? r.uid : null, r ? r.date : null, r ? calSnap(r) : null, id);
+  /* Hinweis in der Termin-Zeile: Änderung übernehmen, Hinweis ausblenden (Stand merken) oder Verknüpfung lösen */
+  admin.post('/events/:id/ical', P, (req, res) => {
+    const e = db.prepare("SELECT * FROM aw_event WHERE id = ? AND kind = 'termin'").get(int(req.params.id)); if (!e || !e.ical_uid) return bad(res, 'Nicht gefunden.', 404);
+    const act = String((req.body || {}).action || '');
+    if (act === 'loesen') { calSet(e.id, null); ctx.audit(req.user, 'Termin: Verknüpfung mit dem Vereinskalender gelöst', `${e.title} ${deD(e.date)}`); return res.json({ ok: true }); }
+    const ix = calIndex(), r = calPick(ix.byUid.get(e.ical_uid), e.ical_date); if (!r) return bad(res, 'Der Eintrag steht nicht mehr im Vereinskalender.');
+    if (act === 'behalten') { calSet(e.id, r); ctx.audit(req.user, 'Termin: Änderung im Vereinskalender nicht übernommen', `${e.title} ${deD(e.date)}`); return res.json({ ok: true }); }
+    if (act !== 'uebernehmen') return bad(res, 'Unbekannte Aktion.');
+    const v = { date: r.date, start: isTime(r.start) ? r.start : null, end: isTime(r.end) ? r.end : null, place: txt(r.place, 80) || null };
+    if (v.start && v.end === v.start) v.end = null;
+    const deadline = e.deadline && e.deadline > v.date ? v.date : e.deadline;   // Antwortfrist liegt sonst nach dem Termin
+    db.transaction(() => { db.prepare('UPDATE aw_event SET date = ?, start = ?, end = ?, place = ?, deadline = ? WHERE id = ?').run(v.date, v.start, v.end, v.place, deadline, e.id); calSet(e.id, r); })();
+    const d = ctx.auditDiff(EV_LABELS, { ...e, date: deD(e.date), deadline: e.deadline ? deD(e.deadline) : null }, { ...e, ...v, date: deD(v.date), deadline: deadline ? deD(deadline) : null });
+    ctx.audit(req.user, 'Termin aus dem Vereinskalender aktualisiert', `${e.title} ${deD(e.date)}${d ? ': ' + d : ''}`);
+    res.json({ ok: true });
+  });
+  /** Kalenderzeilen, die dieses Mitglied als Termin mit Zusage sieht (aktiver Termin, eingeladen) → aw_ical.id → Termin */
+  const calHidden = (memberId, ic) => { const ix = calIndex(), out = new Map(); for (const [rid, e] of ix.taken) if (!e.cancelled && e.date >= today() && isOpen(e) && inv.canSee(e, memberId, ic)) out.set(rid, e); return out; };   // nur Termine, die die App auch zeigt
 
   /* ---------------------------------------------------------------- Tablet: ein- und ausstempeln */
   function stop(e, status) {
@@ -759,7 +859,7 @@ function activate(ctx) {
     const plans = planRows.map(p => ({ id: p.id, title: p.title, from_date: p.from_date, to_date: p.to_date, place: p.place, note: p.note, counts: Boolean(p.counts),
       shifts: shiftsOf.get(p.id).map(shiftApp) }));
     res.json({ hours: hrs, year: yearLabel(y), to: period(y).to, family: ids.length > 1, target: tg, done, open, mine, rate_cents: cfg().rate_cents, text: cfg().text, report: hrs && cfg().app_report, contact: cfg().contact, cancel_h: CANCEL_H, today: today(),
-      plans, termine, aufgaben: aufg.mine(id), kalender: icalList(today(), addDays(today(), 400), 60).map(e => ({ ...e, ics: ctx.calendarLink({ ...e, uid: 'ical-' + require('crypto').createHash('sha1').update([e.date, e.start, e.title].join('|')).digest('hex').slice(0, 16) }) })),
+      plans, termine, aufgaben: aufg.mine(id), kalender: (hide => icalList(today(), addDays(today(), 400), 60).filter(e => !hide.has(e.id)))(calHidden(id, ic)).map(({ id: _i, uid: _u, ...e }) => ({ ...e, ics: ctx.calendarLink({ ...e, uid: 'ical-' + require('crypto').createHash('sha1').update([e.date, e.start, e.title].join('|')).digest('hex').slice(0, 16) }) })),
       events: singles.map(shiftApp),
       entries: !hrs ? [] : db.prepare(`SELECT e.id, e.date, e.minutes, e.text, e.status, e.reason, m.name FROM aw_entry e JOIN members m ON m.id = e.member_id WHERE e.member_id IN (${ids.map(() => '?').join(',')}) AND e.date >= ? ORDER BY e.date DESC LIMIT 40`).all(...ids, period(y).from) });
   }));
@@ -873,8 +973,11 @@ function activate(ctx) {
     let tg = 0; for (const x of ids) tg += (await target(x, y)).minutes;
     const miss = tg - doneMinutes(ids, y);
     // Vereinskalender der Homepage: die nächsten (höchstens 3) bis „until“, Antippen öffnet den Reiter „Termine“
-    next.push(...icalList(d, until, 6).filter(e => e.date > d || !(e.end || e.start) || (e.end || e.start) > now || (e.end_date || e.date) > d).slice(0, 3)
-      .map(e => ({ at: e.date < d ? d : e.date, start: e.date < d ? '' : e.start || '', end: e.date < d || (e.end_date && e.end_date !== e.date) ? '' : e.end || '', title: e.title, sub: [e.end_date && e.end_date !== e.date ? `bis ${deD(e.end_date).slice(0, 6)}` : '', e.place ? String(e.place).split(',')[0] : '', 'Vereinskalender'].filter(Boolean).join(' · '), focus: 'kalender' })));
+    // verknüpft mit einem Termin, den das Mitglied sieht: der Termin steht an seiner Stelle (zugesagt: steht schon oben; abgesagt: mit Schild; fehlende Antwort meldet schon „Termine: … Antworten offen“)
+    const hide = calHidden(id, ic), mine = new Map(hide.size ? db.prepare(`SELECT event_id, answer FROM aw_signup WHERE member_id = ? AND event_id IN (${[...hide.values()].map(() => '?').join(',')})`).all(id, ...[...hide.values()].map(e => e.id)).map(x => [x.event_id, x.answer]) : []);
+    next.push(...icalList(d, until, 6).filter(e => e.date > d || !(e.end || e.start) || (e.end || e.start) > now || (e.end_date || e.date) > d).filter(e => !hide.has(e.id) || mine.get(hide.get(e.id).id) !== 'ja').slice(0, 3)
+      .map(e => hide.has(e.id) ? (t => ({ at: t.date, start: t.start || '', end: t.end || '', title: t.title, sub: t.place || '', focus: 'termin:' + t.id,
+        ...(mine.get(t.id) === 'nein' ? { chip: 'abgesagt' } : {}) }))(hide.get(e.id)) : ({ at: e.date < d ? d : e.date, start: e.date < d ? '' : e.start || '', end: e.date < d || (e.end_date && e.end_date !== e.date) ? '' : e.end || '', title: e.title, sub: [e.end_date && e.end_date !== e.date ? `bis ${deD(e.end_date).slice(0, 6)}` : '', e.place ? String(e.place).split(',')[0] : '', 'Vereinskalender'].filter(Boolean).join(' · '), focus: 'kalender' })));
     const tasks = aufg.forMe(id);   // eigene Aufgaben mit Frist (zuerst, weil sie eine Frist haben)
     if (!appHours() || miss <= 0) return { next, todo: [...tasks, ...ask] };
     // freie Dienste wie im Bereich: einzelne Termine und Schichten veröffentlichter Dienstpläne, noch nicht vorbei, nicht voll, ich noch nicht dabei

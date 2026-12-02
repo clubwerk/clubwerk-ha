@@ -12,6 +12,7 @@
   const HF = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });   // einmal anlegen statt je Zeile
   const h = m => `${HF.format((m || 0) / 60)} h`;
   const toMin = v => Math.round(Number(String(v || '').replace(',', '.')) * 60);
+  const CALK = { date: 'Datum', start: 'Beginn', end: 'Ende', place: 'Ort' };   // Felder, die der Vereinskalender ändern kann
   const pill = ([c, t]) => `<span class="pill ${c}">${esc(t)}</span>`;
   const opt = (v, l, s) => `<option value="${esc(v)}" ${String(v) === String(s ?? '') ? 'selected' : ''}>${esc(l)}</option>`;
   const val = id => ($(id) ? $(id).value.trim() : '');
@@ -40,6 +41,7 @@
       .aw-ev h4 { margin: 0 0 4px; font-size: 15.5px; } .aw-ev .muted { font-size: 13px; }
       .aw-ev .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
       .aw-people { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+      .aw-ev > .banner.aw-cal { grid-column: 2 / -1; margin: 0; } .aw-calb { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }   /* Hinweis Vereinskalender in der Termin-Zeile: Text links, Knöpfe rechts (schmal: darunter) */
       .aw-pl .aw-prog { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
       .aw-note { display: flex; flex-direction: column; gap: 4px; white-space: pre-wrap; }
       .aw-dh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; } .aw-dh h3 { margin: 0; }
@@ -53,7 +55,7 @@
       .pill.aw-ph { padding-left: 2px; display: inline-flex; align-items: center; gap: 6px; } .pill.aw-ph img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
       .aw-lbl { font-size: 13px; font-weight: 600; color: var(--muted); }
       @media (max-width: 760px) { .aw-sh { grid-template-columns: 1fr; gap: 6px; } .aw-sh .acts { justify-content: flex-start; }
-        .aw-ev { grid-template-columns: 64px minmax(0, 1fr); } .aw-ev > .acts, .aw-ev > .aw-acts { grid-column: 1 / -1; justify-content: flex-start; } .aw-acts { display: grid; } .aw-acts > .acts > .btn:only-child { width: 100%; justify-content: center; } }   /* Knöpfe unter den Text, sonst wird er zur Wortsäule */
+        .aw-ev { grid-template-columns: 64px minmax(0, 1fr); } .aw-ev > .acts, .aw-ev > .aw-acts { grid-column: 1 / -1; justify-content: flex-start; } .aw-acts { display: grid; } .aw-ev > .banner.aw-cal { grid-column: 1 / -1; } .aw-calb { flex-basis: 100%; margin-left: 0; display: grid; grid-template-columns: minmax(0, 1fr); }   /* Handy: Knöpfe untereinander in voller Breite (kein Umbruch in „Nicht übernehmen“) */ .aw-acts > .acts > .btn:only-child { width: 100%; justify-content: center; } }   /* Knöpfe unter den Text, sonst wird er zur Wortsäule */
       /* Fenster „Antworten“: ein Raster mit festen Spalten für alle Blöcke (Name | Antwort | Anzahl | Bringt mit), leere Zellen bleiben als Platz; kein eigener Scrollbereich (01.12.2026) */
       .aw-ar { display: grid; grid-template-columns: minmax(0, 1fr) 160px 64px; gap: 8px 12px; align-items: center; min-height: 48px; padding: 4px 0; box-sizing: border-box; border-top: 1px solid var(--line-soft); }
       .aw-amb .aw-ar { grid-template-columns: minmax(0, 1fr) 160px 64px 212px; } .dialog.wide:has(> .aw-amb) { width: min(1000px, 100%); } .aw-al .aw-ar:first-child { border-top: 0; } .aw-an { min-width: 0; overflow-wrap: anywhere; }
@@ -198,19 +200,33 @@
   async function renderEinsaetze(mode = 'einsatz') {
     await metaNow();
     const tm = mode === 'termin', mine = e => (e.kind === 'termin') === tm, pastKey = tm ? 'tpast' : 'past';
-    const [coming, gone] = await Promise.all([api('events'), api('events?past=1')]).then(([a, b]) => [a.filter(mine), b.filter(mine)]);
+    const [coming, gone, kal] = await Promise.all([api('events'), api('events?past=1'), tm ? api('ical/offen') : null]).then(([a, b, c]) => [a.filter(mine), b.filter(mine), c || { on: false, rows: [] }]);
     const list = st[pastKey] ? gone : coming;
     const wd = d => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short' });
     const perm = list.filter(e => e.permanent), dated = list.filter(e => !e.permanent);
+    /* Vereinskalender der Homepage: Hinweis in der Termin-Zeile (geändert, nicht mehr da, Vorschlag zum Verknüpfen) – überschrieben wird nur auf Knopfdruck */
+    const calVal = (k, v) => (!v ? T('leer') : k === 'date' ? deDate(v) : v);
+    const calNote = e => {
+      const c = e.ical; if (e.cancelled || (!c && !e.ical_hint)) return '';
+      const note = (tone, text, btns) => `<div class="banner ${tone} aw-cal"><span>${esc(text)}</span><span class="aw-calb">${btns}</span></div>`;
+      if (c && c.state === 'geaendert') return note('a', T('Im Vereinskalender geändert: {0}', [c.changes.map(x => T('{0} {1} statt {2}', [T(CALK[x.k]), calVal(x.k, x.now), calVal(x.k, x.was)])).join(' · ')]),
+        `<button class="btn small" data-calu="${e.id}">Übernehmen</button><button class="btn small ghost" data-calb="${e.id}">Nicht übernehmen</button>`);
+      if (c && c.state === 'weg') return note('a', T('Nicht mehr im Vereinskalender.'), `<button class="btn small" data-call="${e.id}">Verknüpfung lösen</button>`);
+      if (!c && e.ical_hint) return note('b', T('Steht auch im Vereinskalender („{0}“) – verknüpfen?', [e.ical_hint.title]), `<button class="btn small" data-calv="${e.id}">Verknüpfen …</button>`);
+      return '';
+    };
+    const kalRow = (r, i) => `<div class="aw-ev"><div class="aw-date"><b>${r.date.slice(8, 10)}.${r.date.slice(5, 7)}.</b><span>${wd(r.date)}</span></div>
+        <div style="min-width:0"><h4><span translate="no">${esc(r.title)}</span></h4><div class="muted">${[r.start ? `${r.start}${r.end ? '–' + r.end : ''} Uhr` : T('ganztags'), r.end_date ? T('bis {0}', [deDate(r.end_date)]) : '', r.place].filter(Boolean).map(esc).join(' · ')}</div></div>
+        <div class="aw-acts"><div class="acts"><button class="btn small" data-calt="${i}">Als Termin mit Zusage übernehmen</button></div></div></div>`;
     const row = e => `<div class="aw-ev${e.cancelled ? ' off' : ''}"${e.bring && e.bring.length ? ' data-bring' : ''}>
         ${e.permanent ? '<div class="aw-date perm"><b>∞</b><span>ganzjährig</span></div>' : `<div class="aw-date"><b>${e.date.slice(8, 10)}.${e.date.slice(5, 7)}.</b><span>${wd(e.date)}</span></div>`}
         <div style="min-width:0"><h4><span translate="no">${esc(e.title)}</span>${tm ? '' : ' ' + pill(e.kind === 'theke' ? ['b', KIND[e.kind]] : ['', KIND[e.kind]])}${e.cancelled ? ' ' + pill(['a', 'deaktiviert']) : ''}</h4>
           <div class="muted">${(e.permanent ? [e.cancelled ? 'am Tablet nicht wählbar' : 'am Tablet jederzeit wählbar', e.place, e.hours.n ? `${h(e.hours.min)} erfasst` : '']
             : e.kind === 'termin' ? [e.start ? `${e.start}${e.end ? '–' + e.end : ''} Uhr` : '', e.place, e.deadline ? `Antwort bis ${deDate(e.deadline)}` : '', e.slots ? `höchstens ${e.slots} Personen` : '', e.show_count ? '' : 'Zahl der Zusagen in der App ausgeblendet', e.invite_all ? '' : T('Eingeladen: {0}', [(e.invite_label || []).join(', ')])]
             : [e.start ? `${e.start}${e.end ? '–' + e.end : ''} Uhr` : '', e.place, e.slots ? `${e.signups.length} von ${e.slots} Plätzen` : `${e.signups.length} eingetragen`, e.hours.n ? `${h(e.hours.min)} erfasst` : '']).filter(Boolean).map(esc).join(' · ')}</div>
-          ${e.kind === 'termin' ? `<div class="aw-people">${pill(['g', `${e.yes_n} ${e.yes_n === 1 ? 'Zusage' : 'Zusagen'} · ${e.persons} ${e.persons === 1 ? 'Person' : 'Personen'}`])}${pill(['', `${e.no_n} ${e.no_n === 1 ? 'Absage' : 'Absagen'}`])}${e.open_n ? pill(['a', `${e.open_n} ohne Antwort`]) : ''}${bringPill(e.bring)}${e.invite_auto ? pill(['b', 'lädt Neue automatisch nach']) : ''}</div>`
+          ${e.kind === 'termin' ? `<div class="aw-people">${pill(['g', `${e.yes_n} ${e.yes_n === 1 ? 'Zusage' : 'Zusagen'} · ${e.persons} ${e.persons === 1 ? 'Person' : 'Personen'}`])}${pill(['', `${e.no_n} ${e.no_n === 1 ? 'Absage' : 'Absagen'}`])}${e.open_n ? pill(['a', `${e.open_n} ohne Antwort`]) : ''}${bringPill(e.bring)}${e.invite_auto ? pill(['b', 'lädt Neue automatisch nach']) : ''}${e.ical && e.ical.state === 'ok' ? pill(['b', 'im Vereinskalender']) : ''}</div>`
           : !e.permanent && e.signups.length ? `<div class="aw-people">${e.signups.map(s => `<span class="pill g">${esc(GK.lastFirst(s.name))}</span>`).join('')}</div>` : ''}</div>
-        <div class="aw-acts"><div class="acts">${!noH() && !e.permanent && e.kind !== 'termin' && e.date <= st.meta.today ? `<button class="btn small" data-evc="${e.id}">Stunden gutschreiben</button>` : ''}${e.permanent ? '' : e.kind === 'termin' ? `<button class="btn small" data-eva2="${e.id}">Antworten</button>${e.cancelled || e.date < st.meta.today ? '' : `<button class="btn small" data-evi="${e.id}">Einladen …</button>`}` : `<button class="btn small" data-evp="${e.id}">Helfer</button>`}</div><div class="acts"><button class="btn small aw-tog" data-eva="${e.id}" data-on="${e.cancelled ? 1 : 0}">${e.cancelled ? 'Aktivieren' : 'Deaktivieren'}</button><button class="btn small" data-eve="${e.id}">Bearbeiten</button></div></div></div>`;
+        <div class="aw-acts"><div class="acts">${!noH() && !e.permanent && e.kind !== 'termin' && e.date <= st.meta.today ? `<button class="btn small" data-evc="${e.id}">Stunden gutschreiben</button>` : ''}${e.permanent ? '' : e.kind === 'termin' ? `<button class="btn small" data-eva2="${e.id}">Antworten</button>${e.cancelled || e.date < st.meta.today ? '' : `<button class="btn small" data-evi="${e.id}">Einladen …</button>`}` : `<button class="btn small" data-evp="${e.id}">Helfer</button>`}</div><div class="acts"><button class="btn small aw-tog" data-eva="${e.id}" data-on="${e.cancelled ? 1 : 0}">${e.cancelled ? 'Aktivieren' : 'Deaktivieren'}</button><button class="btn small" data-eve="${e.id}">Bearbeiten</button></div></div>${tm ? calNote(e) : ''}</div>`;
     const past = st[pastKey];
     if (tm) head('Termine', 'Vereinstermine mit Zu- und Absage, Mitbringliste und Einladung. Mitglieder antworten in der App unter „Dienste › Termine“.');
     else head('Einsätze', 'Arbeitseinsätze, Dienste und Thekendienste. Mitglieder tragen sich in der App unter „Dienste“ ein.');
@@ -218,7 +234,9 @@
       ${chips('evSeg', [['kommend', 'Kommende', coming.filter(e => !e.permanent).length], ['vergangen', 'Vergangene', gone.length]], past ? 'vergangen' : 'kommend', true)}
       ${past || tm ? '' : `<div class="card"><h3>Dauerhaft (ganzjährig)</h3><p class="muted s" style="margin-top:0">Ohne festen Termin, z. B. Thekendienst. Solange aktiv, wählt man ihn am Tablet beim Einstempeln.</p>${perm.length ? perm.map(row).join('') : '<p class="empty">Keiner – beim Anlegen „Dauerhaft“ ankreuzen.</p>'}</div>`}
       <div class="card"><h3>${tm ? (past ? 'Vergangene Termine' : 'Kommende Termine') : past ? 'Vergangene Einsätze' : 'Kommende Einsätze'}</h3>${dated.length ? dated.map(row).join('')
-        : `<p class="empty">${tm ? (past ? 'Keine vergangenen Termine.' : 'Nichts geplant – oben „+ Neuer Termin“ anlegen.') : past ? 'Keine vergangenen Einsätze.' : 'Nichts geplant – oben „+ Neuer Einsatz“ anlegen.'}</p>`}</div>`);
+        : `<p class="empty">${tm ? (past ? 'Keine vergangenen Termine.' : 'Nichts geplant – oben „+ Neuer Termin“ anlegen.') : past ? 'Keine vergangenen Einsätze.' : 'Nichts geplant – oben „+ Neuer Einsatz“ anlegen.'}</p>`}</div>
+      ${tm && !past && kal.on ? `<div class="card" id="awKal"><h3>Aus dem Vereinskalender</h3><p class="muted s" style="margin-top:0">Einträge der Homepage, die noch kein Termin mit Zusage sind. Übernommen stehen sie in der App nur noch einmal – mit Zu- und Absage.</p>
+        ${kal.rows.length ? kal.rows.map(kalRow).join('') : '<p class="empty">Alle kommenden Einträge sind schon Termine – oder der Kalender der Homepage ist leer.</p>'}</div>` : ''}`);
     const again = () => renderEinsaetze(mode).catch(fail);
     onChips('evSeg', f => { st[pastKey] = f === 'vergangen'; again(); });
     $('evNew').onclick = () => eventDialog(null, again, mode);
@@ -232,6 +250,12 @@
       try { await api(`events/${e.id}/active`, 'POST', { active: on }); toast(on ? `„${e.title}“ ist aktiv – steht am Tablet und in der Mitglieder-App.` : `„${e.title}“ ist deaktiviert – nicht am Tablet, nicht in der Mitglieder-App.`); again(); } catch (x) { fail(x); }
     }; });
     el.querySelectorAll('[data-evc]').forEach(b => { b.onclick = () => closeEvent(list.find(e => e.id === +b.dataset.evc), again); });
+    const calAct = (b, id, action, msg) => { b.onclick = () => GK.busy(b, async () => { try { await api(`events/${id}/ical`, 'POST', { action }); toast(msg); again(); } catch (x) { fail(x); } }); };
+    el.querySelectorAll('[data-calu]').forEach(b => calAct(b, +b.dataset.calu, 'uebernehmen', T('Aus dem Vereinskalender übernommen.')));
+    el.querySelectorAll('[data-calb]').forEach(b => calAct(b, +b.dataset.calb, 'behalten', T('Termin bleibt, wie er ist.')));
+    el.querySelectorAll('[data-call]').forEach(b => calAct(b, +b.dataset.call, 'loesen', T('Verknüpfung gelöst.')));
+    el.querySelectorAll('[data-calv]').forEach(b => { b.onclick = () => { const e = list.find(x => x.id === +b.dataset.calv); eventDialog(e, again, mode, { calPick: e.ical_hint }); }; });
+    el.querySelectorAll('[data-calt]').forEach(b => { b.onclick = () => eventDialog(null, again, 'termin', { preset: kal.rows[+b.dataset.calt] }); });
   }
   /* ---------------------------------------------------------------- Aufgaben */
   /** Frist als Wort: „überfällig“, „heute fällig“, „morgen fällig“, „in 6 Tagen fällig“ – dazu die Farbe des Schildes */
@@ -281,17 +305,21 @@
     }, () => taskDialog(t, after));
   }
   /** mode: 'termin' (Reiter „Termine“: Art fest) oder 'einsatz' (Reiter „Einsätze“: nur Helfer-Arten) */
-  function eventDialog(e, after, mode = e && e.kind === 'termin' ? 'termin' : 'einsatz') {
-    const dur = e && e.start && e.end ? '' : '', tmMode = mode === 'termin';
+  /** vk.preset = Eintrag des Vereinskalenders (neuer Termin daraus, vorbelegt und verknüpft), vk.calPick = vorgeschlagener Eintrag zum Verknüpfen */
+  function eventDialog(e, after, mode = e && e.kind === 'termin' ? 'termin' : 'einsatz', vk = {}) {
+    const dur = e && e.start && e.end ? '' : '', tmMode = mode === 'termin', d0 = e || vk.preset || null;
     const kinds = Object.entries(KIND).filter(([k]) => (k === 'termin') === tmMode);
     dialog(`<h2>${tmMode ? (e ? 'Termin bearbeiten' : 'Neuer Termin') : e ? 'Einsatz bearbeiten' : 'Neuer Einsatz'}</h2><div class="aw-grid" style="--c:3">
-      <label class="f"${tmMode ? ' style="display:none"' : ''}>Art<select id="evK">${kinds.map(([k, l]) => opt(k, l, e ? e.kind : kinds[0][0])).join('')}</select></label><label class="f ${tmMode ? 'wall' : 'w2'}">Titel<textarea id="evT" required data-grow rows="1" placeholder="${tmMode ? 'z. B. Weihnachtsfeier' : 'z. B. Frühjahrsputz Plätze'}">${esc(e ? e.title : '')}</textarea></label>
+      <label class="f"${tmMode ? ' style="display:none"' : ''}>Art<select id="evK">${kinds.map(([k, l]) => opt(k, l, e ? e.kind : kinds[0][0])).join('')}</select></label><label class="f ${tmMode ? 'wall' : 'w2'}">Titel<textarea id="evT" required data-grow rows="1" placeholder="${tmMode ? 'z. B. Weihnachtsfeier' : 'z. B. Frühjahrsputz Plätze'}">${esc(d0 ? d0.title : '')}</textarea></label>
       <label class="chk wall aw-notermin" style="min-height:32px"><input type="checkbox" id="evPm" ${e && e.permanent ? 'checked' : ''}> Dauerhaft – ganzjährig ohne festen Termin (z. B. Thekendienst), am Tablet jederzeit wählbar</label>
-      <label class="f aw-dated">Datum<input id="evD" type="date" value="${esc(e ? e.date : st.meta.today)}"></label><label class="f aw-dated">Von<input id="evS" type="time" value="${esc(e ? e.start || '' : '')}"></label><label class="f aw-dated">Bis<input id="evE" type="time" value="${esc(e ? e.end || '' : '')}"></label>
-      <label class="f w2" id="evPL">Ort / Treffpunkt<input id="evP" value="${esc(e ? e.place || '' : '')}"></label><label class="f aw-dated"><span id="evNL">Helfer gesucht (leer = beliebig)</span><input id="evN" inputmode="numeric" value="${e && e.slots ? e.slots : ''}"></label>
+      <label class="f aw-dated">Datum<input id="evD" type="date" value="${esc(d0 ? d0.date : st.meta.today)}"></label><label class="f aw-dated">Von<input id="evS" type="time" value="${esc(d0 ? d0.start || '' : '')}"></label><label class="f aw-dated">Bis<input id="evE" type="time" value="${esc(d0 ? d0.end || '' : '')}"></label>
+      <label class="f w2" id="evPL">Ort / Treffpunkt<input id="evP" value="${esc(d0 ? d0.place || '' : '')}"></label><label class="f aw-dated"><span id="evNL">Helfer gesucht (leer = beliebig)</span><input id="evN" inputmode="numeric" value="${e && e.slots ? e.slots : ''}"></label>
       <label class="chk w2 aw-termin" style="min-height:40px;align-self:end"><input type="checkbox" id="evSC" ${!e || e.show_count !== 0 ? 'checked' : ''}> Zahl der Zusagen in der App zeigen</label>
       <label class="f aw-dated aw-termin">Antwort bis (leer = bis zum Termin)<input id="evF" type="date" value="${esc(e ? e.deadline || '' : '')}"></label>
-      <label class="f wall">Hinweis<input id="evX" value="${esc(e ? e.note || '' : '')}" placeholder="${tmMode ? 'z. B. Bitte Begleitung angeben' : 'z. B. Arbeitshandschuhe mitbringen'}"></label>
+      <label class="f wall">Hinweis<input id="evX" value="${esc(d0 ? d0.note || '' : '')}" placeholder="${tmMode ? 'z. B. Bitte Begleitung angeben' : 'z. B. Arbeitshandschuhe mitbringen'}"></label>
+      ${e ? '' : '<label class="f aw-dated">Wiederholen (Wochen)<input id="evR" inputmode="numeric" placeholder="0"></label>'}
+      <label class="chk ${e ? 'wall' : 'w2'}" id="evAL" style="min-height:40px;align-self:end"><input type="checkbox" id="evA" ${!e || !e.cancelled ? 'checked' : ''}> Aktiv – steht am Tablet und in der Mitglieder-App</label>
+      ${tmMode ? '<label class="f wall" id="evCalL" style="display:none">Gleicher Eintrag im Vereinskalender<select id="evCal"></select></label>' : ''}
       <div class="wall aw-termin"><h3 class="aw-lbl" style="margin:0 0 8px">Eingeladen</h3><div class="aw-cons" role="radiogroup" aria-label="${esc(T('Eingeladen'))}">
           <label class="chk"><input type="radio" name="evIt" value="alle" ${e && e.invite ? '' : 'checked'}> Alle Mitglieder</label>
           <label class="chk"><input type="radio" name="evIt" value="wahl" ${e && e.invite ? 'checked' : ''}> ${st.meta.invite_depts.length ? 'Bestimmte Abteilungen und Personen' : 'Bestimmte Personen'}</label></div>
@@ -299,8 +327,6 @@
         <p class="muted s" id="evItH" style="margin:6px 0 0">Nur Eingeladene sehen den Termin in der App, können antworten und bekommen Einladung und Erinnerungen.</p></div>
       <div class="wall aw-termin"><h3 class="aw-lbl" style="margin:0 0 4px">Mitbringliste (freiwillig)</h3><p class="muted s" style="margin:0 0 8px">Was gesucht wird und wie oft, z. B. Salat – 4. Mitglieder wählen bei „Ich komme“ einen Posten und schreiben, was genau sie mitbringen.</p>
         <div class="aw-grid" style="--c:3" id="evBL"></div><div class="row" style="margin-top:8px"><button class="btn small" type="button" id="evBA">+ Posten</button></div></div>
-      ${e ? '' : '<label class="f aw-dated">Wöchentlich wiederholen (Wochen)<input id="evR" inputmode="numeric" placeholder="0"></label>'}
-      <label class="chk ${e ? 'wall' : 'w2'}" id="evAL" style="min-height:40px;align-self:end"><input type="checkbox" id="evA" ${!e || !e.cancelled ? 'checked' : ''}> Aktiv – steht am Tablet und in der Mitglieder-App</label>
       ${e ? '' : '<label class="chk wall aw-termin" style="min-height:32px"><input type="checkbox" id="evInv" checked> Nach dem Speichern einladen (Push in der App oder E-Mail mit Antwort-Link)</label>'}</div>
       ${e ? `<div class="row" style="margin-top:18px"><button class="btn danger" id="evDel">${tmMode ? 'Termin löschen …' : 'Einsatz löschen …'}</button></div>` : ''}
       <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="evOk">Speichern</button></div>`);
@@ -326,9 +352,26 @@
     $('evPm').onchange = () => { if ($('evPm').checked && val('evK') === 'arbeit' && !val('evT')) { $('evK').value = 'theke'; $('evT').value = 'Thekendienst'; GK.fit($('evT')); } pmPaint(); };
     $('evK').onchange = pmPaint;
     pmPaint();
+    /* Gleicher Eintrag im Vereinskalender: Einträge am gewählten Tag, der passendste zuerst; nur mit Abo-Link und wenn es an dem Tag Einträge gibt */
+    let calRows = [], calDone = false, calWant = vk.preset ? { uid: vk.preset.uid, date: vk.preset.date } : vk.calPick || (e && e.ical_uid ? { uid: e.ical_uid, date: e.ical_date } : null);
+    const calLoad = async () => {
+      if (!$('evCal')) return;
+      let r; try { r = await api(`ical/tag?date=${encodeURIComponent(val('evD'))}&title=${encodeURIComponent(val('evT'))}&start=${encodeURIComponent(val('evS'))}&event=${e ? e.id : 0}`); } catch (x) { r = { on: false, rows: [] }; }
+      if (!$('evCal')) return;   // Fenster inzwischen zu
+      calRows = r.rows; calDone = true;
+      const at = calWant ? calRows.findIndex(x => x.uid === calWant.uid && x.date === calWant.date) : -1;
+      const keep = at < 0 && calWant && e && e.ical_uid === calWant.uid;   // verknüpft, aber der Eintrag liegt an einem anderen Tag: bleibt, bis man etwas anderes wählt
+      $('evCal').innerHTML = opt2('', T('nicht verknüpft'), at < 0 && !keep) + (keep ? opt2('keep', T('wie bisher verknüpft (anderer Tag)'), true) : '')
+        + calRows.map((x, i) => opt2(String(i), (x.best ? T('Vorschlag:') + ' ' : '') + [x.title, x.start ? `${x.start}${x.end ? '–' + x.end : ''} Uhr` : T('ganztags'), x.place.split(',')[0]].filter(Boolean).join(' · '), i === at)).join('');
+      $('evCalL').style.display = r.on && (calRows.length || keep) ? '' : 'none';
+    };
+    const opt2 = (v, l, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(l)}</option>`;
+    if ($('evCal')) { $('evCal').onchange = () => { const v = $('evCal').value; calWant = v === '' ? null : v === 'keep' ? calWant : calRows[+v]; }; $('evD').addEventListener('change', calLoad); calLoad(); }
+    const calRead = () => { if (!calDone && (vk.preset || vk.calPick) && calWant) return { uid: calWant.uid, date: calWant.date };   // Auswahl noch nicht geladen: Vorschlag bzw. übernommenen Eintrag trotzdem verknüpfen
+      if (!$('evCalL') || $('evCalL').style.display === 'none') return undefined; const v = $('evCal').value; return v === 'keep' ? undefined : v === '' ? null : { uid: calRows[+v].uid, date: calRows[+v].date }; };
     $('c').onclick = closeDialog;
     $('evOk').onclick = () => GK.busy($('evOk'), async () => {
-      const body = { permanent: $('evPm').checked, kind: val('evK'), title: val('evT'), date: val('evD') || st.meta.today, start: val('evS'), end: val('evE'), place: val('evP'), slots: val('evN') || null, note: val('evX'), deadline: val('evF') || null, ...(val('evK') === 'termin' ? { show_count: $('evSC').checked, bring: bringRead(), invite_to: itRead() } : {}) };
+      const body = { permanent: $('evPm').checked, kind: val('evK'), title: val('evT'), date: val('evD') || st.meta.today, start: val('evS'), end: val('evE'), place: val('evP'), slots: val('evN') || null, note: val('evX'), deadline: val('evF') || null, ...(val('evK') === 'termin' ? { show_count: $('evSC').checked, bring: bringRead(), invite_to: itRead(), ical: calRead() } : {}) };
       try {
         if (e) { await api('events/' + e.id, 'PUT', { ...body, active: $('evA').checked }); closeDialog(); toast('Gespeichert.'); after(); return; }
         const r = await api('events', 'POST', { ...body, active: $('evA').checked, repeat_weeks: val('evR') || 0 });

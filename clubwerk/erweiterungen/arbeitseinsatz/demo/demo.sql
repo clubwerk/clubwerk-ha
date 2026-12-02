@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS "aw_entry" (
 CREATE TABLE IF NOT EXISTS "aw_event" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL DEFAULT 'arbeit', title TEXT NOT NULL, date TEXT NOT NULL, start TEXT, end TEXT, place TEXT,
   slots INTEGER, note TEXT, cancelled INTEGER NOT NULL DEFAULT 0, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-, permanent INTEGER NOT NULL DEFAULT 0, plan_id INTEGER, counts INTEGER NOT NULL DEFAULT 1, deadline TEXT, asked INTEGER NOT NULL DEFAULT 0, show_count INTEGER NOT NULL DEFAULT 1, invite TEXT, invite_text TEXT, invite_auto INTEGER NOT NULL DEFAULT 0);
+, permanent INTEGER NOT NULL DEFAULT 0, plan_id INTEGER, counts INTEGER NOT NULL DEFAULT 1, deadline TEXT, asked INTEGER NOT NULL DEFAULT 0, show_count INTEGER NOT NULL DEFAULT 1, invite TEXT, invite_text TEXT, invite_auto INTEGER NOT NULL DEFAULT 0, ical_uid TEXT, ical_date TEXT, ical_seen TEXT);
 CREATE TABLE IF NOT EXISTS aw_exempt (member_id INTEGER NOT NULL PRIMARY KEY REFERENCES members(id), note TEXT, until_date TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
 CREATE TABLE IF NOT EXISTS "aw_extern" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER NOT NULL REFERENCES aw_event(id), name TEXT NOT NULL, note TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
@@ -107,6 +107,11 @@ INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, ca
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(20,'dienst','Glühweinstand','2026-11-27','18:00','22:00',NULL,2,NULL,0,'Adminkonto','2026-10-13 20:40:36',0,2,1,NULL,0);
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked) VALUES(21,'dienst','Abbau','2026-11-28','10:00','12:00',NULL,4,NULL,0,'Adminkonto','2026-10-13 20:40:36',0,2,1,NULL,0);
 INSERT INTO "aw_event"(id, kind, title, date, start, end, place, slots, note, cancelled, created_by, created_at, permanent, plan_id, counts, deadline, asked, show_count, invite) VALUES(22,'termin','Fußball-Jahresabschluss','2026-12-05','19:00',NULL,'Sportheim am Kunstrasen',NULL,'Mit Ehrung der Torschützen.',0,'Adminkonto','2026-10-20 19:00:00',0,NULL,0,'2026-12-01',0,1,'{"depts":[2],"members":[3]}');
+-- Vereinskalender der Homepage: Weihnachtsfeier verknüpft (steht in der App nur einmal), Clubabend verknüpft und auf der Homepage später begonnen (Hinweis „geändert“),
+-- Nikolausturnier verknüpft, auf der Homepage gelöscht (Hinweis „nicht mehr im Vereinskalender“); die Mitgliederversammlung steht unverknüpft auch im Kalender (Vorschlag „verknüpfen?“).
+UPDATE "aw_event" SET ical_uid = 'demo-6', ical_date = '2026-12-12', ical_seen = '{"start":"18:00","end":"23:00","place":"Vereinsheim, Am Sportplatz 1, 12345 Musterstadt"}' WHERE id = 3;
+INSERT INTO "aw_event"(id, kind, title, date, start, end, place, note, counts, created_by, created_at, ical_uid, ical_date, ical_seen) VALUES(23,'termin','Bingo-Abend','2026-10-24','18:30','23:00','Vereinsheim','Bringt gute Laune mit – für Getränke und kleine Preise ist gesorgt.',0,'Adminkonto','2026-10-12 19:20:00','demo-1','2026-10-24','{"start":"18:30","end":"23:00","place":"Vereinsheim, Am Sportplatz 1, 12345 Musterstadt"}');
+INSERT INTO "aw_event"(id, kind, title, date, start, end, place, counts, created_by, created_at, ical_uid, ical_date, ical_seen) VALUES(24,'termin','Nikolausturnier für Kinder und Jugendliche','2026-12-06','10:00','14:00','Tennishalle',0,'Adminkonto','2026-10-12 19:25:00','demo-nikolaus','2026-12-06','{"start":"10:00","end":"14:00","place":"Tennishalle"}');
 INSERT INTO "aw_exempt"(member_id, note, until_date, created_by, created_at) VALUES(43,'Elternzeit','2026-12-24','Adminkonto','2026-03-20 19:10:56');
 INSERT INTO "aw_extern"(id, event_id, name, note, created_by, created_at) VALUES(1,11,'Herbert Sommer','Förderverein','Adminkonto','2026-06-21 21:00:24');
 INSERT INTO "aw_extern"(id, event_id, name, note, created_by, created_at) VALUES(2,17,'Herbert Sommer','Förderverein','Adminkonto','2026-10-16 19:05:30');
@@ -203,13 +208,16 @@ INSERT INTO "settings"(key, value) VALUES('ext_arbeitseinsatz_seed_theke','1');
 INSERT INTO "settings"(key, value) VALUES('ext_arbeitseinsatz_start_year','2026');
 INSERT INTO "settings"(key, value) VALUES('ext_arbeitseinsatz_text','Jedes Mitglied ab 12 Jahren leistet 4 Arbeitsstunden im Jahr – Familien gemeinsam. Nicht geleistete Stunden berechnen wir mit 15 € je Stunde.');
 INSERT INTO "settings"(key, value) VALUES('ext_arbeitseinsatz_contact','Sportwart (Telefon im Aushang)');
+CREATE INDEX IF NOT EXISTS ix_awe_ical ON aw_event(ical_uid) WHERE ical_uid IS NOT NULL;
 CREATE TABLE IF NOT EXISTS aw_ical (id INTEGER PRIMARY KEY, uid TEXT, date TEXT NOT NULL, start TEXT, end_date TEXT, end TEXT, title TEXT NOT NULL, place TEXT, note TEXT);
 INSERT INTO "settings"(key, value) VALUES('ext_arbeitseinsatz_ical_url','https://dein-verein.de/?post_type=tribe_events&ical=1');
-INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(1,'demo-1','2026-10-24','19:00','2026-10-24','23:00','Clubabend mit Bingo','Vereinsheim, Am Sportplatz 1, 12345 Musterstadt','Bringt gute Laune mit – für Getränke und kleine Preise ist gesorgt.');
+INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(1,'demo-1','2026-10-24','19:00','2026-10-24','23:00','Bingo-Abend','Vereinsheim, Am Sportplatz 1, 12345 Musterstadt','Bringt gute Laune mit – für Getränke und kleine Preise ist gesorgt.');
 INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(2,'demo-2','2026-10-31','14:00','2026-10-31','18:00','Saisonabschluss-Turnier','Tennisanlage','Schleifchenturnier für alle, Anmeldung am Turniertag bis 13:30 Uhr.');
 INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(3,'demo-3','2026-11-14',NULL,'2026-11-14',NULL,'Herbstputz auf der Anlage','Tennisanlage',NULL);
 INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(4,'demo-4','2026-11-27','19:30','2026-11-27','22:00','Spieleabend','Vereinsheim, Am Sportplatz 1, 12345 Musterstadt',NULL);
 INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(5,'demo-5','2027-01-21','06:00','2027-01-24','20:00','Skifreizeit','Bergdorf im Allgäu','Abfahrt am Vereinsheim, Anmeldung beim Vorstand.');
+INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(6,'demo-6','2026-12-12','18:00','2026-12-12','23:00','Weihnachtsfeier','Vereinsheim, Am Sportplatz 1, 12345 Musterstadt','Mit Buffet und Tombola – Anmeldung über die Mitglieder-App.');
+INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(7,'demo-7','2026-11-20','19:00','2026-11-20','21:30','Mitgliederversammlung 2026','Vereinsheim, Am Sportplatz 1, 12345 Musterstadt','Tagesordnung folgt per E-Mail.');
 CREATE TABLE IF NOT EXISTS "aw_task" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, note TEXT, member_id INTEGER REFERENCES members(id), due TEXT NOT NULL, remind_days INTEGER NOT NULL DEFAULT 3,
   status TEXT NOT NULL DEFAULT 'offen',
