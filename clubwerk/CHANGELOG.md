@@ -1,5 +1,23 @@
 # Änderungen
 
+## 2026.12.3
+
+### Verbessert
+- Dienste & Termine: Beim Einladen bekommt jedes eingeladene Mitglied mit E-Mail-Adresse die E-Mail, wer die App mit Push hat, zusätzlich Push. Wer bisher nur per Push eingeladen war, bekommt beim nächsten „Einladen“ die E-Mail nachgereicht – ohne zweiten Push; das Fenster zeigt diese Zahl eigens. Wer schon geantwortet hat, bekommt nichts mehr.
+- Dienste & Termine: „Ohne Antwort erinnern“ und die Erinnerung am Tag der Antwortfrist kommen jetzt per Push und per E-Mail mit den Antwort-Knöpfen. Der Link aus der Einladung bleibt gültig.
+- Rechnungen, Mahnungen und SEPA-Vorabinformation per E-Mail gehen im Hintergrund raus. Ein Fenster zeigt den Fortschritt und am Ende, was gesendet wurde, was wartet und was mit welchem Grund fehlschlug. Ein zweiter Klick startet keinen zweiten Versand.
+- Viele E-Mails auf einmal gehen über eine einzige Verbindung zum Postfach statt über eine neue je Mail – das geht deutlich schneller. Die Grenze „Mails je Stunde“ des Postfachs gilt dabei weiter; wartende Mails sind sichtbar und gehen von selbst raus.
+- Spielbetrieb: E-Mails an eine Mannschaft (z. B. die Aufstellung) gehen über eine Verbindung zum Postfach und sind dadurch schneller verschickt.
+- Lehnt das Postfach die Anmeldung ab oder ist es nicht erreichbar, bricht ein Versand an viele nach drei Versuchen ab und nennt den Grund, statt jeden Empfänger einzeln zu probieren.
+
+### Behoben
+- Mitglieder-App, öffentliche Seiten (z. B. Antwort auf eine Termin-Einladung) und Beregnungs-Webapp laden Stile, Schrift und Sprache auch dann zuverlässig, wenn der Server gerade stark ausgelastet ist – vorher konnte eine Seite dann ohne Funktion stehen bleiben.
+- Mitglieder-App: Einträge unter „Weitere Bereiche“ und „Mein Konto“ heißen jetzt wie die Seite, die sie öffnen (z. B. „Dienste & Termine“). Nur die untere Leiste zeigt bei langen Namen einheitlich den Kurznamen.
+- Tablet: Die Überschrift jeder Seite heißt wie ihr Reiter (Dienste, Stempeln, Türen, Schlüssel).
+- Dienste & Termine: Beim Einladen vieler Mitglieder zeigt das Fenster jetzt den Fortschritt („Sende E-Mails … 37 von 159“, Push-Zahl sofort) statt minutenlang nur einen grauen Knopf. Es lässt sich schließen, der Versand läuft weiter. Öffnet man „Einladen“ für denselben Termin erneut, sieht man den laufenden Versand; ein zweiter Start ist gesperrt.
+- Ein Neustart des Servers mitten im Versand schickt nichts doppelt: Bereits Gesendete sind vermerkt, der Rest geht danach weiter. Eine E-Mail, die gerade beim Neustart unterwegs war, steht mit Grund im Ergebnis.
+- Dienste & Termine: Im Fenster „Antworten“ stehen Antwort, Anzahl und Mitbringen in allen Zeilen in denselben Spalten, auch bei „kommt nicht“ und „keine Antwort“. Die Listen haben keinen eigenen Scrollbalken mehr; die Zahlen oben und die Knöpfe unten bleiben stehen. Ebenso scrollen die Mitgliederlisten in „Helfer“, „Stunden nachtragen“ und „Stunden gutschreiben“ mit dem Fenster, das Filterfeld bleibt oben.
+
 ## 2026.12.2
 
 ### Neu

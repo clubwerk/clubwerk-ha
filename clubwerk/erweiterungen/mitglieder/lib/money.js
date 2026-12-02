@@ -665,21 +665,25 @@ function register(sh) {
       const rows = prenoteRows(k.id).filter(r => r.email);
       return rows.map(r => prenoteMail(k, r, bankRow(r.member_id), req.user));
     } });
-  admin.post('/collections/:id/prenotify', PF, rateLimit('mvpre', 6, 10 * 60000), ar(async (req, res) => {
+  /* Vorabinformation per E-Mail im Hintergrund (ctx.versand): sofortige Antwort mit Auftragsnummer, Fortschritt im Fenster, je Einzug höchstens ein Versand */
+  C.versand.art('vorabinfo', {
+    async item(it, job, send) {
+      const k = db.prepare('SELECT * FROM mv_collection WHERE id = ?').get(job.params.collection); if (!k) return { skip: 'Einzug gelöscht' };
+      const r = prenoteRows(k.id).find(x => x.member_id === it.member_id); if (!r) return { skip: 'nicht mehr im Einzug' };
+      if (!r.email) return { skip: 'keine E-Mail-Adresse' };
+      return send(prenoteMail(k, r, bankRow(r.member_id), job.by));
+    },
+    done(job, st) { C.audit(job.by, 'Vorabinformation versendet', `Einzug ${job.params.collection}: ${st.ok + st.waiting} E-Mails${st.failed.length ? `, ${st.failed.length} fehlgeschlagen` : ''}${job.params.missing ? `, ${job.params.missing} ohne E-Mail` : ''}`); },
+  });
+  admin.post('/collections/:id/prenotify', PF, rateLimit('mvpre', 6, 10 * 60000), (req, res) => {
     const k = collOr404(req, res); if (!k) return;
-    const rows = prenoteRows(k.id);
     if (!C.mail.ready()) return bad(res, 'Kein Postfach eingerichtet (Einstellungen → Postfach).');
-    let sent = 0; const missing = [], failed = [];
-    for (const r of rows) {
-      if (!r.email) { missing.push(r.name); continue; }
-      try { await C.mail.send(prenoteMail(k, r, bankRow(r.member_id), req.user)); sent++; }
-      catch (e) { failed.push(`${r.name}: ${e.message}`); }
-      await new Promise(ok => setTimeout(ok, 150));
-    }
+    { const cur = C.versand.running(`vorabinfo:${k.id}`); if (cur) return res.status(409).json({ error: 'Die Vorabinformation wird gerade verschickt.', job: cur, running: true }); }
+    const rows = prenoteRows(k.id), missing = rows.filter(r => !r.email).map(r => r.name);
+    const j = C.versand.start({ art: 'vorabinfo', key: `vorabinfo:${k.id}`, title: 'Vorabinformation', params: { collection: k.id, missing: missing.length }, items: rows.filter(r => r.email).map(r => ({ member_id: r.member_id })), by: req.user });
     db.prepare('UPDATE mv_collection SET prenotified_at = ? WHERE id = ?').run(nowTs(), k.id);
-    C.audit(req.user, 'Vorabinformation versendet', `Einzug ${k.id}: ${sent} E-Mails${missing.length ? `, ${missing.length} ohne E-Mail` : ''}`);
-    res.json({ ok: true, sent, missing, failed });
-  }));
+    res.json({ ok: true, job: j.id, total: rows.length - missing.length, missing });
+  });
   admin.get('/collections/:id/letters.pdf', PF, ar(async (req, res) => {
     const k = collOr404(req, res); if (!k) return;
     const rows = db.prepare(`SELECT c.member_id, m.name, p.email, SUM(c.cents) cents, group_concat(c.text, ' · ') texts FROM mv_charge c JOIN members m ON m.id = c.member_id LEFT JOIN mv_person p ON p.member_id = c.member_id
@@ -739,24 +743,24 @@ function register(sh) {
       return { total: ids.length, item: async i => invoiceMail(personOf(ids[i]).email, payerName(ids[i]), ids[i], await invoiceFor(ids[i], peekOffset(ids.map(open), i)), req.user) };
     } });
   /* Rechnungen per E-Mail (Mahnungen: lib/mahnung.js) */
+  C.versand.art('rechnung', {
+    async item(it, job, send) {
+      const p = personOf(it.member_id); if (!p.email) return { skip: 'keine E-Mail-Adresse' };
+      const inv = await invoiceFor(it.member_id); if (!inv) return { skip: 'keine offenen Posten mehr' };
+      return send(invoiceMail(p.email, payerName(it.member_id), it.member_id, inv, job.by));
+    },
+    done(job, st) { C.audit(job.by, 'Rechnungen versendet', `${st.ok + st.waiting} E-Mails${st.failed.length ? `, ${st.failed.length} fehlgeschlagen` : ''}${job.params.missing ? `, ${job.params.missing} ohne E-Mail` : ''}`); },
+  });
+  C.versand.routen(admin, PF);   // Stand der Versände (Rechnungen, Vorabinformation, Mahnungen): GET versand?ids=…
+  /* Rechnungen per E-Mail im Hintergrund (Mahnungen: lib/mahnung.js) – sofortige Antwort mit Auftragsnummer, höchstens ein Rechnungsversand gleichzeitig */
   admin.post('/invoices/send', PF, rateLimit('mvinv', 10, 10 * 60000), ar(async (req, res) => {
     const b = req.body || {};
     if (!C.mail.ready()) return bad(res, 'Kein Postfach eingerichtet (Einstellungen → Postfach).');
-    const ids = Array.isArray(b.member_ids) ? b.member_ids.map(Number).filter(Boolean).slice(0, 500) : [];
-    let sent = 0; const missing = [], failed = [];
-    for (const id of ids) {
-      const p = personOf(id);
-      if (!p.email) { missing.push(payerName(id)); continue; }
-      const inv = await invoiceFor(id);
-      if (!inv) continue;
-      try {
-        await C.mail.send(invoiceMail(p.email, payerName(id), id, inv, req.user));
-        sent++;
-      } catch (e) { failed.push(`${payerName(id)}: ${e.message}`); }
-      await new Promise(ok => setTimeout(ok, 150));
-    }
-    C.audit(req.user, 'Rechnungen versendet', `${sent} E-Mails${missing.length ? `, ${missing.length} ohne E-Mail` : ''}`);
-    res.json({ ok: true, sent, missing: missing.sort((a, b) => nameKey(a, 'mitglied').localeCompare(nameKey(b, 'mitglied'), 'de')).map(n => lastFirst(n, 'mitglied')), failed });   // „Nachname, Vorname“, sortiert
+    { const cur = C.versand.running('rechnungen'); if (cur) return res.status(409).json({ error: 'Rechnungen werden gerade verschickt – unten siehst du den Fortschritt.', job: cur, running: true }); }
+    const ids = [...new Set(Array.isArray(b.member_ids) ? b.member_ids.map(Number).filter(Boolean) : [])].slice(0, 500);
+    const missing = ids.filter(id => !personOf(id).email), send = ids.filter(id => personOf(id).email);
+    const j = send.length ? C.versand.start({ art: 'rechnung', key: 'rechnungen', title: 'Rechnungen', params: { missing: missing.length }, items: send.map(id => ({ member_id: id })), by: req.user }) : null;
+    res.json({ ok: true, job: j ? j.id : null, total: send.length, missing: missing.map(payerName).sort((a, b) => nameKey(a, 'mitglied').localeCompare(nameKey(b, 'mitglied'), 'de')).map(n => lastFirst(n, 'mitglied')) });   // „Nachname, Vorname“, sortiert
   }));
   /* Übersicht Finanzen */
   admin.get('/finance', PF, (req, res) => {

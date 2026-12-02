@@ -14,7 +14,7 @@
   async function start() {
     clearTimeout(idle); idle = null; showing = 'start';
     let cfg; try { cfg = await call('config'); } catch (e) { if (!e.gate) app.innerHTML = '<p class="tk-empty">Keine Verbindung zum Server.</p>'; return; }
-    app.innerHTML = `<div class="tab-head"><div><h1 class="tab-title">Schlüsselübergabe</h1><p class="tab-sub">Den 6-stelligen Code eingeben, den du von der ausgebenden Person bekommen hast – dann prüfen und unterschreiben.</p></div></div>
+    app.innerHTML = `<div class="tab-head"><div><h1 class="tab-title">Schlüssel</h1><p class="tab-sub">Den 6-stelligen Code eingeben, den du von der ausgebenden Person bekommen hast – dann prüfen und unterschreiben.</p></div></div>
       <div class="sl-code"><h2>Code eingeben</h2><p>Den Code hat dir der Vorstand oder der Platzwart gegeben.</p>
       <input id="slIn" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="000000"><div class="err" id="slErr"></div>
       <div class="row2"><button id="slBack">Zurück</button><button class="ok" id="slGo">Öffnen</button></div></div>`;
@@ -35,7 +35,7 @@
   function review(r, code) {
     armIdle(); showing = 'review';
     const specs = [['slS1', `Empfänger/in – ${r.person}`], ['slS2', `Ausgegeben von – ${r.issued_by}`], ...(r.guardian_required ? [['slS3', `Erziehungsberechtigte/r – ${r.guardian_name}`]] : [])];
-    app.innerHTML = `<div class="tab-head"><div><h1 class="tab-title">Schlüsselübergabe</h1><p class="tab-sub">Bitte prüfen, die Bedingungen lesen und unterschreiben – das Protokoll kommt als PDF per E-Mail, wenn eine Adresse bekannt ist.</p></div></div>
+    app.innerHTML = `<div class="tab-head"><div><h1 class="tab-title">Schlüssel</h1><p class="tab-sub">Bitte prüfen, die Bedingungen lesen und unterschreiben – das Protokoll kommt als PDF per E-Mail, wenn eine Adresse bekannt ist.</p></div></div>
       <div class="sl-grid"><div class="sl-card"><h2>Übergabe</h2><dl class="sl-sum"><dt>Empfänger/in</dt><dd translate="no">${esc(r.person)}</dd>
         <dt>Schlüssel</dt><dd translate="no">${r.pieces.map(p => `Nr. ${esc(p.ident)} ${esc(p.name)}`).join('<br>')}</dd>
         ${r.pieces.some(p => p.opens) ? `<dt>Schließt</dt><dd translate="no">${esc([...new Set(r.pieces.map(p => p.opens).filter(Boolean))].join('; '))}</dd>` : ''}

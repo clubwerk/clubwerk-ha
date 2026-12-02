@@ -222,6 +222,8 @@ function load({ app, admin, helpers }) {
         // Geschäftsjahr des Vereins (Kern-Einstellung): month() · yearOf(tag) · range(jahr) → { from, to } · startOf/endOf(tag) · label(jahr) → „2026/27“ · yearsOf(tage, heute)
         geschaeftsjahr: require('./geschaeftsjahr'),
         hooks: p.hooks, mail: require('./mail'),   // zentraler E-Mail-Versand (Einstellungen → Postfach)
+        // Massenversand im Hintergrund mit Fortschritt (src/versand.js): art(name, { start, item, unklar, done }) · start({ art, key, title, params, items, by }) → { id } · routen(admin, P)
+        versand: require('./versand').fuerModul(id),
         // Push-Benachrichtigungen (Mitglieder-App): Anlässe meldet das Modul über hooks.pushEvents an; send(ids, 'anlass', { title, body, url, tag })
         // Sicherheitswarnungen („Sicherheit & Betrieb“): Arten meldet das Modul über hooks.securityEvents an; securityAlert('art', text, { key, member })
         securityAlert: (ev, text, opts) => require('./security').securityAlert(`${id}.${ev}`, text, opts),

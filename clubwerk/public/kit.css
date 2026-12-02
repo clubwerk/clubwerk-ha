@@ -327,7 +327,7 @@ body.embedded .vh-row button { min-height: 56px; font-size: 18px; border-radius:
 
 /* ---------- Namensauswahl „Wer bist du?“ (Tablet: Plätze, Helferdienste, Zugang) – eine Komponente für alle ----------
    Hinweis über die volle Breite, Treffer in zwei gleich breiten Spalten, Namen einzeilig */
-.vh-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; max-height: 50vh; overflow: auto; text-align: left; }
+.vh-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; text-align: left; }   /* kein eigener Scrollbereich: das Fenster scrollt (Prüfstand-Regel scroll-im-fenster) */
 .vh-names button { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 56px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 16px; font-weight: 600; text-align: left; cursor: pointer; }
 .vh-names button > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; padding: 6px 0; }   /* lange Namen brechen um statt „…“ */
 .vh-names.eins { grid-template-columns: minmax(0, 1fr); }   /* eine Spalte für lange Einträge (Paarungen) */

@@ -440,8 +440,6 @@ function startPort({ rateLimit, rateLimitKey, memberBalance }) {
   // Unterschriften (Online-Antrag, neue Bankverbindung) und Fotos (Profilbild, Mängelmelder) brauchen mehr Platz als die übrigen Anfragen
   app.use(['/api/p', '/api/m/mitglieder', '/api/photo', '/api/m/maengel'], express.json({ limit: '600kb' }));
   app.use(express.json({ limit: '10kb' }));
-  /** Vorschau einer anderen Vereinsfarbe (Design-Prüfstand) an den Hauptserver weiterreichen – nur Hex-Werte */
-  const themePreview = req => { const q = new URLSearchParams(); for (const k of ['vorschau', 'vorschau2']) if (typeof req.query[k] === 'string' && /^[0-9a-f]{6}$/i.test(req.query[k])) q.set(k, req.query[k]); return q.toString() ? '?' + q : ''; };
   /** Datei mit passender Versionsnummer (?v=<Paketversion>[-farbe]) ändert sich nie unter dieser Adresse: ein Jahr zwischenspeichern, ohne nachzufragen */
   const VERSION = require('../package.json').version;
   const versioned = req => typeof req.query.v === 'string' && req.query.v.split('-')[0] === VERSION && !req.query.vorschau;
@@ -455,10 +453,8 @@ function startPort({ rateLimit, rateLimitKey, memberBalance }) {
       res.set({ 'Content-Type': ct, 'Cache-Control': /\.(woff2|png)$/.test(p) ? 'public, max-age=604800' : versioned(req) ? IMMUTABLE : 'no-cache' }).send(Buffer.from(await r.arrayBuffer()));   // Schriften/Icons eine Woche, Rest per ETag
     } catch (e) { console.error(`Mitglieder-App: ${p.split('?')[0]} vom Server nicht erhalten (${e.name === 'TimeoutError' ? 'keine Antwort (Zeitüberschreitung)' : e.message})`); res.status(404).end(); }   // sichtbar im Protokoll (vorher still)
   };
-  for (const [p, t] of [['/style.css', 'text/css'], ['/kit.css', 'text/css'], ['/icon-192.png', 'image/png'], ['/icon-512.png', 'image/png'], ['/fonts/jakarta-latin.woff2', 'font/woff2'], ['/fonts/jakarta-latin-ext.woff2', 'font/woff2'], ['/fonts/barlow-condensed-600.woff2', 'font/woff2'], ['/theme-init.js', 'application/javascript']]) app.get(p, relay(p, t));
-  app.get('/theme.css', (req, res) => relay('/theme.css' + themePreview(req), 'text/css')(req, res));
-  // Sprache: direkt aus dem gemeinsamen Zwischenspeicher (gleicher Prozess) – nicht per HTTP über den Hauptserver: unter Last gab das Relais nach 5 s auf, die App blieb deutsch
-  app.get('/i18n.js', (req, res) => require('./i18n').sendPage(req, res));
+  // Stile, Schriften, theme-init.js, Vereinsfarbe und Sprachdatei direkt aus diesem Prozess (src/teilen.js) – das Relais über den Hauptserver gab unter Last auf
+  require('./teilen').teilen(app, { cache: (req, p) => (/\.(woff2|png)$/.test(p) ? 'public, max-age=604800' : versioned(req) ? IMMUTABLE : 'no-cache') });
   app.get('/logo', relay('/vereinslogo', 'image/png', true));
   require('./sonderdesign').appRouten(app);   // Hintergrundbild eines Sonderdesigns (versionierte Adresse, öffentlich wie das Logo)
   app.get('/icon.png', relay('/vereinsicon.png', 'image/png'));
@@ -590,9 +586,9 @@ function apiStart({ api, dev, who, rateLimit }) {
     const off = appOff(), nm = isNonMember(w.memberId);
     return activeModules().filter(([id, m]) => !off.has(id)).filter(([id, m]) => { const a = access.get(w.memberId, id); if (nm) return m.nonMembers && a; return m.open ? !(a && a.blocked) && appVisible(m, w.memberId) : a; }).map(([id, m]) => {
       const c = accessFor(w.memberId, id);
-      if (c.ok && !awayOk(req, id, c.row)) return { id, title: m.label || m.name, ok: false, reason: WLAN_ONLY, wlanOnly: true };
-      if (c.ok && w.remote && m.sensitive) return { id, title: m.label || m.name, ok: false, reason: STAGED, staged: true };
-      return { id, title: m.label || m.name, heading: c.ok ? m.kopf : undefined, konto: m.konto || undefined, ok: c.ok, reason: c.ok ? null : c.reason, scripts: c.ok && m.scripts.length ? m.scripts : undefined };
+      if (c.ok && !awayOk(req, id, c.row)) return { id, title: m.label || m.name, heading: m.kopf, ok: false, reason: WLAN_ONLY, wlanOnly: true };
+      if (c.ok && w.remote && m.sensitive) return { id, title: m.label || m.name, heading: m.kopf, ok: false, reason: STAGED, staged: true };
+      return { id, title: m.label || m.name, heading: m.kopf, konto: m.konto || undefined, ok: c.ok, reason: c.ok ? null : c.reason, scripts: c.ok && m.scripts.length ? m.scripts : undefined };
     });
   };
   api.get('/me', (req, res) => {

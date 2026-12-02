@@ -617,6 +617,8 @@ The tab has four parts. At the top a box warns if the last bank statement is old
 
 For payers with **invoice or cash** (and payers who are no longer collected from after two returned debits). Each payer shows number of items and amount in the list. “PDF” shows the invoice, **Send selected by email** sends it with the PDF, **Preview** shows the emails of the selected payers beforehand.
 
+> Invoices, reminders and the pre-notification are sent in the background. A window shows the progress (“Sending emails … 12 of 80”) and at the end how many were sent, are waiting or failed – with the reason for each payer. You can close the window, sending continues, even after a restart. While it is running, a second click does not start a second dispatch.
+
 Invoices and reminders carry a **QR code for the banking app** next to the bank details. Scanning it fills in payee, IBAN, amount and invoice number. Because the invoice number then appears unchanged in the payment reference, the bank statement assigns the payment with certainty.
 
 #### Reminders – due now

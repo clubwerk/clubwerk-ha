@@ -617,6 +617,8 @@ Der Reiter hat vier Teile. Oben warnt ein Kasten, wenn der letzte Kontoauszug ä
 
 Für Zahler mit **Rechnung oder bar** (und Zahler, die nach zwei Rücklastschriften nicht mehr eingezogen werden). Je Zahler stehen Zahl der Posten und Betrag in der Liste. „PDF“ zeigt die Rechnung, **Ausgewählte per E-Mail senden** verschickt sie mit dem PDF, **Vorschau** zeigt die E-Mails der Ausgewählten vorher.
 
+> Rechnungen, Mahnungen und die Vorabinformation gehen im Hintergrund raus. Ein Fenster zeigt den Fortschritt („Sende E-Mails … 12 von 80“) und am Ende, wie viele gesendet wurden, warten oder fehlschlugen – mit Grund je Zahler. Das Fenster darf zu, der Versand läuft weiter, auch nach einem Neustart. Solange er läuft, startet ein zweiter Klick keinen zweiten Versand.
+
 Rechnungen und Mahnungen tragen neben der Bankverbindung einen **QR-Code für die Banking-App**. Wer ihn scannt, hat Empfänger, IBAN, Betrag und Rechnungsnummer schon ausgefüllt. Weil die Rechnungsnummer so unverändert im Verwendungszweck steht, ordnet der Kontoauszug die Zahlung sicher zu.
 
 #### Mahnungen – jetzt fällig

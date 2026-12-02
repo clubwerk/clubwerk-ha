@@ -134,15 +134,18 @@ function logAuto(log, o, state, err, msg) {
 }
 /** log = { art, memberId, by, name, via, hide: [Text …] } – vom Vorstand ausgelöste Einzelmails (Willkommen, Austritt, Einladung, Mahnung) erscheinen so mit Text unter Nachrichten › Gesendet;
     hide: Texte (z. B. Einladungslink), die dort nie im Klartext stehen sollen */
-async function send(o) {
+/** eine Mail über eine eigene Verbindung → async build(s) → fertige Nachricht (kein Postfach: Fehler sofort, ohne Eintrag im Verlauf) */
+const once = () => { const { s, t } = transport(false); return async build => { const msg = build(s); await t.sendMail(msg); return msg; }; };
+/** via: Versandweg für viele Mails (bulk().send) – sonst eine eigene Verbindung je Mail */
+async function send(o, via) {
   if (!require('./vereinsname').isSet()) throw new Error(require('./vereinsname').MSG);
   checkArt(o);
   const { direct, log, mailart, hide, platzhalter, ...rest } = o;   // direct: Fehler sofort melden statt warten (Testmail)
   if (parked(rest, q => { q.logId = logAuto(log, o, 'wartet') || undefined; })) return { queued: true };
   const wait = direct ? 0 : hourWait();
   if (wait > 0) { rest.logId = logAuto(log, o, 'wartet') || undefined; defer(rest, 'Stundengrenze erreicht', wait); return { queued: true, waiting: true }; }
-  const { s, t } = transport(false);
-  try { const msg = message(s, rest); await t.sendMail(msg); noteSent(); logAuto(log, o, 'ok', null, msg); }
+  const run = via || once();
+  try { const msg = await run(s => message(s, rest)); noteSent(); logAuto(log, o, 'ok', null, msg); }
   catch (e) {
     if (!direct && temporary(e)) { rest.logId = logAuto(log, o, 'wartet') || undefined; defer(rest, e, backoffMs(0)); return { queued: true, waiting: true }; }
     logAuto(log, o, 'fehler', e); throw e;
@@ -156,6 +159,27 @@ function session(perConn) {
   return { get perConn() { return n; },
     send: async o => { checkArt(o); const { mailart, hide, platzhalter, ...rest } = o; if (parked(rest)) return { queued: true }; const msg = message(cur.s, rest); await cur.t.sendMail(msg); noteSent(); return { msg }; },
     reopen: m => { close(); n = m || n; cur = transport(true, n); }, close };
+}
+
+/** Massenversand (src/versand.js): bulk().send(o) wirkt wie send(o) – Tresor, Stundengrenze, 4xx = warten, Verlauf „Gesendet“ –, aber alle Mails
+    gehen über EINE Verbindung zum Postfach (Pool, eine Verbindung, höchstens „Mails je Verbindung“, danach eine neue). Meldet der Server
+    „zu viele Mails je Verbindung“, halbiert sich die Zahl und dieselbe Mail geht gleich über eine neue Verbindung (wie bei Rundschreiben). close() am Ende. */
+function bulk() {
+  let cur = null, perConn = 0, tries = 0;
+  const close = () => { if (cur) { try { cur.t.close(); } catch (e) { /* schon geschlossen */ } cur = null; } };
+  const via = async build => {
+    for (;;) {
+      if (!cur) { cur = transport(true, perConn || undefined); perConn = perConn || cur.s.perConn; }
+      const msg = build(cur.s);
+      try { await cur.t.sendMail(msg); tries = 0; return msg; }
+      catch (e) {
+        close();   // nach jedem Fehler eine frische Verbindung
+        if (limitHit(e) && perConn > 1 && tries < 8) { perConn = Math.max(1, Math.floor(perConn / 2)); tries++; continue; }
+        throw e;
+      }
+    }
+  };
+  return { send: o => send(o, via), close, get perConn() { return perConn; } };
 }
 
 /** Wartende Mails aus der Warteschlange (Tresor entsperrt / Zeit abgelaufen) abarbeiten */
@@ -175,4 +199,4 @@ async function flushQueue() {
 }
 setInterval(() => { flushQueue().catch(e => console.error('E-Mail-Warteschlange:', e.message)); }, Number(process.env.CW_MAIL_TICK) || 60000).unref();
 
-module.exports = { config, publicConfig, ready, save, send, build, session, validMails, mailOk, temporary, limitHit, backoffMs, hourWait, flushQueue, GIVE_UP_MS };
+module.exports = { config, publicConfig, ready, save, send, bulk, build, session, validMails, mailOk, temporary, limitHit, backoffMs, hourWait, flushQueue, GIVE_UP_MS };

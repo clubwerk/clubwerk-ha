@@ -242,13 +242,15 @@ function activate(ctx) {
     if (!ids.length) return;
     ctx.push.send(ids, ev, { title, body, url: './#spielbetrieb', tag: `sp-${ev}` }).catch(() => {});
     if (!mail || !cfg().mail || !ctx.mail.ready() || !ctx.isModuleActive('mitglieder')) return;
-    for (const id of ids) {
-      const a = await mvHook('memberAddress', id).catch(() => null);
-      if (!a || !a.email) continue;
-      try {
-        await ctx.mail.send(tellMail(a, title, mail));
-      } catch (e) { console.error('Spielbetrieb: E-Mail nicht versendet (weiter mit der nächsten Person):', e.message); }
-    }
+    // alle Mails über eine Verbindung zum Postfach (ctx.mail.bulk) statt einer neuen je Person; eine Mannschaft hat nur wenige Empfänger
+    const bulk = ctx.mail.bulk();
+    try {
+      for (const id of ids) {
+        const a = await mvHook('memberAddress', id).catch(() => null);
+        if (!a || !a.email) continue;
+        try { await bulk.send(tellMail(a, title, mail)); } catch (e) { console.error('Spielbetrieb: E-Mail nicht versendet (weiter mit der nächsten Person):', e.message); }
+      }
+    } finally { bulk.close(); }
   }
 
   const absageMail = (name, title, when, note, more) => ({ art: 'absage', heading: 'Ein Spieler möchte absagen', intro: `${name} ist aufgestellt und möchte absagen:`, cardTitle: `${title} · ${when}`,

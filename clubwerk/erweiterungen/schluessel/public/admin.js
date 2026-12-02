@@ -40,7 +40,7 @@
       .sl-pick .sl-t { flex: 1 1 140px; min-width: 0; overflow-wrap: break-word; }
       .sl-pick .sl-c { flex: none; color: var(--muted); font-size: 13px; }
       .frm [hidden], .sl-hide[hidden] { display: none !important; }
-      .sl-terms { font-family: inherit; max-height: 190px; overflow: auto; background: var(--hover); border-radius: 12px; padding: 12px 14px; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; margin: 0; }
+      .sl-terms { font-family: inherit; background: var(--hover); border-radius: 12px; padding: 12px 14px; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; margin: 0; }
       .sl-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
       .sl-opt { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--line); border-radius: var(--r-ctl, 12px); padding: 12px; cursor: pointer; background: var(--card); }
       .sl-opt.on { border-color: var(--brand); background: var(--brand-soft); }

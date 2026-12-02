@@ -181,17 +181,19 @@ Unter **Eingeladen** steht von selbst **Alle Mitglieder**. Mit **Bestimmte Abtei
 
 #### Einladen
 
-Der Knopf **Einladen …** in der Zeile des Termins (und in der Teilnehmerliste) öffnet das Fenster „Einladen“. Es zeigt, wie viele Eingeladene **per Push** (Mitglieder-App mit Benachrichtigungen) und wie viele **per E-Mail** erreicht werden, wer weder App noch E-Mail-Adresse hat und wer schon eingeladen ist oder geantwortet hat – diese bekommen nichts doppelt. Ladet ihr später weitere Personen ein, gehen Push und E-Mail nur an die Neuen.
+Der Knopf **Einladen …** in der Zeile des Termins (und in der Teilnehmerliste) öffnet das Fenster „Einladen“. Jede eingeladene Person mit E-Mail-Adresse bekommt die E-Mail, wer die Mitglieder-App mit Benachrichtigungen hat, zusätzlich **Push** – eine Person kann also in beiden Zahlen stehen. Das Fenster zeigt, wie viele **per Push** und wie viele **per E-Mail** erreicht werden, wer weder App noch E-Mail-Adresse hat, wer schon eingeladen ist und wer schon geantwortet hat. Wer geantwortet hat, bekommt nichts mehr; niemand bekommt etwas doppelt. Ladet ihr später ein, bekommen neu Eingeladene beides, und wer bisher nur per Push eingeladen war, bekommt die E-Mail nachgereicht (eigenes Schild „… E-Mails nachgereicht (bisher nur Push)“) – ohne zweiten Push.
 
 ![Das Fenster „Einladen“ mit Push, E-Mail und der Wahl des Textes.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-evi]; ziel=dialog)
 
-Für die E-Mail an alle ohne Push wählt ihr wie beim Austritt in der Mitgliederverwaltung:
+Für die E-Mail an die Eingeladenen wählt ihr wie beim Austritt in der Mitgliederverwaltung:
 
 - **Standardtext senden:** Anrede mit Vornamen, Einladung mit Datum, Uhrzeit und Ort, Antwortfrist, bei einer Mitbringliste die noch gesuchten Posten, der Hinweis des Termins und der Vereinsname.
 - **Vor dem Versenden anpassen:** Betreff und Text lassen sich nur für diese Einladung ändern. {Vorname} und {Verein} setzt Clubwerk für jede Person ein.
 - **Nur Push (keine E-Mail):** nur Mitglieder mit Push in der App werden eingeladen.
 
 **Vorschau** zeigt jede E-Mail, die gleich rausgeht, genau so, wie sie ankommt (‹ 1 von … ›, Handy/PC, hell/dunkel) – auch mit angepasstem Text. Die Knöpfe „Ich komme“ und „Ich komme nicht“ führen in der Vorschau auf einen ungültigen Platzhalter; jedes Mitglied bekommt seinen eigenen Link. **Zurück** führt wieder ins Fenster „Einladen“.
+
+Nach **Einladen** zeigt dasselbe Fenster den Fortschritt: wie viele per Push erreicht wurden und „Sende E-Mails … 37 von 159“ mit einem Balken. Der Versand läuft im Hintergrund – ihr könnt das Fenster schließen und weiterarbeiten, auch ein Neustart unterbricht ihn nicht. Öffnet ihr „Einladen“ für denselben Termin, während er läuft, seht ihr den laufenden Versand; ein zweiter Start ist gesperrt. Am Ende stehen die Zahlen **gesendet**, **warten** und **Fehler**, darunter je Person der Grund. Wartende E-Mails (Stundengrenze des Postfachs, vorübergehender Fehler) gehen von selbst raus. Wer fehlschlug, bekommt die Einladung beim nächsten „Einladen“.
 
 Die E-Mail enthält eine Karte mit Wann, Wo, Antwortfrist und Mitbringliste und die Knöpfe **Ich komme** und **Ich komme nicht**. Sie führen auf eine kleine Seite unter der Adresse der Mitglieder-App (öffentliche Adresse, sonst die Adresse im Vereinsnetz) – ohne Anmeldung, nur für diese Person und diesen Termin. Dort trägt man Personenzahl, Mitbring-Posten und Anmerkung ein; ändern geht bis zur Antwortfrist über denselben Link. Die Antwort steht danach wie eine Antwort aus der App in der Teilnehmerliste. Der Link gilt nur, solange der Termin offen ist und die Person eingeladen bleibt.
 
@@ -204,11 +206,11 @@ Die Zeile eines Termins zeigt statt der Helfer die Zahl der **Zusagen** (mit Per
 ![Die Teilnehmerliste eines Termins.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-eva2]; ziel=dialog)
 
 - Hat der Termin eine Mitbringliste, steht oben der Block **Mitbringliste**: je Posten, wie viele eingetragen sind („4 von 5“), wer was mitbringt („Nachname, Vorname (Nudelsalat)“) und rechts „noch 1 gesucht“ oder „vollständig“.
-- Drei Blöcke: **Kommen**, **Kommen nicht**, **Noch keine Antwort**, alphabetisch nach Nachname, mit Anmerkung des Mitglieds und dem gewählten Posten („bringt Salat: Nudelsalat“).
+- Drei Blöcke: **Kommen**, **Kommen nicht**, **Noch keine Antwort**, alphabetisch nach Nachname, mit Anmerkung des Mitglieds und dem gewählten Posten („bringt Salat: Nudelsalat“). Alle Zeilen haben dieselben Spalten: Name, **Antwort**, **Anzahl** (Personen) und **Bringt mit**; bei „kommt nicht“ und „keine Antwort“ bleiben die letzten beiden frei. Die Zahlen oben und die Knöpfe unten bleiben beim Scrollen stehen.
 - Ihr könnt **für ein Mitglied antworten**, z. B. nach einem Anruf: Auswahl „kommt“, „kommt nicht“ oder „keine Antwort“; bei „kommt“ trägt ein Feld die Personenzahl ein, eine weitere Auswahl den Posten der Mitbringliste („bringt nichts mit“ oder ein Posten; volle Posten sind grau). Jede Änderung wird sofort gespeichert. Bei „kommt nicht“ fällt der Posten weg.
 - **Excel** lädt die Liste als Tabelle (z. B. für den Wirt), mit der Spalte **Bringt mit**.
 - **Einladen …** öffnet das Fenster „Einladen“ (siehe oben).
-- **Ohne Antwort erinnern** schickt allen Eingeladenen ohne Antwort eine Benachrichtigung. Der Knopf ist grau, wenn alle geantwortet haben oder der Termin deaktiviert ist.
+- **Ohne Antwort erinnern** schickt allen Eingeladenen ohne Antwort eine Benachrichtigung (Push) und, wer eine E-Mail-Adresse hat, eine Erinnerungs-Mail mit den Knöpfen „Ich komme“ und „Ich komme nicht“ (der Link aus der Einladung gilt weiter). Am Tag der Antwortfrist erinnert Clubwerk von selbst auf demselben Weg. Der Knopf ist grau, wenn alle geantwortet haben oder der Termin deaktiviert ist.
 
 > Mitglieder sehen in der App nur die Zahl der Zusagen (wenn eingeschaltet) und was schon mitgebracht wird, nie Namen. Absagen sieht nur die Verwaltung.
 

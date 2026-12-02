@@ -290,8 +290,9 @@ function activate(ctx) {
     ctx.audit(req.user, `${KIND[r.v.kind]} angelegt`, `${r.v.title} ${deD(r.v.date)}${repeat ? ` (+${repeat} Wochen)` : ''}${r.v.kind === 'termin' && br.v && br.v.length ? ` · Mitbringliste: ${bringText(br.v).join(', ')}` : ''}`);
     // gleich einladen (Push bzw. E-Mail mit Antwort-Link): invite = true (Standardtext) oder { mode, subject, text }
     const iv = (req.body || {}).invite;
-    if (r.v.kind === 'termin' && iv && (req.body || {}).active !== false) for (const id of ids) await inv.send(db.prepare('SELECT * FROM aw_event WHERE id = ?').get(id), iv === true ? {} : iv, req.user);
-    res.json({ ids });
+    const jobs = [];   // Versand im Hintergrund (Fortschritt: GET versand?ids=…)
+    if (r.v.kind === 'termin' && iv && (req.body || {}).active !== false) for (const id of ids) { const x = inv.send(db.prepare('SELECT * FROM aw_event WHERE id = ?').get(id), iv === true ? {} : iv, req.user); if (x.job) jobs.push(x.job); }
+    res.json({ ids, ...(jobs.length ? { jobs } : {}) });
   }));
   admin.put('/events/:id', P, (req, res) => {
     const e = db.prepare('SELECT * FROM aw_event WHERE id = ?').get(int(req.params.id)); if (!e) return bad(res, 'Nicht gefunden.', 404);
@@ -368,18 +369,19 @@ function activate(ctx) {
     ws.addRow([]); ws.addRow(['Zusagen insgesamt', '', a.yes.reduce((x, r) => x + r.persons, 0)]).font = { bold: true };
     await ctx.xlsx.send(res, `Termin_${e.title.replace(/[^\w\-äöüÄÖÜß ]/g, '').replace(/ /g, '_')}.xlsx`, wb);
   }));
-  /** Termin: Mitglieder, die noch nicht geantwortet haben, per Push um Antwort bitten (beim Anlegen: Einladung) */
-  function askOpen(e, first) {
+  /** Termin: Mitglieder, die noch nicht geantwortet haben, um Antwort bitten – Push an alle mit App, E-Mail (im Hintergrund, inv.remind) an alle mit Adresse */
+  function askOpen(e, first, user = null) {
     const set = inv.invitedSet(e);   // nur Eingeladene
     const ids = db.prepare('SELECT m.id FROM members m WHERE ' + ACTIVE + ' AND NOT EXISTS (SELECT 1 FROM aw_signup s WHERE s.event_id = ? AND s.member_id = m.id)').all(e.id).map(r => r.id).filter(id => !set || set.has(id));
     if (ids.length) ctx.push.send(ids, 'termin', { title: `${first ? 'Neuer Termin' : 'Bitte antworten'}: ${e.title}`, body: `${WDL[isoDow(e.date)]}, ${deD(e.date)}${e.start ? ' ab ' + e.start + ' Uhr' : ''}${e.deadline ? ` · Antwort bis ${deD(e.deadline)}` : ''}`, url: './#arbeitseinsatz', tag: `aw-termin-${e.id}` }).catch(() => {});
-    return ids.length;
+    const job = ids.length ? inv.remind(e, user).catch(x => { console.error('Termin: Erinnerung per E-Mail', x.message); return null; }) : Promise.resolve(null);
+    return { n: ids.length, job };
   }
   admin.post('/events/:id/ask', P, (req, res) => {
     const e = db.prepare("SELECT * FROM aw_event WHERE id = ? AND kind = 'termin' AND cancelled = 0").get(int(req.params.id)); if (!e) return bad(res, 'Nicht gefunden.', 404);
-    const n = askOpen(e, false);
-    ctx.audit(req.user, 'Termin: um Antwort gebeten', `${e.title} ${deD(e.date)}: ${n} ${n === 1 ? 'Mitglied' : 'Mitglieder'}`);
-    res.json({ ok: true, count: n });
+    const { n, job } = askOpen(e, false, req.user);
+    ctx.audit(req.user, 'Termin: um Antwort gebeten', `${e.title} ${deD(e.date)}: ${n} ${n === 1 ? 'Mitglied' : 'Mitglieder'} (Push und E-Mail)`);
+    job.then(id => res.json({ ok: true, count: n, job: id }));
   });
   /* Aufgaben mit Verantwortlichem und Frist: eigene Datei, nutzt dieselben Helfer */
   const aufg = require('./aufgaben').activate(ctx, { P, admin, M, uname, tellAdmins, S, SET });
@@ -696,8 +698,10 @@ function activate(ctx) {
   };
   const MUSTER_AN = 'max.mustermann@beispiel.de', clubN = () => ctx.getSetting('club_name', 'Verein');
   ctx.hooks.mailArten = () => [
-    { id: 'termin', name: 'Einladung zu einem Termin', anlass: 'Unter Termine › „Einladen“ – an Eingeladene ohne Push, mit den Knöpfen „Ich komme“ und „Ich komme nicht“.', empfaenger: 'eingeladene Mitglieder mit E-Mail-Adresse',
+    { id: 'termin', name: 'Einladung zu einem Termin', anlass: 'Unter Termine › „Einladen“ – an alle Eingeladenen mit E-Mail-Adresse (wer die App hat, bekommt zusätzlich Push), mit den Knöpfen „Ich komme“ und „Ich komme nicht“.', empfaenger: 'eingeladene Mitglieder mit E-Mail-Adresse',
       muster: () => inv.muster(), vorschau: p => inv.vorschau(p) },
+    { id: 'termin-erinnerung', name: 'Erinnerung an einen Termin', anlass: 'Unter Termine › Antworten › „Ohne Antwort erinnern“ und am Tag der Antwortfrist – an Eingeladene ohne Antwort mit E-Mail-Adresse (zusätzlich Push).', empfaenger: 'eingeladene Mitglieder ohne Antwort',
+      muster: () => inv.remindMuster(), vorschau: p => inv.remindVorschau(p) },
     { id: 'hinweis', name: 'Hinweis an die Verwaltung (Dienste)', anlass: 'Wenn sich jemand in der Mitglieder-App aus einem Dienst austrägt oder eine Aufgabe zurückgibt.', empfaenger: 'Adresse unter „Absagen an“', auto: true,
       muster: () => MAILS.admins(MUSTER_AN, `Absage: Thekendienst ${deD(addDays(today(), 3))}`, ['Max Mustermann hat sich in der Mitglieder-App ausgetragen:', '', 'Sommerfest · Thekendienst', `${WDL[isoDow(addDays(today(), 3))]}, ${deD(addDays(today(), 3))} · 18:00–21:00 Uhr`, 'Jetzt 2 von 3 Helfer eingetragen.']) },
     { id: 'erinnerung', name: 'Erinnerung an einen Dienst', anlass: 'Am Tag vor einem Dienst, für den sich jemand eingetragen hat.', empfaenger: 'eingetragenes Mitglied', auto: true,

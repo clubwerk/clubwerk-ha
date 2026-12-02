@@ -2,7 +2,7 @@
 /* Mitglieder-App: ein QR-Code, eine PIN, alle freigeschalteten Bereiche (Zugang, Beregnung …).
    Bereiche melden sich mit VA.registerSection({ id, render(el, ctx) }) aus /m/<id>/member.js an. */
 (() => {
-  const APP_VER = '2026.12.2';   // muss zur Version in config.yaml passen (pack.sh prüft das) – eine veraltete Home-Bildschirm-App lädt sich damit einmal neu
+  const APP_VER = '2026.12.3';   // muss zur Version in config.yaml passen (pack.sh prüft das) – eine veraltete Home-Bildschirm-App lädt sich damit einmal neu
   const $ = id => document.getElementById(id);
   /* Inlay-Modus: die öffentliche App bettet im Vereinsheim die lokale Adresse ein und zeigt dort nur einen Bereich
      (?embed=<bereich>) – ohne Kopf, Reiter und Fußzeile; Größe und Zustand gehen per postMessage an die einbettende Seite */
@@ -118,6 +118,8 @@
   const sheetEl = (id, cls = 'vh-sheet') => document.getElementById(id) || document.body.appendChild(Object.assign(document.createElement('div'), { id, className: cls }));
   const sheetOf = (id, cls = 'vh-sheet vh-form') => ({ open: () => sheetEl(id, cls), close: () => { const sh = document.getElementById(id); if (sh) sh.classList.remove('show'); } });
   window.VA = { registerSection(s) { SECTIONS[s.id] = s; }, esc, euro: CW.euro, deD, sheet: sheetOf };
+  const fullTitle = s => s.heading || s.title;   // voller Name (Kopf, Menüs); kurz nur in der Leiste
+  const menuBtn = s => `<button type="button" data-s="${esc(s.id)}" data-kopf="${esc(fullTitle(s))}"${s.wlanOnly ? ` class="wlan" title="${esc(WLAN_T)}"` : ''}>${esc(fullTitle(s))}</button>`;   // data-kopf: Prüfstand-Regel menue-ueberschrift
   let me = null, current = null, cleanup = null;
   const loadScript = src => new Promise(res => { const s = document.createElement('script'); s.async = false; s.src = src; s.onload = res; s.onerror = res; document.body.appendChild(s); });
   /** Bereich laden, erst wenn er gebraucht wird: alle Skripte des Moduls (erweiterung.json „skripte“, dann member.js) laden gleichzeitig
@@ -151,13 +153,13 @@
     if (cleanup) { try { cleanup(); } catch (e) { /* egal */ } cleanup = null; }
     current = id;
     markTab();
-    $('who').textContent = id === FM ? FM_T : (((x => x && (x.heading || x.title))(me.sections.find(x => x.id === id))) || '');   // große Überschrift im Kopf: der offene Bereich (ein Bereich kann eine längere Überschrift haben als sein Name in der Leiste)
+    $('who').textContent = id === FM ? FM_T : (((x => x && fullTitle(x))(me.sections.find(x => x.id === id))) || '');   // Kopf: der offene Bereich
     const el = $('sec');
     if (id === FM) { forMe(el); return; }
     const s = me.sections.find(x => x.id === id);
     if (!s) { el.innerHTML = ''; return; }
     if (!s.ok && s.wlanOnly && embedWorked && me.lanUrl && !me.wlan) { el.innerHTML = ''; call('handover', 'POST', {}).then(r => { if (current === id) embedLocal(el, id, r); }).catch(() => { embedWorked = false; show(id); }); return; }
-    if (!s.ok && s.wlanOnly) { el.innerHTML = `<div class="vh-wlan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/></svg><b>${esc(WLAN_T)}</b><span>${esc(s.title)} funktioniert nur, wenn dein Handy im WLAN des Vereinsheims ist. Dort einfach die App öffnen – alles andere geht auch unterwegs.</span>${me.lanUrl && !me.wlan ? `<button class="vh-btn" id="lanGo">Im Vereinsheim lokal öffnen</button><small class="vh-wlan-diag">Bist du gerade im Vereinsheim? Dann öffnet dieser Knopf die App über die lokale Adresse – mit deiner PIN. ${lanProbe ? (lanProbe.ok ? 'Das Vereins-WLAN ist gerade erreichbar.' : 'Das Vereins-WLAN ist gerade nicht erreichbar.') : 'Vereins-WLAN wird gesucht …'}</small>` : ''}</div>`;
+    if (!s.ok && s.wlanOnly) { el.innerHTML = `<div class="vh-wlan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/></svg><b>${esc(WLAN_T)}</b><span>${esc(fullTitle(s))} funktioniert nur, wenn dein Handy im WLAN des Vereinsheims ist. Dort einfach die App öffnen – alles andere geht auch unterwegs.</span>${me.lanUrl && !me.wlan ? `<button class="vh-btn" id="lanGo">Im Vereinsheim lokal öffnen</button><small class="vh-wlan-diag">Bist du gerade im Vereinsheim? Dann öffnet dieser Knopf die App über die lokale Adresse – mit deiner PIN. ${lanProbe ? (lanProbe.ok ? 'Das Vereins-WLAN ist gerade erreichbar.' : 'Das Vereins-WLAN ist gerade nicht erreichbar.') : 'Vereins-WLAN wird gesucht …'}</small>` : ''}</div>`;
       wlanRetry(id);
       const g = $('lanGo'); if (g) g.onclick = async () => { g.disabled = true; try { const r = await call('handover', 'POST', {}); embedLocal(el, id, r); } catch (e) { toast(e.message, true); g.disabled = false; } };
       return; }
@@ -538,7 +540,7 @@
     const rest = barSecs().length > 4 ? barSecs().slice(3) : [];
     const close = () => sh.classList.remove('show');
     sh.innerHTML = `<div class="vh-box">
-      ${rest.length ? `<h2>Weitere Bereiche</h2>` : ''}<div class="vh-menu">${rest.map(s => `<button type="button" data-s="${esc(s.id)}"${s.wlanOnly ? ` class="wlan" title="${esc(WLAN_T)}"` : ''}>${esc(s.title)}</button>`).join('')}
+      ${rest.length ? `<h2>Weitere Bereiche</h2>` : ''}<div class="vh-menu">${rest.map(menuBtn).join('')}
         ${standalone() || installDone ? '' : '<button type="button" id="accInst">App installieren</button>'}
         <button type="button" class="konto" id="accKonto"><span class="vh-ava" aria-hidden="true">${avaHtml || esc(initials(me.member))}</span><span class="nm"><b>Mein Konto</b><small translate="no">${esc(me.member)}</small></span><span class="chev" aria-hidden="true">›</span></button></div>
       <div class="vh-row" style="margin-top:10px"><button class="no" id="accNo" style="flex:1">Schließen</button></div></div>`;
@@ -554,7 +556,7 @@
     sh.innerHTML = `<div class="vh-box">
       <h2>Mein Konto</h2><p class="vh-small" style="margin:0 0 4px">${esc(me.member)}</p>
       <div class="vh-menu" id="accMenu">
-        ${kontoSecs().map(s => `<button type="button" data-s="${esc(s.id)}"${s.wlanOnly ? ` class="wlan" title="${esc(WLAN_T)}"` : ''}>${esc(s.title)}</button>`).join('')}
+        ${kontoSecs().map(menuBtn).join('')}
         ${openPhoto ? '<button type="button" id="accPhoto">Profilbild</button>' : ''}
         <button type="button" id="accPush">Benachrichtigungen</button>
         ${openLang ? `<button type="button" id="accLang">Sprache: <span translate="no">${esc(langName)}</span></button>` : ''}

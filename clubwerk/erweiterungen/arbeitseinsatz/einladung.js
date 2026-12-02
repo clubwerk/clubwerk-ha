@@ -3,8 +3,10 @@
    Termine (Modul „Dienste & Termine“): wer eingeladen ist, Einladung per Push oder E-Mail, Antwort ohne App
    - Eingeladen: alle Mitglieder (Standard) oder Abteilungen (aus der Mitgliederverwaltung, Hook memberGroups) und/oder einzelne Mitglieder.
      Nur Eingeladene sehen den Termin in der App, können antworten und bekommen Einladung und Erinnerungen.
-   - Einladung: wer die App mit Push hat, bekommt Push; alle anderen Eingeladenen mit eigener E-Mail-Adresse eine E-Mail mit zwei Knöpfen
-     „Ich komme“ / „Ich komme nicht“. Jede Person nur einmal (aw_invite); nachträglich Eingeladene bekommen die Einladung beim nächsten „Einladen“.
+   - Einladung: jede eingeladene Person mit eigener E-Mail-Adresse bekommt eine E-Mail mit zwei Knöpfen „Ich komme“ / „Ich komme nicht“,
+     wer die App mit Push hat, zusätzlich Push. Je Person und Weg nur einmal (aw_invite.push / .mail); beim nächsten „Einladen“ bekommen
+     nachträglich Eingeladene beides und bisher nur per Push Eingeladene die E-Mail nachgereicht. Wer schon geantwortet hat, bekommt nichts mehr.
+   - Erinnern („Ohne Antwort erinnern“, und am Tag der Antwortfrist von selbst): Push und E-Mail an alle Eingeladenen ohne Antwort.
    - Antwort-Link: zufälliges Token je Mitglied und Termin, gespeichert nur als Hash (token_h). Die Seite /p/arbeitseinsatz/#t=… (Mitglieder-App-Adresse)
      zeigt nur diesen Termin und die eigene Antwort; gültig, solange der Termin offen ist und die Person eingeladen bleibt.
    ===================================================================================================== */
@@ -24,17 +26,25 @@ function tables(db) {
   db.exec(`
 CREATE TABLE IF NOT EXISTS aw_invite (
   id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES aw_event(id), member_id INTEGER NOT NULL REFERENCES members(id),
-  via TEXT NOT NULL,                 -- push | mail
-  token_h TEXT,                      -- Hash des Antwort-Links (nur bei mail)
+  via TEXT NOT NULL,                 -- push | mail | beide (Anzeige; maßgeblich sind push und mail)
+  token_h TEXT,                      -- Hash des Antwort-Links aus der Einladungs-Mail
   sent_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), UNIQUE(event_id, member_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_awi_token ON aw_invite(token_h) WHERE token_h IS NOT NULL;
+CREATE TABLE IF NOT EXISTS aw_link (            -- weitere Antwort-Links (Erinnerungs-Mails); der Link der Einladung bleibt gültig
+  token_h TEXT PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES aw_event(id), member_id INTEGER NOT NULL REFERENCES members(id),
+  sent_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
 `);
 }
 
 function activate(ctx, sh) {
   const db = ctx.db, { bad, int, rateLimit, rateLimitKey } = ctx, { P, admin, ACTIVE } = sh;
   tables(db);
+  // push: NULL | 'offen' (Push läuft gerade – ein Neustart nimmt es zurück) | 'ja' (ein Handy hat ihn angenommen); mail: 1 = Einladungs-Mail ging raus
+  ctx.addColumns('aw_invite', { push: 'TEXT', mail: 'INTEGER NOT NULL DEFAULT 0' });
+  db.prepare("UPDATE aw_invite SET push = 'ja' WHERE push IS NULL AND via IN ('push','beide')").run();   // Einladungen von vorher: ein Weg je Person
+  db.prepare("UPDATE aw_invite SET mail = 1 WHERE mail = 0 AND via IN ('mail','beide')").run();
   ctx.addColumns('aw_event', { invite: 'TEXT' });   // Eingeladen: NULL = alle Mitglieder, sonst JSON { depts: [IDs], members: [IDs] }
   const mv = () => ctx.isModuleActive('mitglieder');
   const club = () => ctx.getSetting('club_name', 'Verein');
@@ -109,19 +119,24 @@ function activate(ctx, sh) {
     const infos = mv() && ids.length ? (await asyncMv('memberInfos', ids)) || new Map() : new Map();
     return ids.map(id => infos.get(id)).filter(m => m && m.email && ctx.mail.mailOk(m.email)).map(m => ({ id: m.id, name: m.name, first: m.first_name || String(m.name || '').split(' ')[0], email: m.email }));
   }
-  /** Wer bekäme was? → { push: [IDs], mail: [{ id, name, first, email }], none: [IDs], done: n, why } */
+  /** Wer bekäme was? → { push: [IDs], mail: [{ id, name, first, email }], nach: E-Mails an bisher nur per Push Eingeladene, neu, done: schon über alle
+   *  möglichen Wege eingeladen, none: weder App mit Push noch E-Mail, answered: haben schon geantwortet, total, why } – wer geantwortet hat, bekommt nichts */
   async function plan(e, mode) {
     const c = cache(), all = targets(e, c);
-    const done = new Set([...db.prepare('SELECT member_id FROM aw_invite WHERE event_id = ?').all(e.id), ...db.prepare('SELECT member_id FROM aw_signup WHERE event_id = ?').all(e.id)].map(r => r.member_id));
-    const todo = all.filter(id => !done.has(id));
-    const subs = ctx.push.enabled('termin') ? ctx.push.subscribed(todo) : new Set();
-    const push = todo.filter(id => subs.has(id)), rest = todo.filter(id => !subs.has(id));
+    const answered = new Set(db.prepare('SELECT member_id FROM aw_signup WHERE event_id = ?').all(e.id).map(r => r.member_id));
+    const rows = new Map(db.prepare('SELECT member_id, push, mail FROM aw_invite WHERE event_id = ?').all(e.id).map(r => [r.member_id, r]));
+    const open = all.filter(id => !answered.has(id)), row = id => rows.get(id) || {};
+    const subs = ctx.push.enabled('termin') ? ctx.push.subscribed(open) : new Set();
+    const push = open.filter(id => subs.has(id) && row(id).push !== 'ja');
     const base = linkBase(), mailOn = ctx.mail.ready() && Boolean(base) && mode !== 'push';
-    const mail = mailOn ? await mailTargets(rest) : [];
-    const mailIds = new Set(mail.map(m => m.id));
+    const withMail = mv() ? await mailTargets(open) : [], hasMail = new Set(withMail.map(m => m.id));
+    const mail = mailOn ? withMail.filter(m => !row(m.id).mail) : [];
+    const pushSet = new Set(push), mailSet = new Set(mail.map(m => m.id));
     const why = mode === 'push' ? '' : !mv() ? 'Ohne Mitgliederverwaltung gibt es keine E-Mail-Adressen – nur Push.' : !ctx.mail.ready() ? 'Kein Postfach eingerichtet (Einstellungen › Postfach) – nur Push.'
       : !base ? 'Keine Adresse der Mitglieder-App eingetragen (Einstellungen › Mitglieder-App) – ohne sie gibt es keinen Antwort-Link, nur Push.' : '';
-    return { push, mail, mailOn: mailOn && mv(), none: rest.filter(id => !mailIds.has(id)), done: all.length - todo.length, total: all.length, why };
+    return { push, mail, mailOn: mailOn && mv(), nach: mail.filter(m => row(m.id).push === 'ja').length, neu: open.filter(id => !rows.has(id) && (pushSet.has(id) || mailSet.has(id))).length,
+      done: open.filter(id => rows.has(id) && !pushSet.has(id) && !mailSet.has(id)).length, none: open.filter(id => !subs.has(id) && !hasMail.has(id) && !rows.has(id)).length,
+      answered: all.length - open.length, total: all.length, why };
   }
   /** Einladungs-Mail an eine Person – dieselbe für Versand, Vorschau und Muster (Mailart arbeitseinsatz.termin). link = persönlicher Antwort-Link */
   function inviteMsg(e, t, m, link, posts, user) {
@@ -149,56 +164,120 @@ function activate(ctx, sh) {
     const t = { subject: `Einladung: ${e.title} am ${deD(e.date)}`, text: ['Hallo {Vorname},', '', `wir laden dich herzlich zu unserer ${e.title} ein: ${when(e)}, ${e.place}.`, '', `Bitte sag uns bis zum ${deD(e.deadline)} Bescheid, ob du kommst.`, '', 'Viele Grüße', '{Verein}'].join('\n') };
     return { ...inviteMsg(e, t, { id: 0, first: 'Max', name: 'Max Mustermann', email: 'max.mustermann@beispiel.de' }, `https://app.dein-verein.de/p/arbeitseinsatz/${PLATZHALTER}`, posts, null), platzhalter: true };
   }
-  /** Einladen: Push an die mit Push-Abo, E-Mail mit persönlichem Link an die übrigen mit Adresse; jede Person nur einmal */
-  async function send(e, opt, user) {
+  /* Einladen läuft als Hintergrundauftrag (ctx.versand, src/versand.js): die Anfrage antwortet sofort mit der Auftragsnummer, das Fenster zeigt den Fortschritt.
+     Je Termin höchstens ein laufender Versand. Vorbereitung: Push an die mit Push-Abo (vorher als eingeladen vermerkt – ein Neustart mittendrin schickt nichts doppelt,
+     wer nicht erreicht wurde, wird wieder frei und bekommt die E-Mail), danach je Person eine E-Mail mit persönlichem Link, gebaut erst beim Senden. */
+  const VIA = "via = CASE WHEN COALESCE(push, '') = 'ja' AND mail = 1 THEN 'beide' WHEN mail = 1 THEN 'mail' ELSE 'push' END";
+  /** Push gleich unterwegs: vorläufig vermerken (niemand anderes schickt ihn gleichzeitig) */
+  const pushMark = (eid, mid) => db.prepare("INSERT INTO aw_invite(event_id, member_id, via, push) VALUES (?,?,'push','offen') ON CONFLICT(event_id, member_id) DO UPDATE SET push = 'offen' WHERE push IS NULL").run(eid, mid);
+  /** nach dem Push: angenommen → 'ja', sonst zurücknehmen; leere Zeilen weg (auch nach einem Neustart mitten im Push) */
+  const pushSettle = (eid, reached) => db.transaction(() => {
+    for (const id of reached) db.prepare("UPDATE aw_invite SET push = 'ja' WHERE event_id = ? AND member_id = ? AND push = 'offen'").run(eid, id);
+    db.prepare("UPDATE aw_invite SET push = NULL WHERE event_id = ? AND push = 'offen'").run(eid);
+    db.prepare('DELETE FROM aw_invite WHERE event_id = ? AND push IS NULL AND mail = 0').run(eid);
+    db.prepare(`UPDATE aw_invite SET ${VIA} WHERE event_id = ?`).run(eid);
+  })();
+  /** E-Mail gleich unterwegs: vermerken mit Hash des Links → false, wenn sie schon eine bekam */
+  const mailMark = (eid, mid, h) => db.prepare(`INSERT INTO aw_invite(event_id, member_id, via, token_h, mail) VALUES (?,?,'mail',?,1) ON CONFLICT(event_id, member_id) DO UPDATE SET mail = 1, token_h = excluded.token_h, ${VIA.replace(/mail = 1/g, '1')} WHERE mail = 0`).run(eid, mid, h).changes > 0;
+  const mailUndo = (eid, mid) => db.transaction(() => {
+    db.prepare(`UPDATE aw_invite SET mail = 0, token_h = NULL WHERE event_id = ? AND member_id = ?`).run(eid, mid);
+    db.prepare('DELETE FROM aw_invite WHERE event_id = ? AND member_id = ? AND push IS NULL AND mail = 0').run(eid, mid);
+    db.prepare(`UPDATE aw_invite SET ${VIA} WHERE event_id = ? AND member_id = ?`).run(eid, mid);
+  })();
+  const textOf = (e, p) => (p.mode === 'custom' ? { subject: p.subject, text: p.text } : template(e));
+  ctx.versand.art('termin', {
+    async start(job, add) {
+      const e = termin(job.params.id); if (!e || e.cancelled || !sh.isOpen(e)) throw new Error('Dieser Termin ist nicht (mehr) offen.');
+      pushSettle(e.id, []);   // vorläufige Push-Vermerke einer unterbrochenen Vorbereitung zurücknehmen (ein zweiter Push mit demselben Kennzeichen ersetzt auf dem Handy den ersten)
+      const p = await plan(e, job.params.mode);
+      for (const id of p.push) pushMark(e.id, id);
+      let reached = [];
+      if (p.push.length) {
+        const r = await ctx.push.send(p.push, 'termin', { title: `Neuer Termin: ${e.title}`, body: `${when(e)}${e.deadline ? ` · Antwort bis ${deD(e.deadline)}` : ''}`, url: './#arbeitseinsatz', tag: `aw-termin-${e.id}` }).catch(() => ({}));
+        reached = (r && r.reached) || [];
+      }
+      pushSettle(e.id, reached);
+      add(p.mail.map(m => ({ member_id: m.id })));
+      return { push: reached.length, nach: p.nach, none: p.none, done: p.done, answered: p.answered };
+    },
+    async item(it, job, sendMail) {
+      const e = termin(job.params.id); if (!e || e.cancelled || !sh.isOpen(e)) return { skip: 'Termin nicht mehr offen' };
+      if (!canSee(e, it.member_id)) return { skip: 'nicht mehr eingeladen' };
+      if (db.prepare('SELECT 1 FROM aw_signup WHERE event_id = ? AND member_id = ?').get(e.id, it.member_id)) return { skip: 'hat inzwischen geantwortet' };
+      const [m] = await mailTargets([it.member_id]); if (!m) return { skip: 'keine E-Mail-Adresse mehr' };
+      const tok = crypto.randomBytes(24).toString('base64url'), link = `${linkBase()}/p/arbeitseinsatz/#t=${tok}`;
+      if (!mailMark(e.id, m.id, tokH(tok))) return { skip: 'hat die E-Mail schon' };
+      try { return await sendMail(inviteMsg(e, textOf(e, job.params), m, link, openPosts(e), job.by)); }   // wartet (Tresor gesperrt, Stundengrenze): geht von selbst raus
+      catch (x) { mailUndo(e.id, m.id); throw x; }   // beim nächsten „Einladen“ erneut
+    },
+    done(job, st) {
+      const e = termin(job.params.id) || { title: job.title, date: '' }, i = st.info || {};
+      ctx.audit(job.by, 'Termin: eingeladen', `${e.title} ${e.date ? deD(e.date) : ''}: ${i.push || 0} per Push, ${st.ok + st.waiting} per E-Mail${i.nach ? ` (davon ${i.nach} nachgereicht an bisher nur per Push Eingeladene)` : ''}${st.waiting ? `, ${st.waiting} E-Mail(s) warten auf den Versand` : ''}${st.failed.length ? `, ${st.failed.length} E-Mail(s) fehlgeschlagen` : ''}${i.none ? `, ${i.none} nicht erreicht` : ''}${job.params.mode === 'custom' ? ' · angepasster Text' : job.params.mode === 'push' ? ' · nur Push' : ''}${st.state === 'abgebrochen' ? ` · abgebrochen: ${st.note}` : ''}`);
+    },
+  });
+  /** Text der Erinnerung („Ohne Antwort erinnern“, Antwortfrist) – {Vorname} und {Verein} setzt Clubwerk je Person ein */
+  const remindText = e => ({ subject: `Erinnerung: ${e.title} am ${deD(e.date)}`, text: ['Hallo {Vorname},', '', `von dir fehlt uns noch die Antwort zu unserer ${e.title}: ${when(e)}${e.place ? `, ${e.place}` : ''}.`, '',
+    e.deadline ? `Bitte sag uns bis zum ${deD(e.deadline)} Bescheid, ob du kommst.` : 'Bitte sag uns Bescheid, ob du kommst.', '', 'Viele Grüße', '{Verein}'].join('\n') });
+  /* Erinnerungs-Mail: je Person ein eigener Antwort-Link (aw_link) – der Link aus der Einladung gilt weiter. Höchstens eine Erinnerung je Termin gleichzeitig. */
+  ctx.versand.art('termin-erinnerung', {
+    async item(it, job, sendMail) {
+      const e = termin(job.params.id); if (!e || e.cancelled || !sh.isOpen(e)) return { skip: 'Termin nicht mehr offen' };
+      if (!canSee(e, it.member_id)) return { skip: 'nicht mehr eingeladen' };
+      if (db.prepare('SELECT 1 FROM aw_signup WHERE event_id = ? AND member_id = ?').get(e.id, it.member_id)) return { skip: 'hat inzwischen geantwortet' };
+      const [m] = await mailTargets([it.member_id]); if (!m) return { skip: 'keine E-Mail-Adresse mehr' };
+      const tok = crypto.randomBytes(24).toString('base64url'), link = `${linkBase()}/p/arbeitseinsatz/#t=${tok}`;
+      db.prepare('INSERT INTO aw_link(token_h, event_id, member_id) VALUES (?,?,?)').run(tokH(tok), e.id, m.id);
+      return sendMail(remindMsg(e, m, link, job.by));
+    },
+  });
+  /** Erinnerungs-Mail an eine Person – für Versand, Vorschau und Muster (Mailart arbeitseinsatz.termin-erinnerung) */
+  function remindMsg(e, m, link, user) { return { ...inviteMsg(e, remindText(e), m, link, openPosts(e), user), mailart: 'arbeitseinsatz.termin-erinnerung' }; }
+  /** Ohne Antwort erinnern: E-Mail an alle Eingeladenen ohne Antwort mit Adresse (Push schickt der Aufrufer) → Auftragsnummer oder null */
+  async function remind(e, user) {
+    if (!ctx.mail.ready() || !linkBase() || !mv()) return null;
+    const answered = new Set(db.prepare('SELECT member_id FROM aw_signup WHERE event_id = ?').all(e.id).map(r => r.member_id));
+    const list = await mailTargets(targets(e).filter(id => !answered.has(id)));
+    if (!list.length) return null;
+    return ctx.versand.start({ art: 'termin-erinnerung', key: `erinnerung:${e.id}`, title: e.title, params: { id: e.id }, items: list.map(m => ({ member_id: m.id })), by: user }).id;
+  }
+  const remindMuster = () => { const e = { id: 0, title: 'Weihnachtsfeier', date: '2026-12-12', start: '18:00', end: '23:00', place: 'Vereinsheim', deadline: '2026-12-05', note: '' };
+    return { ...inviteMsg(e, remindText(e), { id: 0, first: 'Max', name: 'Max Mustermann', email: 'max.mustermann@beispiel.de' }, `https://app.dein-verein.de/p/arbeitseinsatz/${PLATZHALTER}`, [], null), mailart: 'arbeitseinsatz.termin-erinnerung', platzhalter: true }; };
+  async function remindVorschau(p) {
+    const e = termin(p.id); if (!e) throw Object.assign(new Error('Termin nicht gefunden.'), { status: 404 });
+    const answered = new Set(db.prepare('SELECT member_id FROM aw_signup WHERE event_id = ?').all(e.id).map(r => r.member_id));
+    const base = linkBase() || 'https://app.dein-verein.de';
+    return (await mailTargets(targets(e).filter(id => !answered.has(id)))).map(m => ({ ...remindMsg(e, m, `${base}/p/arbeitseinsatz/${PLATZHALTER}`, null), platzhalter: true }));
+  }
+  /** Einladen starten → { job } bzw. { job, running: true } (läuft schon) oder { error } */
+  function send(e, opt, user) {
     const mode = MODES.includes(opt && opt.mode) ? opt.mode : 'standard';
-    let t = template(e);
+    const params = { id: e.id, mode };
     if (mode === 'custom') {
-      t = { subject: one(opt.subject, 200), text: multi(opt.text, 6000) };
-      if (!t.subject || !t.text) return { error: 'Betreff oder Text der Einladung ist leer.' };
+      Object.assign(params, { subject: one(opt.subject, 200), text: multi(opt.text, 6000) });
+      if (!params.subject || !params.text) return { error: 'Betreff oder Text der Einladung ist leer.' };
     }
-    const p = await plan(e, mode);
-    const mark = db.prepare("INSERT INTO aw_invite(event_id, member_id, via, token_h) VALUES (?,?,?,?) ON CONFLICT(event_id, member_id) DO NOTHING");
-    // Push zuerst: eingeladen gilt nur, wen ein Handy wirklich erreicht hat – die übrigen bekommen (wenn möglich) gleich die E-Mail
-    let pushed = [];
-    if (p.push.length) {
-      const r = await ctx.push.send(p.push, 'termin', { title: `Neuer Termin: ${e.title}`, body: `${when(e)}${e.deadline ? ` · Antwort bis ${deD(e.deadline)}` : ''}`, url: './#arbeitseinsatz', tag: `aw-termin-${e.id}` }).catch(() => ({}));
-      pushed = (r && r.reached) || [];
-      for (const id of pushed) mark.run(e.id, id, 'push', null);
-    }
-    const missed = p.push.filter(id => !pushed.includes(id));
-    if (missed.length && p.mailOn) p.mail.push(...(await mailTargets(missed)));
-    let mailed = 0, failed = 0, waiting = 0;
-    const base = linkBase(), posts = openPosts(e);
-    for (const m of p.mail) {
-      const tok = crypto.randomBytes(24).toString('base64url'), link = `${base}/p/arbeitseinsatz/#t=${tok}`;
-      if (!mark.run(e.id, m.id, 'mail', tokH(tok)).changes) continue;   // gleichzeitig schon eingeladen
-      try {
-        const r = await ctx.mail.send(inviteMsg(e, t, m, link, posts, user));
-        if (r && r.queued) waiting++; else mailed++;   // wartet (Tresor gesperrt, Stundengrenze): geht von selbst raus, steht unter „Gesendet“ als „sendet“
-      } catch (x) { failed++; db.prepare('DELETE FROM aw_invite WHERE event_id = ? AND member_id = ?').run(e.id, m.id); }   // beim nächsten „Einladen“ erneut
-    }
-    const none = p.none.length + missed.filter(id => !p.mail.some(m => m.id === id)).length;
-    ctx.audit(user || null, 'Termin: eingeladen', `${e.title} ${deD(e.date)}: ${pushed.length} per Push, ${mailed} per E-Mail${waiting ? `, ${waiting} E-Mail(s) warten auf den Versand` : ''}${failed ? `, ${failed} E-Mail(s) fehlgeschlagen` : ''}${none ? `, ${none} nicht erreicht` : ''}${mode === 'custom' ? ' · angepasster Text' : mode === 'push' ? ' · nur Push' : ''}`);
-    return { push: pushed.length, mail: mailed + waiting, waiting, failed, none, done: p.done };
+    const r = ctx.versand.start({ art: 'termin', key: `termin:${e.id}`, title: e.title, params, by: user });
+    return { job: r.id, ...(r.running ? { running: true } : {}) };
   }
   const termin = id => db.prepare("SELECT * FROM aw_event WHERE id = ? AND kind = 'termin'").get(int(id));
   admin.get('/events/:id/invite', P, ctx.asyncRoute(async (req, res) => {
     const e = termin(req.params.id); if (!e) return bad(res, 'Nicht gefunden.', 404);
     const p = await plan(e, 'standard');
-    res.json({ push: p.push.length, mail: p.mail.length, none: p.none.length, done: p.done, total: p.total, why: p.why, ...template(e), active: !e.cancelled && sh.isOpen(e) });
+    res.json({ push: p.push.length, mail: p.mail.length, nach: p.nach, neu: p.neu, none: p.none, done: p.done, answered: p.answered, total: p.total, why: p.why, ...template(e), active: !e.cancelled && sh.isOpen(e), job: ctx.versand.running(`termin:${e.id}`) });
   }));
-  admin.post('/events/:id/invite', P, ctx.asyncRoute(async (req, res) => {
+  admin.post('/events/:id/invite', P, (req, res) => {
     const e = termin(req.params.id); if (!e || e.cancelled || !sh.isOpen(e)) return bad(res, 'Dieser Termin ist nicht (mehr) offen.');
-    const r = await send(e, req.body || {}, req.user); if (r.error) return bad(res, r.error);
+    const r = send(e, req.body || {}, req.user); if (r.error) return bad(res, r.error);
+    if (r.running) return res.status(409).json({ error: 'Für diesen Termin werden gerade schon Einladungen verschickt.', job: r.job, running: true });
     res.json(r);
-  }));
+  });
+  ctx.versand.routen(admin, P);
 
   /* ---------------------------------------------------------------- Antwort-Link (ohne App, ohne Anmeldung) */
   /** Token → { e, member } – nur solange der Termin offen ist und die Person eingeladen bleibt */
   function byToken(tok) {
     if (typeof tok !== 'string' || !TOKEN_RE.test(tok)) return null;
-    const h = tokH(tok), r = db.prepare('SELECT event_id, member_id, token_h FROM aw_invite WHERE token_h = ?').get(h);
+    const h = tokH(tok), r = db.prepare('SELECT event_id, member_id, token_h FROM aw_invite WHERE token_h = ?').get(h) || db.prepare('SELECT event_id, member_id, token_h FROM aw_link WHERE token_h = ?').get(h);   // Einladung oder Erinnerung
     if (!r || !crypto.timingSafeEqual(Buffer.from(r.token_h, 'hex'), Buffer.from(h, 'hex'))) return null;
     const e = db.prepare("SELECT * FROM aw_event WHERE id = ? AND kind = 'termin' AND cancelled = 0").get(r.event_id);
     const m = db.prepare(`SELECT m.id, m.name FROM members m WHERE m.id = ? AND ${ACTIVE}`).get(r.member_id);
@@ -220,7 +299,7 @@ function activate(ctx, sh) {
     res.set('Cache-Control', 'no-store').json(view(x));
   });
 
-  const dropEvent = id => db.prepare('DELETE FROM aw_invite WHERE event_id = ?').run(id);
+  const dropEvent = id => { db.prepare('DELETE FROM aw_invite WHERE event_id = ?').run(id); db.prepare('DELETE FROM aw_link WHERE event_id = ?').run(id); };
   /** Mitglied zusammengeführt (intoId) oder gelöscht: einzeln Eingeladene stehen als ID in aw_event.invite – dort umschreiben bzw. entfernen */
   function memberRemoved(fromId, intoId) {
     for (const e of db.prepare("SELECT id, invite FROM aw_event WHERE invite IS NOT NULL").all()) {
@@ -229,7 +308,7 @@ function activate(ctx, sh) {
       db.prepare('UPDATE aw_event SET invite = ? WHERE id = ?').run(JSON.stringify({ depts: s.depts, members }), e.id);
     }
   }
-  return { cache, memberRemoved, invitedSet, canSee, targets, specInput, specLabel, options, send, dropEvent, vorschau, muster };
+  return { cache, memberRemoved, invitedSet, canSee, targets, specInput, specLabel, options, send, dropEvent, vorschau, muster, remind, remindMuster, remindVorschau };
 }
 
 module.exports = { activate, tokH };

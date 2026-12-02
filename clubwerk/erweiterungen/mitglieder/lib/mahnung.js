@@ -198,31 +198,28 @@ function register(sh) {
       const charges = x => db.prepare(`SELECT * FROM mv_charge WHERE id IN (${x.items.map(() => '?').join(',')})`).all(...x.items.map(c => c.id));
       return { total: list.length, item: async i => { const { no, o } = letterData(list[i], pl, sh.peekOffset(list.map(charges), i)); return mailOf(list[i], pl, no, o, sh.club(), req.user); } };
     } });
-  let sending = false;   // Versand läuft (wartet je Mail) – ein zweiter Klick darf nicht dieselben Schreiben noch einmal schicken
-  admin.post('/dunning/send', PF, rateLimit('mvdun', 10, 10 * 60000), ar(async (req, res) => {
+  /* Mahnungen per E-Mail im Hintergrund (ctx.versand): die Anfrage antwortet sofort mit der Auftragsnummer, die Verwaltung zeigt den Fortschritt.
+     Höchstens ein Mahnversand gleichzeitig – ein zweiter Klick darf nicht dieselben Schreiben noch einmal schicken. Je Zahler wird erst beim Senden
+     geprüft, ob das Schreiben noch genauso fällig ist (während der vorigen Mails bezahlt, storniert, geändert → nicht senden); Stufe und Gebühr erst danach. */
+  C.versand.art('mahnung', {
+    async item(it, job, send) {
+      const pl = plan(it.ref.day || today(), it.member_id), x = pl.due.find(d => d.member_id === it.member_id);   // derselbe Stichtag wie in der Verwaltung, auch nach Mitternacht
+      if (!x || x.sig !== it.ref.sig) return { skip: 'inzwischen geändert (bezahlt, storniert oder neuer Stand) – nicht gesendet' };
+      if (!x.email) return { skip: 'keine E-Mail-Adresse' };
+      const { no, o } = letterData(x, pl), req = { user: job.by || {} };
+      const r = await send(await mailOf(x, pl, no, o, sh.club(), job.by));   // nicht raus (Fehler) → keine Stufe, keine Gebühr
+      if (!commit(x, pl, no, 'email', req)) return { skip: 'inzwischen geändert – E-Mail ging raus, Stufe nicht gebucht' };
+      return r;
+    },
+  });
+  admin.post('/dunning/send', PF, rateLimit('mvdun', 10, 10 * 60000), (req, res) => {
     if (!C.mail.ready()) return bad(res, 'Kein Postfach eingerichtet (Einstellungen → Postfach).');
-    if (sending) return bad(res, 'Der Mahnversand läuft gerade – bitte warten und danach neu laden.', 409);
-    sending = true;
-    try { await sendRun(req, res); } finally { sending = false; }
-  }));
-  async function sendRun(req, res) {
+    { const cur = C.versand.running('mahnung'); if (cur) return res.status(409).json({ error: 'Der Mahnversand läuft gerade – unten siehst du den Fortschritt.', job: cur, running: true }); }
     const pl = plan(), { ok, changed } = pick(pl, req.body || {});
-    const cl = sh.club();
-    let sent = 0; const missing = [], failed = [];
-    for (const x of ok) {
-      if (!x.email) { missing.push(x.name); continue; }
-      // während der vorigen Mails bezahlt, storniert oder anders geändert? Dann dieses Schreiben nicht mehr schicken
-      const now = plan(pl.day, x.member_id).due.find(d => d.member_id === x.member_id);
-      if (!now || now.sig !== x.sig) { changed.push(x.name); continue; }
-      const { no, o } = letterData(x, pl);
-      try {
-        await C.mail.send(await mailOf(x, pl, no, o, cl, req.user));
-      } catch (e) { failed.push(`${x.name}: ${e.message}`); continue; }   // nicht raus → keine Stufe, keine Gebühr
-      if (commit(x, pl, no, 'email', req)) sent++; else changed.push(x.name);
-      await new Promise(r => setTimeout(r, 150));
-    }
-    res.json({ ok: true, sent, missing, failed, changed });
-  }
+    const missing = ok.filter(x => !x.email).map(x => x.name), send = ok.filter(x => x.email);
+    const r = send.length ? C.versand.start({ art: 'mahnung', key: 'mahnung', title: 'Mahnungen', items: send.map(x => ({ member_id: x.member_id, ref: { sig: x.sig, day: pl.day } })), by: req.user }) : null;
+    res.json({ ok: true, job: r ? r.id : null, total: send.length, missing, changed });
+  });
 
   /* ---------- Mahnsperre ---------- */
   /** aktive Sperren (Zahler und Posten) für die Seite „Rechnungen & Mahnungen“ */

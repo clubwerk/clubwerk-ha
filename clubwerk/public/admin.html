@@ -134,7 +134,7 @@
   .artlook { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; padding: 16px; border-radius: 14px; background: var(--hover); }
   .artlook .seg { background: var(--card); width: fit-content; margin-bottom: 12px; }
   .artlook .seg button.on { background: var(--brand-soft); color: var(--brand-ink); box-shadow: none; }
-  .icgrid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; max-height: 236px; overflow: auto; padding: 2px; }
+  .icgrid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; padding: 2px; }   /* alle Symbole in voller Länge: kein eigener Scrollbereich im Fenster (Prüfstand-Regel scroll-im-fenster) */
   .icgrid .gl { grid-column: 1 / -1; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin: 6px 0 0; }
   .icgrid .gl:first-child { margin-top: 0; }
   .icgrid button { aspect-ratio: 1; border-radius: 10px; background: var(--ib, var(--card)); color: var(--if, var(--brand)); display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); }
@@ -267,7 +267,7 @@
   .tbl input.n { width: 76px; text-align: right; }
   .tbl input.n[placeholder] { width: 104px; }   /* auch am Handy (16 px Schrift): Platzhalter wie „Gebinde“, „+ einzeln“ ganz sichtbar */
   .scroll { overflow: clip; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }   /* kein eigener Scrollbereich auf der Seite: die Seite scrollt, das Mausrad wirkt überall, die Kopfzeile klebt (position: sticky) an der Seite – nur `clip`, damit der Rahmen rund bleibt */
-  #overlay .scroll, .vh-sheet .scroll { overflow: auto; max-height: 70vh; }   /* Fenster: ihre langen Vorschaulisten dürfen im Fenster scrollen – die Seite dahinter steht still */
+  #overlay .scroll, .vh-sheet .scroll { overflow-x: auto; max-height: none !important; }   /* Fenster: Listen in voller Länge – nur das Fenster scrollt (Regel scroll-im-fenster), breite Tabellen seitlich im Rahmen */
   /* Marken */
   .pill { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 10px; line-height: 18px; box-sizing: border-box; max-width: 100%; border-radius: 12px; font-size: 12px; font-weight: 700; background: var(--hover); color: var(--muted); }   /* lange Schilder (Namen, Hinweise) brechen in ihrem Kasten um statt hinauszuragen oder unter Knöpfe zu laufen; einzeilig wie bisher 24 px */
   .pill.g { background: var(--brand-soft); color: var(--brand-ink); }
@@ -294,6 +294,9 @@
   .dialog > .btns:last-child { position: sticky; bottom: -4vh; margin: 20px -24px -24px; padding: 14px 24px 20px; background: var(--card); border-top: 1px solid var(--line); border-radius: 0 0 22px 22px; z-index: 2; transition: box-shadow .15s; }   /* lange Dialoge: Speichern/Abbrechen bleiben unten sichtbar */
   /* bottom: -4vh = der Innenabstand des Fenster-Hintergrunds (.overlay, padding 4vh): sonst klebt die Leiste 4vh über dem Bildschirmrand und darunter ist Inhalt zu sehen */
   .dialog > .btns:last-child.mehr { box-shadow: 0 -14px 16px -12px rgba(0,0,0,.28); }   /* darunter folgt noch Inhalt (dialogMehr in admin.js) */
+  /* Klebender Kopf im Fenster (Gegenstück zur Fußleiste): Zahlen oder Filter über einer langen Liste bleiben oben sichtbar – die Liste steht in voller Länge, nur das Fenster
+     scrollt (kein zweiter Scrollbereich im Fenster, Prüfstand-Regel scroll-im-fenster). top: -4vh wie bei der Fußleiste (Innenabstand von .overlay). */
+  .dialog > .dkopf { position: sticky; top: -4vh; z-index: 2; margin: 0 -24px; padding: 8px 24px 10px; background: var(--card); border-bottom: 1px solid var(--line-soft); }
   /* Fußzeile einer Karte mit mehreren Eingabezeilen: Speichern unten rechts (Karten mit einer Zeile: Knopf in der Zeile) */
   .btns { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }   /* Speichern & Co. immer rechts – auch unter mehreren Karten */
   .card .btns { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
@@ -523,7 +526,7 @@
   .rmopt.danger b { color: var(--red); }
   .rmopt:disabled { opacity: .55; cursor: default; border-color: var(--line); }
   .ivguide { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; }
-  .invlist { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+  .invlist { border: 1px solid var(--line); border-radius: 12px; }   /* keine eigene Scrollhöhe: im Fenster scrollt nur das Fenster (Regel scroll-im-fenster) */
   .invlist > label { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line-soft); }
   .invlist > label:first-child { border-top: 0; }
   /* Bereich für mehrere Mitglieder freigeben: Zahlen der Vorschau und Namenslisten (keine Tabelle, nichts scrollt seitlich) */
@@ -531,7 +534,7 @@
   .bfsum > div { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
   .bfsum b { font-size: 22px; line-height: 1.2; color: var(--ink); }
   .bfsum span { color: var(--muted); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
-  .invlist.bfl { max-height: 40vh; margin-top: 8px; }
+  .invlist.bfl { margin-top: 8px; }
   .invlist.bfl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 12px; border-top: 1px solid var(--line-soft); min-width: 0; }
   .invlist.bfl > div:first-child { border-top: 0; }
   .invlist.bfl b { min-width: 0; overflow-wrap: anywhere; }
@@ -706,7 +709,7 @@
     .tbl td input:not([type=checkbox]):not([type=radio]), .tbl td select { max-width: 60%; }
     .tbl tr.sum { background: var(--brand-soft); }
     h2.page { font-size: 22px; line-height: 30px; overflow-wrap: break-word; }   /* lange Titel (Turniername) brechen um statt „…“ */
-    .dialog { padding: 18px 16px; } .dialog > .btns:last-child { margin: 20px -16px -18px; padding: 12px 16px 16px; }
+    .dialog { padding: 18px 16px; } .dialog > .btns:last-child { margin: 20px -16px -18px; padding: 12px 16px 16px; } .dialog > .dkopf { margin: 0 -16px; padding: 8px 16px 10px; }
   }
   /* Kompakte Tabellen stehen als Liste statt Tabelle: am Handy und im Tablet-Format (html.cw-liste, theme-init.js: bis 1279 px, im Tablet-Rahmen bis 1399 px).
      Nur ab 701 px zusätzlich: Spalten, die am Handy wegfallen, erscheinen mit Überschrift (unten). Die Zeilen stehen einmal hier, nicht je Breite. */
@@ -739,6 +742,7 @@
   :where(html.cw-liste) .tbl.kompakt td:empty, :where(html.cw-liste) .tbl.kompakt .k-weg { display: none; }   /* k-weg: am Handy weglassen (steht beim Antippen bzw. Bearbeiten) – ganze Zelle oder ein Teil davon */
   :where(html.cw-liste) .tbl.kompakt td.k-inhalt:not(:first-child) { display: block; flex: 1 1 100%; max-width: none; white-space: normal; overflow-wrap: anywhere; color: var(--ink); }   /* k-inhalt: der Inhalt einer Meldung (alt → neu) ist die Entscheidungsgrundlage – steht am Handy in voller Breite unter dem Namen, nie weggelassen */
   :where(html.cw-liste) .tbl.kompakt td.k-lbl::before { content: attr(data-label) ' '; display: inline; color: var(--muted); font-size: 12px; font-weight: 500; }   /* k-lbl: Spaltenname davor (z. B. „Benutzer: 3“) */
+  :where(html.cw-liste) .tbl.kompakt td.r:not(:first-child):has(> input, > select) { text-align: right; }   /* Feld in einer Zahlenspalte (Lager › Bestellung: Gebinde hinter „Bestand 166“) rechts in der wachsenden Zelle, also bündig am Zeilenende statt hinter Werten verschiedener Breite – die Felder fluchten untereinander (Regel spalten-fluchten) */
   :where(html.cw-liste) .tbl.kompakt td.k-neben { flex: 1 1 0; min-width: 64px; white-space: normal; }   /* k-neben: Text neben einem Schild bricht dort um, statt in eine eigene Zeile zu rutschen (Karte bleibt ≤ 96 px, nichts abgeschnitten) */
   :where(html.cw-liste) .tbl.kompakt td.k-1z { white-space: normal; overflow-wrap: break-word; font-size: 14px; }   /* k-1z: Namen etwas kleiner; lange Namen brechen um statt abgeschnitten zu werden */
   :where(html.cw-liste) .tbl.kompakt td.k-datei { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }   /* k-datei: Dateinamen einzeilig, voller Name im title (Länge hängt von Datum und Uhrzeit ab) */

@@ -30,7 +30,7 @@
     if (r.status === 401 && !data.pwWrong && !url.startsWith('login') && !url.startsWith('setup')) { showLogin(); throw new Error(data.error || 'Bitte anmelden.'); }
     if (r.status === 403 && data.mustChange) { start(); throw new Error(data.error); }   // Startpasswort noch nicht ersetzt: zurück zu „Eigenes Passwort festlegen“
     if (r.status === 423 && data.vaultLocked) throw Object.assign(new Error(data.error), { status: 423, vaultLocked: true });
-    if (!r.ok) throw Object.assign(new Error(data.error || 'Fehler'), { status: r.status, odd: data.odd, links: data.links, needPassword: Boolean(data.needPassword), field: data.field });
+    if (!r.ok) throw Object.assign(new Error(data.error || 'Fehler'), { status: r.status, odd: data.odd, links: data.links, needPassword: Boolean(data.needPassword), field: data.field, job: data.job });   // job: laufender Versand (409, src/versand.js)
     // Jede Änderung frischt die Zähler an Reitern und Menü auf (zentral statt an jeder Stelle eines Moduls; gebündelt, falls mehrere Aufrufe kurz nacheinander kommen). Suche und GoBD-Prüfung sind nur Abfragen per POST.
     if (method !== 'GET' && !/^(login|logout|setup|suche$|gobd\/pruefen$)/.test(url)) { clearTimeout(api.zaehler); api.zaehler = setTimeout(() => refreshBadges().catch(() => { /* Zähler sind nur Anzeige */ }), 300); }
     return data;
@@ -1398,6 +1398,8 @@
     fit: growFit,
     haOptions, sortKit, $, esc, euro, deDate, deTime, today, toCents, centsToInput, api, toast, fail, dialog, closeDialog, can, canFull, RENDER, icon, T, printHtml: (...a) => printHtml(...a), copyText: t => copyText(t),
     scheme: () => SCHEME, ask, askText, withPassword, deleteMember, watch, clean, later, every, tabs, funcBox, lastFirst, busy, formError, stoerungKarte, klebend, invite: (...a) => appInvite(...a), go: p => go(p),
+    /** Fortschritt eines Massenversands im Fenster (src/versand.js): GK.versand(el, () => api('versand?ids=…'), { onDone }) */
+    versand: (...a) => versandStand(...a),
     me: () => me,
     /** Antwort von api/admin/status beim Start der Verwaltung (spart eine zweite Anfrage) */
     startStatus: () => startStatus,
@@ -3400,6 +3402,39 @@
     };
     preview().catch(fail);
   }
+  /** Versand im Hintergrund (src/versand.js) im offenen Fenster: el = Platz im Fenster, load = () => api('versand?ids=…') des Moduls → [Stand je Auftrag].
+   *  Läuft: „Sende E-Mails … 37 von 159“ mit Balken (Push-Zahl, sobald sie feststeht); fertig: gesendet / warten / fehlgeschlagen mit Grund.
+   *  Das Fenster darf zu – der Versand läuft weiter. Fragt nur, solange el im Fenster steht. onDone(stand) einmal am Ende. → Promise des ersten Stands */
+  async function versandStand(el, load, { onDone } = {}) {
+    let fin = false;
+    const sum2 = (L, k) => L.reduce((a, j) => a + ((j.info && j.info[k]) || 0), 0);
+    const draw = L => {
+      const sum = k => L.reduce((a, j) => a + (j[k] || 0), 0), all = k => L.flatMap(j => j[k] || []);
+      const total = sum('total'), open = sum('open'), done = total - open, failed = all('failed'), skipped = all('skipped'), waiting = sum('waiting'), sent = sum('ok');
+      const push = L.some(j => j.info && j.info.push != null) ? sum2(L, 'push') : null, prep = L.some(j => j.state === 'start'), running = L.some(j => !j.fin);
+      const names = X => `<div class="invlist bfl">${X.map(x => `<div style="display:grid;gap:2px"><b>${esc(x.name)}</b>${x.reason ? `<span class="muted s">${esc(T(x.reason))}</span>` : ''}</div>`).join('')}</div>`;
+      el.innerHTML = running
+        ? `<p class="mt0" role="status"><b>${esc(prep ? T('Versand wird vorbereitet …') : T('Sende E-Mails …'))}</b> ${prep ? '' : esc(T('{0} von {1}', [done, total]))}</p>
+          <progress max="${Math.max(total, 1)}" value="${done}" style="width:100%" aria-label="${esc(T('Fortschritt'))}"></progress>
+          ${push ? `<p class="muted s m-8-0-0">${esc(T('{0} per Push erreicht.', [push]))}</p>` : ''}
+          <p class="muted s m-8-0-0">${esc(T('Du kannst das Fenster schließen – der Versand läuft weiter, auch nach einem Neustart.'))}</p>`
+        : `${push != null && (push || !total) ? `<p class="mt0">${esc(T('{0} per Push erreicht.', [push]))}</p>` : ''}
+          ${total || !push ? `<div class="bfsum"><div><b class="num">${sent}</b><span>${esc(T('gesendet'))}</span></div><div><b class="num">${waiting}</b><span>${esc(T('warten'))}</span></div><div><b class="num">${failed.length}</b><span>${esc(T('Fehler'))}</span></div></div>` : ''}
+          ${L.filter(j => j.note).map(j => `<div class="banner r mt10">${esc(T('Abgebrochen: {0}', [T(j.note)]))}</div>`).join('')}
+          ${waiting ? `<p class="muted s m-8-0-0">${esc(T('Wartende E-Mails gehen von selbst raus (Stundengrenze des Postfachs oder vorübergehender Fehler) – zu sehen unter Nachrichten › Gesendet.'))}</p>` : ''}
+          ${failed.length ? `<details class="mt10" open><summary>${esc(T('Fehlgeschlagen ({0})', [failed.length]))}</summary>${names(failed)}</details>` : ''}
+          ${skipped.length ? `<details class="mt10"><summary>${esc(T('Übersprungen ({0})', [skipped.length]))}</summary>${names(skipped)}</details>` : ''}`;
+      return !running;
+    };
+    const tick = async () => {
+      if (fin || !el.isConnected) return;
+      let L; try { L = await load(); } catch (e) { if (el.isConnected) el.innerHTML = `<div class="banner r">${esc(e.message)}</div>`; setTimeout(tick, 5000); return; }   // kurz kein Netz: weiter nachfragen, der Versand läuft im Server
+      if (!el.isConnected) return;
+      if (draw(L || [])) { fin = true; if (onDone) onDone(L); return; }
+      setTimeout(tick, 1200);
+    };
+    return tick();
+  }
   /** Fortschritt eines laufenden Sammelversands; fertig → Ergebnis. Das Fenster darf zu – der Versand läuft weiter. */
   function bulkInviteProgress(job) {
     if (!job) return;
@@ -3445,7 +3480,7 @@
       ${info.device && info.device.remote ? `<div class="banner a" style="margin:0 0 10px;font-weight:400"><div>${esc(wlanWhy(stagedNames(info.modules)))} <b>${esc(T('Was tun?'))}</b> ${esc(T('Das Mitglied öffnet die App einmal im Vereinsheim im WLAN. Ist sicher, dass das Handy dem Mitglied gehört, gibst du es selbst frei: „Einladen …“ › „Bereiche im Vereins-WLAN jetzt freigeben“.'))}</div></div>` : ''}
       ${info.modules.map(m => { const a = info.access[m.id], g = (info.granted || {})[m.id]; return `<div class="row" style="align-items:center;min-height:42px"><label class="chk" style="min-width:150px"><input type="checkbox" data-am="${m.id}" ${g ? 'checked' : ''}> ${esc(m.label || m.name)}</label>
         ${m.options && m.options.profiles && g ? (() => { const pf = m.options.profiles.find(p => p.id === (a ? a.profile : m.options.defaultProfile)); return `<span class="pill" title="${esc(pf && pf.text || '')}">${esc(pf ? pf.name : '')}</span>${m.options.profilesPage && can(m.options.profilesPerm || m.perm) ? ` <a href="#" class="s" data-aplink="${esc(m.options.profilesPage)}">ändern unter ${esc(m.options.profilesLabel || m.label || m.name)}</a>` : ''}`; })() : ''}
-        ${a && a.blocked && (!m.open || info.kind === 'nichtmitglied') ? '<span class="pill r">gesperrt</span>' : ''}${g && !m.away ? `<button type="button" class="pill tg${a && a.away ? ' on' : ''}" data-aw="${memberId}:${m.id}" aria-pressed="${a && a.away ? 'true' : 'false'}" title="Ausnahme: diesen Bereich auch von unterwegs nutzen (z. B. Platzwart oder Handys mit iCloud Privat-Relay)">unterwegs</button>` : ''}${g ? flagChks(m, a, `${memberId}:${m.id}`) : ''}</div>`; }).join('')}
+        ${a && a.blocked && (!m.open || info.kind === 'nichtmitglied') ? '<span class="pill r">gesperrt</span>' : ''}${g ? `<span style="margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${flagChks(m, a, `${memberId}:${m.id}`)}${!m.away ? `<button type="button" class="pill tg${a && a.away ? ' on' : ''}" data-aw="${memberId}:${m.id}" aria-pressed="${a && a.away ? 'true' : 'false'}" title="Ausnahme: diesen Bereich auch von unterwegs nutzen (z. B. Platzwart oder Handys mit iCloud Privat-Relay)">unterwegs</button>` : ''}</span>` : ''}</div>`; }).join('')}
       <div class="row mt8"><button class="btn small primary" id="apQr">Einladen …</button>${info.device || Object.keys(info.access || {}).length ? '<button class="btn small" id="apRm">Entfernen …</button>' : ''}</div>`;
     el.dataset.nodirty = '1';
     const reload = () => appBox(el, memberId).catch(fail);

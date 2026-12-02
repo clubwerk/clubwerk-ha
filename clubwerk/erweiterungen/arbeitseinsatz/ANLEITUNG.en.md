@@ -181,17 +181,19 @@ Under **Invited**, **All members** is the default. With **Specific departments a
 
 #### Inviting
 
-The **Invite …** button in the row of the date (and in the attendance list) opens the “Invite” window. It shows how many invited people are reached **by push** (member app with notifications) and how many **by email**, who has neither the app nor an email address and who has already been invited or replied – they get nothing twice. If you invite more people later, push and email only go to the new ones.
+The **Invite …** button in the row of the date (and in the attendance list) opens the “Invite” window. Every invited person with an email address gets the email, and anyone with the member app and notifications also gets a **push** – so a person can count in both numbers. The window shows how many are reached **by push** and how many **by email**, who has neither the app nor an email address, who is already invited and who has already replied. Anyone who has replied gets nothing more; nobody gets anything twice. If you invite again later, newly invited people get both, and anyone so far invited by push only gets the email afterwards (own chip “… emails sent afterwards (so far push only)”) – without a second push.
 
 ![The “Invite” window with push, email and the choice of text.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-evi]; ziel=dialog)
 
-For the email to everyone without push you choose, as with leaving in the member management:
+For the email to the invitees you choose, as with leaving in the member management:
 
 - **Send default text:** greeting with first name, invitation with date, time and place, reply deadline, the items still wanted if there is a list of what to bring, the note of the date and the club name.
 - **Edit before sending:** subject and text can be changed for this invitation only. Clubwerk fills in {Vorname} and {Verein} for each person.
 - **Push only (no email):** only members with push in the app are invited.
 
 **Preview** shows every email about to go out exactly as it arrives (‹ 1 of … ›, phone/PC, light/dark) – also with edited text. In the preview the buttons “I’m coming” and “I’m not coming” lead to an invalid placeholder; every member gets their own link. **Back** returns to the “Invite” window.
+
+After **Invite** the same window shows the progress: how many were reached by push and “Sending emails … 37 of 159” with a bar. Sending runs in the background – you can close the window and carry on working, and a restart does not interrupt it either. If you open “Invite” for the same event while it is running, you see the running dispatch; a second start is blocked. At the end you see the numbers **sent**, **waiting** and **Error**, with the reason for each person below. Waiting emails (hourly limit of the mailbox, temporary error) go out by themselves. Anyone who failed gets the invitation the next time you click “Invite”.
 
 The email contains a card with when, where, reply deadline and what to bring, and the buttons **I’m coming** and **I’m not coming**. They lead to a small page at the address of the member app (public address, otherwise the address in the club network) – without login, only for this person and this date. There you enter the number of people, the item to bring and a note; changing is possible until the reply deadline via the same link. The reply then appears in the attendance list like a reply from the app. The link only works while the date is open and the person remains invited.
 
@@ -204,11 +206,11 @@ The row of a club date shows, instead of helpers, the number of **acceptances** 
 ![The attendance list of a club date.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-eva2]; ziel=dialog)
 
 - If the date has a list of what to bring, the **What to bring** block comes first: per item how many have signed up (“4 of 5”), who brings what (“Surname, First name (pasta salad)”) and on the right “1 still wanted” or “complete”.
-- Three blocks: **Coming**, **Not coming**, **No reply yet**, alphabetical by surname, with the member’s note and the chosen item (“brings Salad: pasta salad”).
+- Three blocks: **Coming**, **Not coming**, **No reply yet**, alphabetical by surname, with the member’s note and the chosen item (“brings Salad: pasta salad”). All rows have the same columns: name, **Reply**, **Number** (people) and **Brings**; for “not coming” and “no reply” the last two stay empty. The figures at the top and the buttons at the bottom stay in place while you scroll.
 - You can **reply for a member**, e.g. after a phone call: choose “coming”, “not coming” or “no reply”; for “coming” a field takes the number of people and a further choice the item to bring (“brings nothing” or an item; full items are grey). Every change is saved straight away. With “not coming” the item is dropped.
 - **Excel** downloads the list as a spreadsheet (e.g. for the caterer), with the column **Brings**.
 - **Invite …** opens the “Invite” window (see above).
-- **Remind those without a reply** sends all invited people without a reply a notification. The button is grey if everyone has replied or the date is deactivated.
+- **Remind those without a reply** sends all invited people without a reply a notification (push) and, to those with an email address, a reminder email with the buttons “I’m coming” and “I’m not coming” (the link from the invitation stays valid). On the day of the reply deadline Clubwerk reminds them the same way by itself. The button is grey if everyone has replied or the date is deactivated.
 
 > In the app members only see the number of acceptances (if switched on) and what is already being brought, never names. Only the admin area sees declines.
 

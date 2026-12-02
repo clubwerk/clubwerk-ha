@@ -31,7 +31,7 @@
       @media (max-width: 700px) { .aw-std td:not(:first-child) .pill { height: auto; min-height: 0; padding: 0; border: 0; background: none; font-size: 13px; line-height: 16px; } }   /* Handy: Status als farbiger Text in der Werte-Zeile – so bleibt der Eintrag kompakt, auch wenn der Titel umbricht (3.101) */   /* Handy: ein langer Name steht neben „Pflichtstunden …“ nicht als Wortsäule – passt er nicht, rutscht der Knopf darunter (3.101) */
       .aw-ev { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 16px; align-items: start; padding: 14px 0; border-top: 1px solid var(--line-soft); }
       .aw-ev:first-of-type { border-top: 0; }
-      .aw-ev .acts { align-self: center; }   /* Datumskästchen oben bündig mit dem Titel, auch wenn das Schild umbricht; die Knöpfe rechts bleiben mittig (09.11.2026) */
+      .aw-ev .acts, .aw-ev .aw-acts { align-self: center; } .aw-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; } .aw-acts > .acts:empty { display: none; }   /* Einsätze und Termine: je Art verschiedene Knöpfe vorn, „Deaktivieren | Bearbeiten“ als eigenes Paar – am Handy steht das Paar in jeder Zeile an derselben Stelle (Regel spalten-fluchten) */   /* Datumskästchen oben bündig mit dem Titel, auch wenn das Schild umbricht; die Knöpfe rechts bleiben mittig (09.11.2026) */
       .aw-ev .aw-tog { min-width: 112px; justify-content: center; }
       .aw-date.perm b { font-size: 26px; line-height: 1; } .aw-date.perm span { font-size: 10.5px; letter-spacing: .02em; }
       .aw-ev.off .aw-date, .aw-ev.off h4 > span[translate], .aw-ev.off .muted { opacity: .55; }
@@ -53,15 +53,22 @@
       .pill.aw-ph { padding-left: 2px; display: inline-flex; align-items: center; gap: 6px; } .pill.aw-ph img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
       .aw-lbl { font-size: 13px; font-weight: 600; color: var(--muted); }
       @media (max-width: 760px) { .aw-sh { grid-template-columns: 1fr; gap: 6px; } .aw-sh .acts { justify-content: flex-start; }
-        .aw-ev { grid-template-columns: 64px minmax(0, 1fr); } .aw-ev .acts { grid-column: 1 / -1; justify-content: flex-start; } }   /* Knöpfe unter den Text, sonst wird er zur Wortsäule */
-      .aw-al { max-height: 34vh; overflow: auto; } .aw-ar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 48px; padding: 4px 0; box-sizing: border-box; border-top: 1px solid var(--line-soft); } .aw-ar > span:first-child { flex: 1 1 140px; min-width: 0; } .aw-ar > .aw-as { margin-left: auto; }   /* lange Namen oder Notiz: Auswahl rutscht in die nächste Zeile statt den Namen zur Wortsäule zu drücken (02.11.2026) */ .aw-al .aw-ar:first-child { border-top: 0; }
-      .aw-as { display: flex; gap: 6px; flex: none; } .aw-as select { width: 150px; } .aw-as input { width: 56px; height: 40px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); text-align: center; }
-      .aw-as.aw-asb { flex: 0 1 430px; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; } .aw-as select[data-b] { width: 212px; }   /* Mitbringliste: Posten neben Antwort und Personen; wird es eng, darunter – genau so breit wie beide zusammen */
+        .aw-ev { grid-template-columns: 64px minmax(0, 1fr); } .aw-ev > .acts, .aw-ev > .aw-acts { grid-column: 1 / -1; justify-content: flex-start; } .aw-acts { display: grid; } .aw-acts > .acts > .btn:only-child { width: 100%; justify-content: center; } }   /* Knöpfe unter den Text, sonst wird er zur Wortsäule */
+      /* Fenster „Antworten“: ein Raster mit festen Spalten für alle Blöcke (Name | Antwort | Anzahl | Bringt mit), leere Zellen bleiben als Platz; kein eigener Scrollbereich (01.12.2026) */
+      .aw-ar { display: grid; grid-template-columns: minmax(0, 1fr) 160px 64px; gap: 8px 12px; align-items: center; min-height: 48px; padding: 4px 0; box-sizing: border-box; border-top: 1px solid var(--line-soft); }
+      .aw-amb .aw-ar { grid-template-columns: minmax(0, 1fr) 160px 64px 212px; } .dialog.wide:has(> .aw-amb) { width: min(1000px, 100%); } .aw-al .aw-ar:first-child { border-top: 0; } .aw-an { min-width: 0; overflow-wrap: anywhere; }
+      .aw-ar > select { width: 100%; } .aw-ar > input { width: 100%; height: 40px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); text-align: center; box-sizing: border-box; }
+      .aw-ar:not(.aw-ja) > input[data-p], .aw-ar:not(.aw-ja) > select[data-b] { visibility: hidden; }
+      .aw-ar.aw-ahd { min-height: 0; padding: 14px 0 6px; border-top: 0; align-items: end; } .aw-ahd > h3 { margin: 0; } .aw-ahd > span { font-size: 12px; } .aw-ahd + .aw-al > .aw-ar:first-child { border-top: 0; }
+      @media (min-width: 761px) and (max-width: 1023px) { .aw-amb .aw-ar { grid-template-columns: 160px 64px 212px; padding: 8px 0; } .aw-amb .aw-ar > .aw-an { grid-column: 1 / -1; } .aw-amb .aw-ahd > span { display: none; } }   /* mit Mitbringliste, Tablet: Name über der Zeile, darunter die drei Felder in festen Spalten – sonst wird der Name zur schmalen Spalte */
+      @media (max-width: 760px) { .aw-ar, .aw-amb .aw-ar { grid-template-columns: minmax(0, 1fr) 64px; padding: 8px 0; } .aw-ar > .aw-an, .aw-ar > select[data-b] { grid-column: 1 / -1; }
+        .aw-ar:not(.aw-ja) > select[data-b], .aw-ahd > span { display: none; } }   /* Handy: Name oben, darunter Antwort und Anzahl, Mitbringen in voller Breite */
       .aw-cons { display: flex; flex-direction: column; gap: 10px; } .aw-cons label.chk { align-items: flex-start; line-height: 1.4; } .aw-cons input { margin-top: 2px; flex: none; }
       .aw-pick { border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; min-height: 44px; box-sizing: border-box; margin-top: 10px; }
       .aw-bq { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } .aw-bq .btn { height: 40px; min-height: 40px; }
-      .aw-brow .aw-bwho { display: block; overflow-wrap: anywhere; }
-      .aw-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; max-height: 46vh; overflow: auto; padding: 4px 0; }`;
+      .aw-brow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line-soft); } .aw-brow:first-child { border-top: 0; }
+      .aw-brow > .aw-bwho { grid-column: 1 / -1; overflow-wrap: anywhere; }   /* Posten, „0 von 5“ und Schild in einer Linie, die Namen darunter */
+      .aw-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; padding: 8px 0 4px; }   /* Mitglieder zum Ankreuzen in voller Länge, das Filterfeld klebt oben (.dkopf) – kein zweiter Scrollbereich im Fenster */`;
     document.head.appendChild(s);
   }
 
@@ -170,7 +177,7 @@
       <div class="aw-grid" style="--c:3"><label class="f">Datum<input id="aeD" type="date" value="${preset.date || st.meta.today}" max="${st.meta.today}"></label><label class="f">Dauer in Stunden<input id="aeM" inputmode="decimal" placeholder="z. B. 2,5"></label>
         <label class="f">Einsatz (optional)<select id="aeE"><option value="">–</option>${ev.map(e => opt(e.id, e.permanent ? `${e.title} (dauerhaft)` : `${deDate(e.date)} ${e.title}`, preset.event)).join('')}</select></label>
         <label class="f wall">Was wurde gemacht?<textarea id="aeT" data-grow rows="1" placeholder="z. B. Plätze abziehen, Hecke schneiden"></textarea></label></div>
-      <label class="f" style="margin-top:14px">Mitglieder (mehrere möglich)<input id="aeQ" placeholder="filtern …" data-nodirty></label>
+      <div class="dkopf" style="margin-top:6px"><label class="f">Mitglieder (mehrere möglich)<input id="aeQ" placeholder="filtern …" data-nodirty></label></div>
       <div class="aw-cols" id="aeL">${people.map(p => `<label class="chk" data-n="${esc(p.name.toLowerCase())}"><input type="checkbox" value="${p.id}" ${(preset.members || []).includes(p.id) ? 'checked' : ''}> ${esc(GK.lastFirst(p.name))}</label>`).join('')}</div>
       <p class="muted s">Nachgetragene Stunden gelten sofort als bestätigt.</p>
       <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="aeOk">Eintragen</button></div>`);
@@ -203,7 +210,7 @@
             : [e.start ? `${e.start}${e.end ? '–' + e.end : ''} Uhr` : '', e.place, e.slots ? `${e.signups.length} von ${e.slots} Plätzen` : `${e.signups.length} eingetragen`, e.hours.n ? `${h(e.hours.min)} erfasst` : '']).filter(Boolean).map(esc).join(' · ')}</div>
           ${e.kind === 'termin' ? `<div class="aw-people">${pill(['g', `${e.yes_n} ${e.yes_n === 1 ? 'Zusage' : 'Zusagen'} · ${e.persons} ${e.persons === 1 ? 'Person' : 'Personen'}`])}${pill(['', `${e.no_n} ${e.no_n === 1 ? 'Absage' : 'Absagen'}`])}${e.open_n ? pill(['a', `${e.open_n} ohne Antwort`]) : ''}${bringPill(e.bring)}</div>`
           : !e.permanent && e.signups.length ? `<div class="aw-people">${e.signups.map(s => `<span class="pill g">${esc(GK.lastFirst(s.name))}</span>`).join('')}</div>` : ''}</div>
-        <div class="acts">${!noH() && !e.permanent && e.kind !== 'termin' && e.date <= st.meta.today ? `<button class="btn small" data-evc="${e.id}">Stunden gutschreiben</button>` : ''}${e.permanent ? '' : e.kind === 'termin' ? `<button class="btn small" data-eva2="${e.id}">Antworten</button>${e.cancelled || e.date < st.meta.today ? '' : `<button class="btn small" data-evi="${e.id}">Einladen …</button>`}` : `<button class="btn small" data-evp="${e.id}">Helfer</button>`}<button class="btn small aw-tog" data-eva="${e.id}" data-on="${e.cancelled ? 1 : 0}">${e.cancelled ? 'Aktivieren' : 'Deaktivieren'}</button><button class="btn small" data-eve="${e.id}">Bearbeiten</button></div></div>`;
+        <div class="aw-acts"><div class="acts">${!noH() && !e.permanent && e.kind !== 'termin' && e.date <= st.meta.today ? `<button class="btn small" data-evc="${e.id}">Stunden gutschreiben</button>` : ''}${e.permanent ? '' : e.kind === 'termin' ? `<button class="btn small" data-eva2="${e.id}">Antworten</button>${e.cancelled || e.date < st.meta.today ? '' : `<button class="btn small" data-evi="${e.id}">Einladen …</button>`}` : `<button class="btn small" data-evp="${e.id}">Helfer</button>`}</div><div class="acts"><button class="btn small aw-tog" data-eva="${e.id}" data-on="${e.cancelled ? 1 : 0}">${e.cancelled ? 'Aktivieren' : 'Deaktivieren'}</button><button class="btn small" data-eve="${e.id}">Bearbeiten</button></div></div></div>`;
     const past = st[pastKey];
     if (tm) head('Termine', 'Vereinstermine mit Zu- und Absage, Mitbringliste und Einladung. Mitglieder antworten in der App unter „Dienste › Termine“.');
     else head('Einsätze', 'Arbeitseinsätze, Dienste und Thekendienste. Mitglieder tragen sich in der App unter „Dienste“ ein.');
@@ -341,22 +348,24 @@
     const d = await api(`events/${e.id}/answers`).catch(fail); if (!d) return;
     const sum = d.yes.reduce((x, r) => x + r.persons, 0);
     const BR = d.bring, bringLine = r => (r.answer === 'ja' && r.bring_label ? `${T('bringt {0}', [r.bring_label])}${r.bring_text ? `: ${r.bring_text}` : ''}` : '');
-    const person = (r, extra) => `<div class="aw-ar" data-m="${r.member_id}"><span translate="no">${esc(GK.lastFirst(r.name))}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}${bringLine(r) ? ` <span class="muted" data-bt="${r.member_id}">· ${esc(bringLine(r))}</span>` : ''}</span>${extra}</div>`;
+    /* eine Zeile je Mitglied mit festen Spalten: Name | Antwort | Anzahl | Bringt mit – Anzahl und Posten nur bei „kommt“ sichtbar, ihr Platz bleibt sonst frei */
+    const person = r => `<div class="aw-ar${r.answer === 'ja' ? ' aw-ja' : ''}" data-m="${r.member_id}"><span class="aw-an" translate="no">${esc(GK.lastFirst(r.name))}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}${bringLine(r) ? ` <span class="muted" data-bt="${r.member_id}">· ${esc(bringLine(r))}</span>` : ''}</span>${sel(r)}</div>`;
     /* Posten für ein Mitglied mitsetzen: volle Posten nicht wählbar (außer dem eigenen) */
-    const bsel = r => `<select data-b="${r.member_id}" aria-label="${esc(T('Bringt mit'))}" ${r.answer === 'ja' ? '' : 'style="display:none"'}>${opt('', 'bringt nichts mit', r.bring_id || '')}${BR.map(p => { const full = p.taken >= p.need && p.id !== r.bring_id; return `<option value="${p.id}" ${p.id === r.bring_id ? 'selected' : ''} ${full ? 'disabled' : 'translate="no"'}>${esc(full ? T('{0} (vollständig)', [p.label]) : p.label)}</option>`; }).join('')}</select>`;
-    const sel = r => `<span class="aw-as${BR.length ? ' aw-asb' : ''}"><select data-a="${r.member_id}" aria-label="Antwort">${opt('', 'keine Antwort', r.answer || '')}${opt('ja', 'kommt', r.answer || '')}${opt('nein', 'kommt nicht', r.answer || '')}</select><input data-p="${r.member_id}" inputmode="numeric" value="${r.persons || 1}" aria-label="Personen" ${r.answer === 'ja' ? '' : 'style="visibility:hidden"'}>${BR.length ? bsel(r) : ''}</span>`;
+    const bsel = r => `<select data-b="${r.member_id}" aria-label="${esc(T('Bringt mit'))}">${opt('', 'bringt nichts mit', r.bring_id || '')}${BR.map(p => { const full = p.taken >= p.need && p.id !== r.bring_id; return `<option value="${p.id}" ${p.id === r.bring_id ? 'selected' : ''} ${full ? 'disabled' : 'translate="no"'}>${esc(full ? T('{0} (vollständig)', [p.label]) : p.label)}</option>`; }).join('')}</select>`;
+    const sel = r => `<select data-a="${r.member_id}" aria-label="Antwort">${opt('', 'keine Antwort', r.answer || '')}${opt('ja', 'kommt', r.answer || '')}${opt('nein', 'kommt nicht', r.answer || '')}</select><input data-p="${r.member_id}" inputmode="numeric" value="${r.persons || 1}" aria-label="Personen">${BR.length ? bsel(r) : ''}`;
     /* Übersicht je Posten mit Namen („Nachname, Vorname“) – nur hier, die App zeigt keine Namen */
-    const bringBox = !BR.length ? '' : `<h3 class="aw-lbl" style="margin:14px 0 6px">Mitbringliste</h3><div class="aw-al">${BR.map(p => `<div class="aw-ar aw-brow"><span><b translate="no">${esc(p.label)}</b> <span class="muted">${esc(T('{0} von {1}', [p.taken, p.need]))}</span>
-      <span class="muted s aw-bwho" translate="no">${p.who.length ? p.who.map(w => esc(GK.lastFirst(w.name) + (w.text ? ` (${w.text})` : ''))).join(' · ') : `<span translate="yes">${esc('noch niemand')}</span>`}</span></span>${pill(p.taken >= p.need ? ['g', 'vollständig'] : ['a', `noch ${p.need - p.taken} gesucht`])}</div>`).join('')}</div>`;
-    const block = (title, list) => `<h3 class="aw-lbl" style="margin:14px 0 6px">${esc(title)} (${list.length})</h3>${list.length ? `<div class="aw-al">${list.map(r => person(r, sel(r))).join('')}</div>` : '<p class="empty">Niemand.</p>'}`;
+    const bringBox = !BR.length ? '' : `<h3 class="aw-lbl" style="margin:14px 0 6px">Mitbringliste</h3><div>${BR.map(p => `<div class="aw-brow"><span><b translate="no">${esc(p.label)}</b> <span class="muted">${esc(T('{0} von {1}', [p.taken, p.need]))}</span></span>${pill(p.taken >= p.need ? ['g', 'vollständig'] : ['a', `noch ${p.need - p.taken} gesucht`])}
+      <span class="muted s aw-bwho" translate="no">${p.who.length ? p.who.map(w => esc(GK.lastFirst(w.name) + (w.text ? ` (${w.text})` : ''))).join(' · ') : `<span translate="yes">${esc('noch niemand')}</span>`}</span></div>`).join('')}</div>`;
+    /* die Überschrift des ersten Blocks trägt die Spaltenköpfe (am Handy ausgeblendet, dort benennen die Felder sich selbst) */
+    const block = (title, list, kopf) => `<div class="aw-ar aw-ahd"><h3 class="aw-lbl">${esc(title)} (${list.length})</h3>${kopf && list.length ? `<span class="aw-lbl">Antwort</span><span class="aw-lbl">Anzahl</span>${BR.length ? '<span class="aw-lbl">Bringt mit</span>' : ''}` : ''}</div>${list.length ? `<div class="aw-al">${list.map(person).join('')}</div>` : '<p class="empty">Niemand.</p>'}`;
     dialog(`<h2>Antworten: ${esc(e.title)}</h2><p class="muted" style="margin-top:0">${esc([deDate(e.date), e.start ? `${e.start} Uhr` : '', e.deadline ? `Antwort bis ${deDate(e.deadline)}` : ''].filter(Boolean).join(' · '))}</p>
-      <div class="aw-people" style="margin:0 0 4px">${pill(['g', `${d.yes.length} ${d.yes.length === 1 ? 'Zusage' : 'Zusagen'} · ${sum} ${sum === 1 ? 'Person' : 'Personen'}${e.slots ? ` von ${e.slots}` : ''}`])}${pill(['', `${d.no.length} ${d.no.length === 1 ? 'Absage' : 'Absagen'}`])}${d.none.length ? pill(['a', `${d.none.length} ohne Antwort`]) : ''}</div>
-      ${bringBox}${block('Kommen', d.yes)}${block('Kommen nicht', d.no)}${block('Noch keine Antwort', d.none)}
-      <div class="btns"><a class="btn" href="${BASE}events/${e.id}/answers.xlsx" id="anX">Excel</a>${e.cancelled || e.date < st.meta.today ? '' : '<button class="btn" id="anInv">Einladen …</button>'}<button class="btn" id="anAsk" ${d.none.length && !e.cancelled ? '' : 'disabled'}>Ohne Antwort erinnern</button><button class="btn primary" id="c">Fertig</button></div>`);
+      <div class="dkopf"><div class="aw-people" style="margin:0">${pill(['g', `${d.yes.length} ${d.yes.length === 1 ? 'Zusage' : 'Zusagen'} · ${sum} ${sum === 1 ? 'Person' : 'Personen'}${e.slots ? ` von ${e.slots}` : ''}`])}${pill(['', `${d.no.length} ${d.no.length === 1 ? 'Absage' : 'Absagen'}`])}${d.none.length ? pill(['a', `${d.none.length} ohne Antwort`]) : ''}</div></div>
+      <div${BR.length ? ' class="aw-amb"' : ''}>${bringBox}${block('Kommen', d.yes, true)}${block('Kommen nicht', d.no)}${block('Noch keine Antwort', d.none)}</div>
+      <div class="btns"><a class="btn" href="${BASE}events/${e.id}/answers.xlsx" id="anX">Excel</a>${e.cancelled || e.date < st.meta.today ? '' : '<button class="btn" id="anInv">Einladen …</button>'}<button class="btn" id="anAsk" ${d.none.length && !e.cancelled ? '' : 'disabled'}>Ohne Antwort erinnern</button><button class="btn primary" id="c">Fertig</button></div>`, !!BR.length);   // mit Mitbringliste breites Fenster: vier Spalten, der Name behält Platz
     const dlg = $('dialog');
     dlg.querySelectorAll('select[data-a]').forEach(sl => { sl.onchange = async () => {
-      const id = +sl.dataset.a, p = dlg.querySelector(`input[data-p="${id}"]`), bs = dlg.querySelector(`select[data-b="${id}"]`);
-      try { await api(`events/${e.id}/signup`, 'POST', sl.value ? { member_id: id, answer: sl.value, persons: +p.value || 1 } : { member_id: id, remove: true }); p.style.visibility = sl.value === 'ja' ? '' : 'hidden'; toast('Gespeichert.'); if (BR.length) answersDialog(e, after); else if (bs) bs.style.display = sl.value === 'ja' ? '' : 'none'; } catch (x) { fail(x); }   // mit Mitbringliste neu laden: „kommt nicht“ gibt den Posten frei, Übersicht und „vollständig“ stimmen sofort
+      const id = +sl.dataset.a, p = dlg.querySelector(`input[data-p="${id}"]`);
+      try { await api(`events/${e.id}/signup`, 'POST', sl.value ? { member_id: id, answer: sl.value, persons: +p.value || 1 } : { member_id: id, remove: true }); sl.closest('.aw-ar').classList.toggle('aw-ja', sl.value === 'ja'); toast('Gespeichert.'); if (BR.length) answersDialog(e, after); } catch (x) { fail(x); }   // mit Mitbringliste neu laden: „kommt nicht“ gibt den Posten frei, Übersicht und „vollständig“ stimmen sofort
     }; });
     // Posten ändern: neu laden, damit Übersicht und „vollständig“ stimmen (ein anderer Posten bekommt keinen alten Text)
     dlg.querySelectorAll('select[data-b]').forEach(bs => { bs.onchange = async () => {
@@ -372,11 +381,13 @@
    *  Text wie beim Austritt (Mitglieder): Standardtext senden, vor dem Versenden anpassen (nur dieses Mal) oder nur Push. */
   async function inviteDialog(e, after, back, more = [], keep = null) {
     const d = await api(`events/${e.id}/invite`).catch(fail); if (!d) return;
+    if (d.job) return inviteProgress(e, [d.job], after);   // läuft schon ein Versand für diesen Termin: dessen Fortschritt statt eines neuen Starts
     dialog(`<h2>Einladen: <span translate="no">${esc(e.title)}</span></h2><p class="muted" style="margin-top:0">${esc([deDate(e.date), e.start ? `${e.start} Uhr` : '', e.deadline ? `Antwort bis ${deDate(e.deadline)}` : ''].filter(Boolean).join(' · '))}</p>
-      <div class="aw-people" style="margin:0 0 4px">${pill(['g', T('{0} per Push', [d.push])])}<span id="ivMailP">${pill(['g', T('{0} per E-Mail', [d.mail])])}</span>${d.none ? pill(['a', T('{0} ohne App und E-Mail', [d.none])]) : ''}${d.done ? pill(['', T('{0} schon eingeladen oder geantwortet', [d.done])]) : ''}</div>
+      <div class="aw-people" style="margin:0 0 4px">${pill(['g', T('{0} per Push', [d.push])])}<span id="ivMailP">${pill(['g', T('{0} per E-Mail', [d.mail])])}${d.nach ? pill(['b', T('{0} E-Mails nachgereicht (bisher nur Push)', [d.nach])]) : ''}</span>${d.none ? pill(['a', T('{0} weder App noch E-Mail', [d.none])]) : ''}${d.done ? pill(['', T('{0} schon eingeladen', [d.done])]) : ''}${d.answered ? pill(['', T('{0} haben schon geantwortet', [d.answered])]) : ''}</div>
+      <p class="muted s" style="margin:6px 0 0">${esc(T('Wer eine E-Mail-Adresse hat, bekommt die E-Mail; wer die App mit Push hat, zusätzlich Push. Eine Person kann in beiden Zahlen stehen.'))}</p>
       ${d.why ? `<p class="muted s" style="margin:6px 0 0">${esc(d.why)}</p>` : ''}${more.length ? `<p class="muted s" style="margin:6px 0 0">${esc(T('Die Einladung geht auch zu den {0} weiteren Terminen der Wiederholung (Zahlen oben: erster Termin).', [more.length]))}</p>` : ''}${d.active ? '' : `<p class="muted s" style="margin:6px 0 0">${esc('Der Termin ist vorbei oder deaktiviert – einladen geht nicht mehr.')}</p>`}
-      <h3 class="aw-lbl" style="margin:14px 0 8px">E-Mail an Eingeladene ohne Push</h3>
-      <div class="aw-cons" role="radiogroup" aria-label="${esc(T('E-Mail an Eingeladene ohne Push'))}">
+      <h3 class="aw-lbl" style="margin:14px 0 8px">E-Mail an die Eingeladenen</h3>
+      <div class="aw-cons" role="radiogroup" aria-label="${esc(T('E-Mail an die Eingeladenen'))}">
         <label class="chk"><input type="radio" name="ivMode" value="standard" checked> Standardtext senden</label>
         <label class="chk"><input type="radio" name="ivMode" value="custom"> Vor dem Versenden anpassen</label>
         <label class="chk"><input type="radio" name="ivMode" value="push"> Nur Push (keine E-Mail)</label></div>
@@ -394,17 +405,25 @@
     $('ivPrev').onclick = () => { const k = { mode: mode(), subject: val('ivSub'), text: $('ivTxt').value };
       GK.mailVorschau({ art: 'arbeitseinsatz.termin', params: { id: e.id, ...k }, titel: T('Vorschau der Einladung'), zurueck: () => inviteDialog(e, after, back, more, k) }).catch(fail); };
     $('ivOk').onclick = () => GK.busy($('ivOk'), async () => {
+      const body = mode() === 'custom' ? { mode: 'custom', subject: val('ivSub'), text: $('ivTxt').value } : { mode: mode() }, jobs = [];
       try {
-        const body = mode() === 'custom' ? { mode: 'custom', subject: val('ivSub'), text: $('ivTxt').value } : { mode: mode() }, r = { push: 0, mail: 0, waiting: 0, failed: 0 };
-        for (const id of [e.id, ...more]) { const x = await api(`events/${id}/invite`, 'POST', body); for (const k of Object.keys(r)) r[k] += x[k] || 0; }
-        closeDialog(); toast(T('Eingeladen: {0} per Push, {1} per E-Mail.', [r.push, r.mail]) + (r.waiting ? ' ' + T('{0} E-Mail(s) warten auf den Versand.', [r.waiting]) : '') + (r.failed ? ' ' + T('{0} E-Mail(s) nicht gesendet – beim nächsten Einladen erneut.', [r.failed]) : ''), Boolean(r.failed)); after();
-      } catch (x) { fail(x); }
+        // der Versand läuft im Server weiter; die Anfrage kommt sofort mit der Auftragsnummer zurück (läuft schon einer: dessen Nummer)
+        for (const id of [e.id, ...more]) { try { jobs.push((await api(`events/${id}/invite`, 'POST', body)).job); } catch (x) { if (x.status === 409 && x.job) jobs.push(x.job); else throw x; } }
+      } catch (x) { if (!jobs.length) return fail(x); toast(x.message, true); }
+      inviteProgress(e, jobs, after);
     });
+  }
+  /** Fortschritt der Einladung im Fenster – schließen geht, der Versand läuft weiter; am Ende das Ergebnis */
+  function inviteProgress(e, jobs, after) {
+    dialog(`<h2>Einladen: <span translate="no">${esc(e.title)}</span></h2><div id="ivProg"></div>
+      <div class="btns"><button class="btn primary" id="ivDone">${esc(T('Schließen'))}</button></div>`);
+    $('ivDone').onclick = () => { closeDialog(); after(); };
+    GK.versand($('ivProg'), () => api('versand?ids=' + jobs.join(',')), { onDone: () => { if ($('ivDone')) $('ivDone').textContent = T('Fertig'); } }).catch(fail);
   }
   function helpers(e, after) {
     const people = st.meta.members;
     dialog(`<h2>Helfer: ${esc(e.title)}</h2><p class="muted" style="margin-top:0">${deDate(e.date)} · Mitglieder tragen sich normalerweise selbst in der App ein; hier kannst du ergänzen oder austragen.</p>
-      <label class="f">Filtern<input id="hpQ" data-nodirty></label><div class="aw-cols" id="hpL">${people.map(p => `<label class="chk" data-n="${esc(p.name.toLowerCase())}"><input type="checkbox" value="${p.id}" ${e.signups.some(s => s.member_id === p.id) ? 'checked' : ''}> ${esc(GK.lastFirst(p.name))}</label>`).join('')}</div>
+      <div class="dkopf"><label class="f">Filtern<input id="hpQ" data-nodirty></label></div><div class="aw-cols" id="hpL">${people.map(p => `<label class="chk" data-n="${esc(p.name.toLowerCase())}"><input type="checkbox" value="${p.id}" ${e.signups.some(s => s.member_id === p.id) ? 'checked' : ''}> ${esc(GK.lastFirst(p.name))}</label>`).join('')}</div>
       <div class="btns"><button class="btn primary" id="c">Fertig</button></div>`);
     $('hpQ').oninput = () => { const q = val('hpQ').toLowerCase(); $('hpL').querySelectorAll('[data-n]').forEach(l => { l.style.display = !q || l.dataset.n.includes(q) ? '' : 'none'; }); };
     $('hpL').querySelectorAll('input').forEach(i => { i.onchange = () => api(`events/${e.id}/signup`, 'POST', { member_id: +i.value, remove: !i.checked }).catch(fail); });
@@ -549,7 +568,7 @@
       $('shxL').querySelectorAll('[data-rx]').forEach(b => { b.onclick = async () => { try { await api('extern/' + b.dataset.rx, 'DELETE'); e.helpers = e.helpers.filter(x => x.extern_id !== +b.dataset.rx); draw(); } catch (x) { fail(x); } }; });
     };
     dialog(`<h2>Helfer: ${esc(e.title)} · ${esc(when(e))}</h2><p class="muted" style="margin-top:0">${esc(dayLong(e.date))}${e.slots ? ` · ${e.slots} gesucht` : ''} · Mitglieder tragen sich in der App ein; hier ergänzen oder austragen – auch nach Ablauf der 24-Stunden-Frist.</p>
-      <label class="f">Mitglieder filtern<input id="hpQ" data-nodirty placeholder="Name"></label><div class="aw-cols" id="hpL">${people.map(m => `<label class="chk" data-n="${esc(m.name.toLowerCase())}"><input type="checkbox" value="${m.id}" ${e.helpers.some(s => s.member_id === m.id) ? 'checked' : ''}> ${esc(GK.lastFirst(m.name))}</label>`).join('')}</div>
+      <div class="dkopf"><label class="f">Mitglieder filtern<input id="hpQ" data-nodirty placeholder="Name"></label></div><div class="aw-cols" id="hpL">${people.map(m => `<label class="chk" data-n="${esc(m.name.toLowerCase())}"><input type="checkbox" value="${m.id}" ${e.helpers.some(s => s.member_id === m.id) ? 'checked' : ''}> ${esc(GK.lastFirst(m.name))}</label>`).join('')}</div>
       <div class="f" style="margin-top:14px"><span class="aw-lbl">Helfer ohne Mitgliedschaft (z. B. vom Nachbarverein)</span><div class="aw-people" id="shxL"></div>
         <div class="aw-xadd"><label class="f"><input id="shxN" placeholder="Vor- und Nachname" maxlength="60" aria-label="Vor- und Nachname"></label><button class="btn" id="shxA">Hinzufügen</button></div></div>
       <div class="btns"><button class="btn primary" id="c">Fertig</button></div>`, true);

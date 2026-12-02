@@ -6,6 +6,13 @@
   const { $, esc, euro, toast, fail, dialog, closeDialog, ask, askText, deDate, deTime, toCents, centsToInput, icon } = GK;
   const api = (url, method, body) => GK.api('x/mitglieder/' + url, method, body);
   const BASE = 'api/admin/x/mitglieder/';
+  /** Versand im Hintergrund (Rechnungen, Mahnungen, Vorabinformation): Fortschritt im Fenster, schließen geht, der Versand läuft weiter (GK.versand) */
+  function versandFenster(title, job, note, after) {
+    if (!job) { if (note) toast(note, true); after(); return; }
+    dialog(`<h2>${esc(GK.T(title))}</h2>${note ? `<p class="muted s mt0">${esc(note)}</p>` : ''}<div id="vsProg"></div><div class="btns"><button class="btn primary" id="vsOk">${esc(GK.T('Schließen'))}</button></div>`);
+    $('vsOk').onclick = () => { closeDialog(); after(); };
+    GK.versand($('vsProg'), () => api('versand?ids=' + job), { onDone: () => { if ($('vsOk')) $('vsOk').textContent = GK.T('Fertig'); } }).catch(fail);
+  }
   const st = { meta: null, rows: [], f: { status: 'aktuell', q: '', dept: '', fee: '' }, app: 'offen' };
   const STATUS = { aktiv: ['g', 'aktiv'], passiv: ['b', 'passiv'], ehren: ['b', 'Ehrenmitglied'], ruhend: ['', 'ruhend'], ausgetreten: ['', 'ausgetreten'], anonym: ['', 'anonymisiert'] };
   const PAY = { lastschrift: 'Lastschrift', rechnung: 'Rechnung', bar: 'bar' };
@@ -125,6 +132,7 @@
         :where(html.cw-liste) #mvTbl td.k-lbl::before { margin-right: 3px; }
       }
       #mvTbl.ez td.k-1z { min-width: 210px; } #mvTbl.ez td.mv-nw { white-space: nowrap; } #mvTbl.ez .mv-hw { white-space: nowrap; }   /* Namen haben Platz (nur sehr lange brechen um), Beitrag und Zahlung einzeilig – die Zeilen bleiben gleich hoch; nur solange die Tabelle damit hineinpasst (einzeilig() unten), sonst bricht es um statt seitlich zu scrollen */
+      .mv-ab { display: inline-grid; grid-template-columns: repeat(2, minmax(140px, max-content)); gap: 8px; } .mv-ab > .btn { justify-content: center; }   /* Änderungen & Meldungen: „Übernehmen | Ablehnen“ und „Unterschreiben … | Ablehnen“ gleich breit – „Ablehnen“ steht in jeder Zeile an derselben Stelle (Regel spalten-fluchten) */
       @media (max-width: 1499px) { .mv-split { grid-template-columns: minmax(0, 1fr); } .mv-split > .mcol { display: none; } }   /* Liste und Mitglied nebeneinander erst ab 1400 px, darunter öffnet ein Klick das Mitglied wie bisher */
       .mv-famact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; } .mv-famact .btn { width: 100%; justify-content: center; }   /* zwei gleiche Hälften über die volle Breite, bündig mit der Zeile „Hinzufügen“ darüber */
       @media (max-width: 560px) { .mv-famact { grid-template-columns: 1fr; } .row.mv-famadd { flex-direction: column; flex-wrap: nowrap; align-items: stretch; } .row.mv-famadd .f { flex: none !important; width: 100%; min-height: 0; } .row.mv-famadd select { width: 100%; } .mv-famadd .btn, .mv-dunhead .row, .mv-dunhead .row .btn { width: 100%; justify-content: center; } }   /* Handy: alle Knöpfe volle Breite, gleich hoch */
@@ -1485,7 +1493,7 @@
       <div class="card"><h3>Änderungen & Meldungen <span class="muted s">(${changes.length})</span></h3><p class="muted s" style="margin-top:0">Aus der Mitglieder-App und von Abteilungsleitungen (Ein- und Austritte zur Bestätigung).</p>${changes.length ? `<table class="tbl kompakt mv-meld"><tr><th>Mitglied</th><th>Art</th><th>eingegangen</th><th>Inhalt</th><th></th></tr>
         ${changes.map(c => `<tr><td><b translate="no">${esc(GK.lastFirst(c.name))}</b>${c.member_no ? `<div class="muted s k-weg">Nr. ${esc(c.member_no)}</div>` : ''}</td><td>${pill(c.kind === 'kuendigung' || c.kind === 'austritt' ? ['r', c.label] : c.kind === 'bank' ? ['b', c.label] : c.kind === 'eintritt' ? ['g', c.label] : ['', c.label])}${c.created_by ? `<div class="muted s">von ${esc(c.created_by)}</div>` : ''}</td><td class="nw">${deTime(c.created_at)}</td>
           <td class="s k-weg k-inhalt">${c.kind === 'bescheinigung' ? certCell(c) : c.kind === 'kuendigung' ? `${esc((c.kuendigung.names || []).join(', '))} – frühestens zum <b>${deDate(c.kuendigung.exit_date)}</b>${c.kuendigung.reason ? `<br><span class="muted" translate="no">${esc(c.kuendigung.reason)}</span>` : ''}` : c.rows.map(r => (c.scope && !r.old ? `${esc(r.field)}: <b>${esc(r.new || '–')}</b>` : `${esc(FIELD[r.field] || r.field)}: <span class="muted">${esc(r.old || '–')}</span> → <b>${esc(r.new || '–')}</b>`)).join('<br>')}</td>
-          <td class="r nw">${c.kind === 'bescheinigung' ? (c.cert.canSign ? `<button class="btn small" data-cok="${c.id}">Unterschreiben …</button> <button class="btn small" data-cno="${c.id}">Ablehnen</button>` : `<button class="btn small" data-cok="${c.id}">Vorschau</button> <span class="pill a">unterschreibt die Vereinsverwaltung</span>`) : SC() && (c.scope || (CONF() && c.kind === 'kuendigung')) ? '<span class="pill a">wartet auf Vereinsverwaltung</span>' : `<button class="btn small" data-cok="${c.id}">${c.scope ? 'Bestätigen' : 'Übernehmen'}</button> <button class="btn small" data-cno="${c.id}">Ablehnen</button>`}</td></tr>`).join('')}</table>` : '<p class="empty">Keine offenen Änderungswünsche.</p>'}</div>
+          <td class="r nw">${c.kind === 'bescheinigung' ? (c.cert.canSign ? `<span class="mv-ab"><button class="btn small" data-cok="${c.id}">Unterschreiben …</button><button class="btn small" data-cno="${c.id}">Ablehnen</button></span>` : `<button class="btn small" data-cok="${c.id}">Vorschau</button> <span class="pill a">unterschreibt die Vereinsverwaltung</span>`) : SC() && (c.scope || (CONF() && c.kind === 'kuendigung')) ? '<span class="pill a">wartet auf Vereinsverwaltung</span>' : `<span class="mv-ab"><button class="btn small" data-cok="${c.id}">${c.scope ? 'Bestätigen' : 'Übernehmen'}</button><button class="btn small" data-cno="${c.id}">Ablehnen</button></span>`}</td></tr>`).join('')}</table>` : '<p class="empty">Keine offenen Änderungswünsche.</p>'}</div>
       <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0;flex:1 1 180px;min-width:0;line-height:1.25">Archiv</h3><button class="btn small" id="aArch">${st.app === 'alle' ? 'Ausblenden' : 'Alle Anträge anzeigen'}</button></div>
         ${all ? (doneApps.length || doneCh.length ? `${doneApps.length ? `<h4>Beitrittserklärungen</h4>${appTable(doneApps)}` : ''}${doneCh.length ? `<h4>Änderungen & Meldungen</h4><table class="tbl kompakt"><tr><th>Mitglied</th><th>Status</th><th>erledigt</th></tr>${doneCh.map(c => `<tr><td><b>${esc(GK.lastFirst(c.name))}</b><div class="muted s">${esc(c.kind === 'bescheinigung' ? `Mitgliedsbescheinigung ${c.cert.year}` : c.label)}</div></td><td>${pill(c.kind === 'bescheinigung' && c.status === 'übernommen' ? ['g', 'unterschrieben'] : ARCH_ST[c.status] || ['', c.status])}</td><td class="num nw">${deTime(c.reviewed_at || c.created_at)}${c.reviewed_by ? `<div class="muted s">${esc(c.reviewed_by)}</div>` : ''}</td></tr>`).join('')}</table>` : ''}` : '<p class="empty">Noch nichts im Archiv.</p>') : ''}</div>`;
     if (!GK.tabTools(tools, $('aWait'))) el.insertAdjacentHTML('afterbegin', `<div class="toolbar">${tools}</div>`);
@@ -2166,7 +2174,7 @@
     mailPrevIn($('kPrev'), $('kMv'), () => ({ art: ART('vorabinfo'), params: { collection: id } }));
     const back = () => collectionDetail(id, again).catch(fail);
     $('kMail').onclick = () => confirmIn(`Vorabinformation an ${k.rows.filter(r => r.email).length} Zahler schicken?`, `Jede/r bekommt Betrag, Termin, Mandatsreferenz und Gläubiger-ID.${k.rows.some(r => !r.email) ? ` ${k.rows.filter(r => !r.email).length} ohne E-Mail – für sie gibt es die Briefe als PDF.` : ''}`, 'Senden', async () => {
-      try { const r = await api(`collections/${id}/prenotify`, 'POST', {}); toast(`${r.sent} E-Mails verschickt${r.missing.length ? `, ${r.missing.length} ohne E-Mail` : ''}${r.failed.length ? `, ${r.failed.length} fehlgeschlagen` : ''}.`, r.failed.length > 0); back(); } catch (e) { fail(e); }
+      try { const r = await api(`collections/${id}/prenotify`, 'POST', {}); versandFenster('Vorabinformation', r.job, r.missing.length ? GK.T('{0} ohne E-Mail – für sie gibt es die Briefe als PDF.', [r.missing.length]) : '', back); } catch (e) { if (e.status === 409 && e.job) versandFenster('Vorabinformation', e.job, '', back); else fail(e); }
     }, back, { safe: true });
     if ($('kBooked')) $('kBooked').onclick = () => confirmIn('Zahlung erfolgt?', 'Alle Lastschriften dieses Einzugs ohne Rücklastschrift werden als bezahlt gebucht.', 'Buchen', async () => {
       try { await api(`collections/${id}/booked`, 'POST', { date: val('kbD') || undefined }); toast('Verbucht.'); back(); } catch (e) { fail(e); }
@@ -2235,7 +2243,7 @@
     $('dSend').onclick = async () => {
       const list = sel().filter(x => x.email); if (!list.length) return;
       if (!await ask(`Mahnungen an ${list.length} Zahler per E-Mail senden?\n\nJede/r bekommt das Schreiben als PDF. Stufe und Gebühr werden erst nach dem Versand gebucht.`, { ok: 'Senden', danger: false })) return;
-      try { const r = await api('dunning/send', 'POST', { items: items(list) }); after(r, `${r.sent} verschickt${r.failed.length ? `, ${r.failed.length} fehlgeschlagen (${r.failed.join('; ')})` : ''}`); again(); } catch (e) { fail(e); }
+      try { const r = await api('dunning/send', 'POST', { items: items(list) }); if (r.changed.length) after(r, GK.T('Mahnungen werden gesendet')); versandFenster('Mahnungen', r.job, '', again); } catch (e) { if (e.status === 409 && e.job) versandFenster('Mahnungen', e.job, '', again); else fail(e); }
     };
     $('dPdf').onclick = () => {
       const list = sel().filter(x => !x.email);
@@ -2255,7 +2263,7 @@
       const ids = [...el.querySelectorAll('[data-inv]')].filter(c => c.checked).map(c => +c.dataset.inv);
       if (!ids.length) return;
       if (!await ask(`Rechnungen an ${ids.length} Zahler senden?\n\nJede/r bekommt eine E-Mail mit PDF.`, { ok: 'Senden', danger: false })) return;
-      try { const r = await api('invoices/send', 'POST', { member_ids: ids }); toast(`${r.sent} verschickt${r.missing.length ? `, ${r.missing.length} ohne E-Mail (${r.missing.join(' · ')})` : ''}.`, r.missing.length > 0 || r.failed.length > 0); again(); } catch (e) { fail(e); }
+      try { const r = await api('invoices/send', 'POST', { member_ids: ids }); versandFenster('Rechnungen', r.job, r.missing.length ? GK.T('Ohne E-Mail: {0}', [r.missing.join(' · ')]) : '', again); } catch (e) { if (e.status === 409 && e.job) versandFenster('Rechnungen', e.job, '', again); else fail(e); }
     };
     el.querySelectorAll('[data-dunb]').forEach(b => { b.onclick = async () => { try { await api(`member/${b.dataset.dunb}/dunning-block`, 'DELETE'); toast('Mahnsperre aufgehoben.'); again(); } catch (e) { fail(e); } }; });
     el.querySelectorAll('[data-dunc]').forEach(b => { b.onclick = async () => { try { await api(`charges/${b.dataset.dunc}/dunning-block`, 'DELETE'); toast('Mahnsperre aufgehoben.'); again(); } catch (e) { fail(e); } }; });

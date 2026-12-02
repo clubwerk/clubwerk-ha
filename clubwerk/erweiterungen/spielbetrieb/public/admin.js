@@ -35,7 +35,7 @@
       .sp-pl span b { color: var(--muted); font-weight: 700; margin-right: 4px; }
       .sp-ros td { vertical-align: middle; } .sp-ros select { min-height: 34px; height: 34px; padding-top: 0; padding-bottom: 0; }   /* 34 px hoch: ohne Innenabstand oben/unten, sonst sitzt der Text (16 px am Handy) zu tief und wird unten abgeschnitten (WebKit) */
       .sp-ros tr.wd td { background: var(--amber-soft); }
-      .sp-sel { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+      .sp-sel { border: 1px solid var(--line); border-radius: 12px; }
       .sp-sel > div { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--line-soft); }
       .sp-sel > div:first-child { border-top: 0; }
       .sp-sel .rk { font-weight: 800; color: var(--muted); text-align: right; }
