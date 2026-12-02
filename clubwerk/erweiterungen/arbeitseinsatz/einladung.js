@@ -45,7 +45,8 @@ function activate(ctx, sh) {
   ctx.addColumns('aw_invite', { push: 'TEXT', mail: 'INTEGER NOT NULL DEFAULT 0' });
   db.prepare("UPDATE aw_invite SET push = 'ja' WHERE push IS NULL AND via IN ('push','beide')").run();   // Einladungen von vorher: ein Weg je Person
   db.prepare("UPDATE aw_invite SET mail = 1 WHERE mail = 0 AND via IN ('mail','beide')").run();
-  ctx.addColumns('aw_event', { invite: 'TEXT' });   // Eingeladen: NULL = alle Mitglieder, sonst JSON { depts: [IDs], members: [IDs] }
+  ctx.addColumns('aw_event', { invite: 'TEXT' });
+  ctx.addColumns('aw_event', { invite_text: 'TEXT', invite_auto: 'INTEGER NOT NULL DEFAULT 0' });   // zuletzt verwendeter angepasster Text { subject, text, at, base } je Termin; Haken „Neue Mitglieder automatisch nachladen“   // Eingeladen: NULL = alle Mitglieder, sonst JSON { depts: [IDs], members: [IDs] }
   const mv = () => ctx.isModuleActive('mitglieder');
   const club = () => ctx.getSetting('club_name', 'Verein');
   const fromMv = (name, ...a) => { const x = ctx.callHooksSync(name, ...a).find(y => y.id === 'mitglieder'); return x ? x.result : null; };
@@ -117,15 +118,24 @@ function activate(ctx, sh) {
   /** Mitglieder mit eigener, gültiger E-Mail-Adresse (Mitgliederverwaltung) → [{ id, name, first, email }] – jede Person einzeln, auch in Familien */
   async function mailTargets(ids) {
     const infos = mv() && ids.length ? (await asyncMv('memberInfos', ids)) || new Map() : new Map();
-    return ids.map(id => infos.get(id)).filter(m => m && m.email && ctx.mail.mailOk(m.email)).map(m => ({ id: m.id, name: m.name, first: m.first_name || String(m.name || '').split(' ')[0], email: m.email }));
+    const okMail = a => Boolean(a) && ctx.mail.mailOk(a) && !/@clubwerk\.invalid$/i.test(a);
+    // ohne eigene Adresse: die des Familienoberhaupts, sonst die des Zahlers (wie beim Austritt in der Mitgliederverwaltung) – die Antwort bleibt je Person
+    const need = [...new Set([...infos.values()].filter(m => m && !okMail(m.email)).flatMap(m => [m.family_of, m.payer]).filter(x => x && !infos.has(x)))];
+    const more = need.length ? (await asyncMv('memberInfos', need)) || new Map() : new Map();
+    const info = id => infos.get(id) || more.get(id);
+    const first = m => m.first_name || String(m.name || '').split(' ')[0];
+    return ids.map(id => { const m = infos.get(id); if (!m) return null;
+      if (okMail(m.email)) return { id: m.id, name: m.name, first: first(m), email: m.email, via: null };
+      const h = [m.family_of, m.payer].map(x => x && x !== id ? info(x) : null).find(x => x && okMail(x.email));
+      return h ? { id: m.id, name: m.name, first: first(m), email: h.email, via: h.name, viaFirst: first(h) } : null; }).filter(Boolean);
   }
   /** Wer bekäme was? → { push: [IDs], mail: [{ id, name, first, email }], nach: E-Mails an bisher nur per Push Eingeladene, neu, done: schon über alle
    *  möglichen Wege eingeladen, none: weder App mit Push noch E-Mail, answered: haben schon geantwortet, total, why } – wer geantwortet hat, bekommt nichts */
-  async function plan(e, mode) {
+  async function plan(e, mode, only) {
     const c = cache(), all = targets(e, c);
     const answered = new Set(db.prepare('SELECT member_id FROM aw_signup WHERE event_id = ?').all(e.id).map(r => r.member_id));
     const rows = new Map(db.prepare('SELECT member_id, push, mail FROM aw_invite WHERE event_id = ?').all(e.id).map(r => [r.member_id, r]));
-    const open = all.filter(id => !answered.has(id)), row = id => rows.get(id) || {};
+    const open = all.filter(id => !answered.has(id) && (!only || only.includes(id))), row = id => rows.get(id) || {};
     const subs = ctx.push.enabled('termin') ? ctx.push.subscribed(open) : new Set();
     const push = open.filter(id => subs.has(id) && row(id).push !== 'ja');
     const base = linkBase(), mailOn = ctx.mail.ready() && Boolean(base) && mode !== 'push';
@@ -134,13 +144,17 @@ function activate(ctx, sh) {
     const pushSet = new Set(push), mailSet = new Set(mail.map(m => m.id));
     const why = mode === 'push' ? '' : !mv() ? 'Ohne Mitgliederverwaltung gibt es keine E-Mail-Adressen – nur Push.' : !ctx.mail.ready() ? 'Kein Postfach eingerichtet (Einstellungen › Postfach) – nur Push.'
       : !base ? 'Keine Adresse der Mitglieder-App eingetragen (Einstellungen › Mitglieder-App) – ohne sie gibt es keinen Antwort-Link, nur Push.' : '';
-    return { push, mail, mailOn: mailOn && mv(), nach: mail.filter(m => row(m.id).push === 'ja').length, neu: open.filter(id => !rows.has(id) && (pushSet.has(id) || mailSet.has(id))).length,
+    return { via: mail.filter(x => x.via).length, push, mail, mailOn: mailOn && mv(), nach: mail.filter(m => row(m.id).push === 'ja').length, neu: open.filter(id => !rows.has(id) && (pushSet.has(id) || mailSet.has(id))).length,
       done: open.filter(id => rows.has(id) && !pushSet.has(id) && !mailSet.has(id)).length, none: open.filter(id => !subs.has(id) && !hasMail.has(id) && !rows.has(id)).length,
-      answered: all.length - open.length, total: all.length, why };
+      answered: all.filter(id => answered.has(id)).length, total: all.length, why };
   }
   /** Einladungs-Mail an eine Person – dieselbe für Versand, Vorschau und Muster (Mailart arbeitseinsatz.termin). link = persönlicher Antwort-Link */
   function inviteMsg(e, t, m, link, posts, user) {
-    const v = { Vorname: m.first, Verein: club() }, subject = fill(t.subject, v).replace(/\s+/g, ' ').trim(), text = fill(t.text, v).trim(), [main, greet] = splitGreeting(text);
+    // ohne eigene Adresse geht die Mail an das Familienoberhaupt bzw. den Zahler: Anrede an diese Person, ein Satz sagt, für wen die Einladung gilt
+    const v = { Vorname: m.via ? m.viaFirst : m.first, Verein: club() }, subject = fill(t.subject, v).replace(/\s+/g, ' ').trim() + (m.via ? ` (für ${m.name})` : '');
+    let text = fill(t.text, v).trim();
+    if (m.via) { const satz = `Diese Einladung gilt für ${m.name}, für die keine eigene E-Mail-Adresse hinterlegt ist. Bitte antworte für diese Person mit den Knöpfen unten.`; text = /^[^\n]*\n\n/.test(text) ? text.replace(/^([^\n]*)\n\n/, (_, g) => `${g}\n\n${satz}\n\n`) : `${text}\n\n${satz}`; }
+    const [main, greet] = splitGreeting(text);
     const yes = `${link}&a=ja`, no = `${link}&a=nein`;
     const card = { before: main, title: e.title, after: greet,
       rows: [['Wann', `${when(e)}${e.end ? ` bis ${e.end} Uhr` : ''}`], ['Wo', e.place || ''], ['Antwort bis', e.deadline ? deD(e.deadline) : ''], ['Mitbringliste', posts.map(x => `${x.label} – noch ${x.need - x.taken} gesucht`).join(' · ')]],
@@ -189,7 +203,7 @@ function activate(ctx, sh) {
     async start(job, add) {
       const e = termin(job.params.id); if (!e || e.cancelled || !sh.isOpen(e)) throw new Error('Dieser Termin ist nicht (mehr) offen.');
       pushSettle(e.id, []);   // vorläufige Push-Vermerke einer unterbrochenen Vorbereitung zurücknehmen (ein zweiter Push mit demselben Kennzeichen ersetzt auf dem Handy den ersten)
-      const p = await plan(e, job.params.mode);
+      const p = await plan(e, job.params.mode, job.params.only);
       for (const id of p.push) pushMark(e.id, id);
       let reached = [];
       if (p.push.length) {
@@ -212,7 +226,7 @@ function activate(ctx, sh) {
     },
     done(job, st) {
       const e = termin(job.params.id) || { title: job.title, date: '' }, i = st.info || {};
-      ctx.audit(job.by, 'Termin: eingeladen', `${e.title} ${e.date ? deD(e.date) : ''}: ${i.push || 0} per Push, ${st.ok + st.waiting} per E-Mail${i.nach ? ` (davon ${i.nach} nachgereicht an bisher nur per Push Eingeladene)` : ''}${st.waiting ? `, ${st.waiting} E-Mail(s) warten auf den Versand` : ''}${st.failed.length ? `, ${st.failed.length} E-Mail(s) fehlgeschlagen` : ''}${i.none ? `, ${i.none} nicht erreicht` : ''}${job.params.mode === 'custom' ? ' · angepasster Text' : job.params.mode === 'push' ? ' · nur Push' : ''}${st.state === 'abgebrochen' ? ` · abgebrochen: ${st.note}` : ''}`);
+      ctx.audit(job.by, 'Termin: eingeladen', `${e.title} ${e.date ? deD(e.date) : ''}: ${i.push || 0} per Push, ${st.ok + st.waiting} per E-Mail${i.nach ? ` (davon ${i.nach} nachgereicht an bisher nur per Push Eingeladene)` : ''}${st.waiting ? `, ${st.waiting} E-Mail(s) warten auf den Versand` : ''}${st.failed.length ? `, ${st.failed.length} E-Mail(s) fehlgeschlagen` : ''}${i.none ? `, ${i.none} nicht erreicht` : ''}${job.params.auto ? ' · automatisch nachgeladen' : ''}${job.params.mode === 'custom' ? ' · angepasster Text' : job.params.mode === 'push' ? ' · nur Push' : ''}${st.state === 'abgebrochen' ? ` · abgebrochen: ${st.note}` : ''}`);
     },
   });
   /** Text der Erinnerung („Ohne Antwort erinnern“, Antwortfrist) – {Vorname} und {Verein} setzt Clubwerk je Person ein */
@@ -248,14 +262,25 @@ function activate(ctx, sh) {
     const base = linkBase() || 'https://app.dein-verein.de';
     return (await mailTargets(targets(e).filter(id => !answered.has(id)))).map(m => ({ ...remindMsg(e, m, `${base}/p/arbeitseinsatz/${PLATZHALTER}`, null), platzhalter: true }));
   }
+  /** Zuletzt verwendeten angepassten Text je Termin merken (Platzhalter bleiben stehen) */
+  const savedText = e => { try { const t = e && e.invite_text ? JSON.parse(e.invite_text) : null; return t && t.subject && t.text ? t : null; } catch (x) { return null; } };
+  const factsOf = e => crypto.createHash('sha1').update(JSON.stringify([e.title, e.date, e.start, e.end, e.place, e.deadline, e.note])).digest('hex').slice(0, 16);   // Angaben des Termins, die im Standardtext stehen (ohne Mitbringliste, die sich mit jeder Zusage ändert)
+  const isStale = e => { const t = savedText(e); return Boolean(t && t.base && t.base !== factsOf(e)); };
+  const TXT_LABELS = { subject: 'Betreff', text: ['Text', 'text'] };
+  function saveText(e, p, user) {
+    const before = savedText(e) || {}, at = db.prepare("SELECT datetime('now','localtime') AS t").get().t.slice(0, 16);
+    db.prepare('UPDATE aw_event SET invite_text = ? WHERE id = ?').run(JSON.stringify({ subject: p.subject, text: p.text, at, base: factsOf(e) }), e.id);
+    const d = ctx.auditDiff(TXT_LABELS, before, p); if (d) ctx.audit(user, 'Termin: Einladungstext gemerkt', `${e.title} ${deD(e.date)}: ${d}`);
+  }
   /** Einladen starten → { job } bzw. { job, running: true } (läuft schon) oder { error } */
-  function send(e, opt, user) {
+  function send(e, opt, user, only) {   // only: nur der interne Nachlade-Lauf (Liste der Mitglieds-IDs), nie aus der Anfrage
     const mode = MODES.includes(opt && opt.mode) ? opt.mode : 'standard';
-    const params = { id: e.id, mode };
+    const params = { id: e.id, mode, ...(only ? { only, auto: true } : {}) };
     if (mode === 'custom') {
       Object.assign(params, { subject: one(opt.subject, 200), text: multi(opt.text, 6000) });
       if (!params.subject || !params.text) return { error: 'Betreff oder Text der Einladung ist leer.' };
     }
+    if (mode === 'custom' && !only && !ctx.versand.running(`termin:${e.id}`)) saveText(e, params, user);   // gleich beim Klick merken, nicht erst nach dem Versand (läuft schon einer, startet nichts und merkt nichts)
     const r = ctx.versand.start({ art: 'termin', key: `termin:${e.id}`, title: e.title, params, by: user });
     return { job: r.id, ...(r.running ? { running: true } : {}) };
   }
@@ -263,13 +288,37 @@ function activate(ctx, sh) {
   admin.get('/events/:id/invite', P, ctx.asyncRoute(async (req, res) => {
     const e = termin(req.params.id); if (!e) return bad(res, 'Nicht gefunden.', 404);
     const p = await plan(e, 'standard');
-    res.json({ push: p.push.length, mail: p.mail.length, nach: p.nach, neu: p.neu, none: p.none, done: p.done, answered: p.answered, total: p.total, why: p.why, ...template(e), active: !e.cancelled && sh.isOpen(e), job: ctx.versand.running(`termin:${e.id}`) });
+    res.json({ push: p.push.length, mail: p.mail.length, via: p.via, nach: p.nach, neu: p.neu, none: p.none, done: p.done, answered: p.answered, total: p.total, why: p.why, ...template(e), saved: savedText(e), stale: isStale(e), auto: Boolean(e.invite_auto), active: !e.cancelled && sh.isOpen(e), job: ctx.versand.running(`termin:${e.id}`) });
   }));
   admin.post('/events/:id/invite', P, (req, res) => {
     const e = termin(req.params.id); if (!e || e.cancelled || !sh.isOpen(e)) return bad(res, 'Dieser Termin ist nicht (mehr) offen.');
     const r = send(e, req.body || {}, req.user); if (r.error) return bad(res, r.error);
     if (r.running) return res.status(409).json({ error: 'Für diesen Termin werden gerade schon Einladungen verschickt.', job: r.job, running: true });
     res.json(r);
+  });
+  admin.post('/events/:id/invite-auto', P, (req, res) => {
+    const e = termin(req.params.id); if (!e || e.cancelled || !sh.isOpen(e)) return bad(res, 'Dieser Termin ist nicht (mehr) offen.');
+    const on = (req.body || {}).on ? 1 : 0;
+    if (on !== (e.invite_auto ? 1 : 0)) { db.prepare('UPDATE aw_event SET invite_auto = ? WHERE id = ?').run(on, e.id); ctx.audit(req.user, 'Termin: Neue automatisch nachladen', `${e.title} ${deD(e.date)}: ${on ? 'ein' : 'aus'}`); }
+    res.json({ ok: true });
+  });
+  /** Täglich (Tagesjob des Moduls): Neue in der Auswahl „Eingeladen“ ohne Einladung nachladen – nur Termine mit Haken, offener Antwortfrist und mindestens einer früheren Einladung */
+  async function nachladen(today) {
+    for (const e of db.prepare("SELECT * FROM aw_event WHERE kind = 'termin' AND invite_auto = 1 AND cancelled = 0 AND COALESCE(deadline, date) >= ?").all(today)) {
+      try {
+      if (!sh.isOpen(e) || !db.prepare('SELECT 1 FROM aw_invite WHERE event_id = ?').get(e.id)) continue;
+      const have = new Set(db.prepare('SELECT member_id FROM aw_invite WHERE event_id = ?').all(e.id).map(r => r.member_id));
+      const only = targets(e).filter(id => !have.has(id)); if (!only.length) continue;
+      const t = isStale(e) ? null : savedText(e), mode = t ? 'custom' : 'standard';   // veralteter Text (Termin seither geändert) → Standardtext
+      const p = await plan(e, mode, only); if (!p.push.length && !p.mail.length) continue;
+      send(e, { mode, ...(t ? { subject: t.subject, text: t.text } : {}) }, { name: 'Clubwerk', username: 'Clubwerk' }, only);
+      } catch (x) { console.error('Termin: Neue nachladen', e.id, x.message); }   // ein Termin darf die übrigen und den Tageslauf nicht stoppen
+    }
+  }
+  admin.delete('/events/:id/invite', P, (req, res) => {
+    const e = termin(req.params.id); if (!e) return bad(res, 'Nicht gefunden.', 404);
+    if (savedText(e)) { db.prepare('UPDATE aw_event SET invite_text = NULL WHERE id = ?').run(e.id); ctx.audit(req.user, 'Termin: Einladungstext zurückgesetzt', `${e.title} ${deD(e.date)}: wieder der Standardtext`); }
+    res.json({ ok: true });
   });
   ctx.versand.routen(admin, P);
 
@@ -308,7 +357,7 @@ function activate(ctx, sh) {
       db.prepare('UPDATE aw_event SET invite = ? WHERE id = ?').run(JSON.stringify({ depts: s.depts, members }), e.id);
     }
   }
-  return { cache, memberRemoved, invitedSet, canSee, targets, specInput, specLabel, options, send, dropEvent, vorschau, muster, remind, remindMuster, remindVorschau };
+  return { nachladen, cache, memberRemoved, invitedSet, canSee, targets, specInput, specLabel, options, send, dropEvent, vorschau, muster, remind, remindMuster, remindVorschau };
 }
 
 module.exports = { activate, tokH };

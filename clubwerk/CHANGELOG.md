@@ -1,5 +1,14 @@
 # Änderungen
 
+## 2026.12.4
+
+### Neu
+- Dienste & Termine: Im Fenster „Einladen“ gibt es den Haken „Neue Mitglieder automatisch nachladen“ (je Termin, Standard aus). Ist er gesetzt, lädt Clubwerk einmal täglich Mitglieder ein, die neu zur Auswahl „Eingeladen“ gehören – mit dem zuletzt gespeicherten Text des Termins, solange die Antwortfrist läuft. Die Zeile des Termins zeigt „lädt Neue automatisch nach“.
+
+### Verbessert
+- Dienste & Termine: Mitglieder ohne eigene E-Mail-Adresse (z. B. Kinder) werden jetzt auch per E-Mail eingeladen: Die Mail geht an die Adresse des Familienoberhaupts, sonst des Zahlers, nennt, für wen die Einladung gilt, und hat eigene Antwort-Knöpfe je Person. Das Fenster „Einladen“ zeigt diese Zahl getrennt; „weder App noch E-Mail“ bleibt nur für Mitglieder ohne jeden Weg.
+- Dienste & Termine: Der zuletzt verwendete, angepasste Einladungstext bleibt je Termin gemerkt. Beim nächsten Öffnen von „Einladen“ (z. B. zum Nachreichen der E-Mails) steht er schon da, mit Datum und Uhrzeit; „Standardtext wiederherstellen“ holt den ursprünglichen Text zurück.
+
 ## 2026.12.3
 
 ### Verbessert

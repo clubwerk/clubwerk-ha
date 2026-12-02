@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS "aw_entry" (
 CREATE TABLE IF NOT EXISTS "aw_event" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL DEFAULT 'arbeit', title TEXT NOT NULL, date TEXT NOT NULL, start TEXT, end TEXT, place TEXT,
   slots INTEGER, note TEXT, cancelled INTEGER NOT NULL DEFAULT 0, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-, permanent INTEGER NOT NULL DEFAULT 0, plan_id INTEGER, counts INTEGER NOT NULL DEFAULT 1, deadline TEXT, asked INTEGER NOT NULL DEFAULT 0, show_count INTEGER NOT NULL DEFAULT 1, invite TEXT);
+, permanent INTEGER NOT NULL DEFAULT 0, plan_id INTEGER, counts INTEGER NOT NULL DEFAULT 1, deadline TEXT, asked INTEGER NOT NULL DEFAULT 0, show_count INTEGER NOT NULL DEFAULT 1, invite TEXT, invite_text TEXT, invite_auto INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS aw_exempt (member_id INTEGER NOT NULL PRIMARY KEY REFERENCES members(id), note TEXT, until_date TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
 CREATE TABLE IF NOT EXISTS "aw_extern" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER NOT NULL REFERENCES aw_event(id), name TEXT NOT NULL, note TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
@@ -225,4 +225,5 @@ INSERT INTO "aw_task"(id, title, note, member_id, due, remind_days, status, done
 INSERT INTO "aw_task"(id, title, note, member_id, due, remind_days, status, done_at, done_by, feedback, returned_from, returned_at, reminded, overdue_reminded, created_by, created_at) VALUES(5,'Ersatzbälle für die Ballmaschine kaufen','Mindestens zwei Eimer, möglichst drucklose Bälle.',NULL,'2026-10-30',3,'offen',NULL,NULL,'Bin im Urlaub, kann ich nicht übernehmen.',14,'2026-10-19 20:15:00',0,0,'Adminkonto','2026-10-12 08:45:00');
 INSERT INTO "aw_task"(id, title, note, member_id, due, remind_days, status, done_at, done_by, feedback, returned_from, returned_at, reminded, overdue_reminded, created_by, created_at) VALUES(6,'Getränkelieferung für das Herbstfest abstimmen',NULL,14,'2026-10-21',3,'offen',NULL,NULL,NULL,NULL,NULL,1,0,'Adminkonto','2026-10-15 16:40:00');
 INSERT INTO "aw_task"(id, title, note, member_id, due, remind_days, status, done_at, done_by, feedback, returned_from, returned_at, reminded, overdue_reminded, created_by, created_at) VALUES(7,'Platzpflege-Plan für den Winter erstellen',NULL,20,'2026-10-10',3,'erledigt','2026-10-12 17:05:00','Adminkonto',NULL,NULL,NULL,1,1,'Adminkonto','2026-09-28 11:00:00');
+UPDATE aw_event SET invite_text = '{"subject":"Weihnachtsfeier am 12.12. – kommst du, {Vorname}?","text":"Hallo {Vorname},\n\nunsere Weihnachtsfeier steht an: Buffet, Musik und viel Zeit zum Erzählen. Bitte gib uns bis Ende der Woche Bescheid, ob du kommst und wie viele Personen ihr seid.\n\nViele Grüße\n{Verein}","at":"2026-11-28 14:05"}', invite_auto = 1 WHERE id = 3;
 COMMIT;

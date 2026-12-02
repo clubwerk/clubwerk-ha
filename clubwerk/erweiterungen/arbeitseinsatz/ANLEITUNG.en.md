@@ -181,15 +181,17 @@ Under **Invited**, **All members** is the default. With **Specific departments a
 
 #### Inviting
 
-The **Invite …** button in the row of the date (and in the attendance list) opens the “Invite” window. Every invited person with an email address gets the email, and anyone with the member app and notifications also gets a **push** – so a person can count in both numbers. The window shows how many are reached **by push** and how many **by email**, who has neither the app nor an email address, who is already invited and who has already replied. Anyone who has replied gets nothing more; nobody gets anything twice. If you invite again later, newly invited people get both, and anyone so far invited by push only gets the email afterwards (own chip “… emails sent afterwards (so far push only)”) – without a second push.
+The **Invite …** button in the row of the date (and in the attendance list) opens the “Invite” window. Every invited person with an email address gets the email, and anyone with the member app and notifications also gets a **push** – so a person can count in both numbers. Anyone without their own email address (e.g. children) gets the invitation at the address of the head of family, otherwise of the payer: the email addresses that person, names in the subject and text who the invitation is for, and has its own buttons – replies are given per person. The window shows this number separately (“… by email to head of family/payer”). The window shows how many are reached **by push** and how many **by email**, who has neither the app nor an email address, who is already invited and who has already replied. Anyone who has replied gets nothing more; nobody gets anything twice. If you invite again later, newly invited people get both, and anyone so far invited by push only gets the email afterwards (own chip “… emails sent afterwards (so far push only)”) – without a second push.
 
 ![The “Invite” window with push, email and the choice of text.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-evi]; ziel=dialog)
 
 For the email to the invitees you choose, as with leaving in the member management:
 
 - **Send default text:** greeting with first name, invitation with date, time and place, reply deadline, the items still wanted if there is a list of what to bring, the note of the date and the club name.
-- **Edit before sending:** subject and text can be changed for this invitation only. Clubwerk fills in {Vorname} and {Verein} for each person.
+- **Edit before sending:** subject and text can be changed. Clubwerk fills in {Vorname} and {Verein} for each person. The text last used stays saved for this date: the next time you open “Invite” (e.g. to send emails later) it is already there, with its date below; **Restore default text** brings back the original.
 - **Push only (no email):** only members with push in the app are invited.
+
+With the checkbox **Invite new members automatically** (off by default, applies to this date) Clubwerk once a day invites members who have newly joined the “Invited” selection and have not been invited yet – by push or email as with “Invite”, using the text last saved for this date (otherwise the default text). This only happens while the reply deadline has not passed, the date is active and an invitation has been sent before; every run appears in the log. The date’s row then shows “invites new members automatically”.
 
 **Preview** shows every email about to go out exactly as it arrives (‹ 1 of … ›, phone/PC, light/dark) – also with edited text. In the preview the buttons “I’m coming” and “I’m not coming” lead to an invalid placeholder; every member gets their own link. **Back** returns to the “Invite” window.
 

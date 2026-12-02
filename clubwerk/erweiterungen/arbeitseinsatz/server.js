@@ -951,6 +951,7 @@ function activate(ctx) {
           if (!inv.canSee(s, s.member_id, ic)) continue;   // nicht mehr eingeladen
           ctx.push.send([s.member_id], 'termin', { title: `Morgen: ${s.title}`, body: `${WDL[isoDow(s.date)]}${s.start ? ' ab ' + s.start + ' Uhr' : ''}${s.place ? ' · ' + s.place : ''}${s.persons > 1 ? ` · ${s.persons} Personen` : ''}`, url: './#arbeitseinsatz', tag: `aw-t-${s.id}` }).catch(() => {});
         }
+        if (S('nachlade_tag') !== today()) { SET('nachlade_tag', today()); await inv.nachladen(today()); }   // einmal täglich: Neue bei Terminen mit Haken einladen
         for (const e of db.prepare("SELECT * FROM aw_event WHERE kind = 'termin' AND cancelled = 0 AND asked = 0 AND COALESCE(deadline, date) BETWEEN ? AND ?").all(today(), tm)) {
           db.prepare('UPDATE aw_event SET asked = 1 WHERE id = ?').run(e.id);
           if (isOpen(e)) askOpen(e, false);

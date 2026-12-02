@@ -181,15 +181,17 @@ Unter **Eingeladen** steht von selbst **Alle Mitglieder**. Mit **Bestimmte Abtei
 
 #### Einladen
 
-Der Knopf **Einladen …** in der Zeile des Termins (und in der Teilnehmerliste) öffnet das Fenster „Einladen“. Jede eingeladene Person mit E-Mail-Adresse bekommt die E-Mail, wer die Mitglieder-App mit Benachrichtigungen hat, zusätzlich **Push** – eine Person kann also in beiden Zahlen stehen. Das Fenster zeigt, wie viele **per Push** und wie viele **per E-Mail** erreicht werden, wer weder App noch E-Mail-Adresse hat, wer schon eingeladen ist und wer schon geantwortet hat. Wer geantwortet hat, bekommt nichts mehr; niemand bekommt etwas doppelt. Ladet ihr später ein, bekommen neu Eingeladene beides, und wer bisher nur per Push eingeladen war, bekommt die E-Mail nachgereicht (eigenes Schild „… E-Mails nachgereicht (bisher nur Push)“) – ohne zweiten Push.
+Der Knopf **Einladen …** in der Zeile des Termins (und in der Teilnehmerliste) öffnet das Fenster „Einladen“. Jede eingeladene Person mit E-Mail-Adresse bekommt die E-Mail, wer die Mitglieder-App mit Benachrichtigungen hat, zusätzlich **Push** – eine Person kann also in beiden Zahlen stehen. Wer keine eigene E-Mail-Adresse hat (z. B. Kinder), bekommt die Einladung an die Adresse des Familienoberhaupts, sonst des Zahlers: Die Mail spricht diese Person an, nennt im Betreff und im Text, für wen die Einladung gilt, und hat eigene Knöpfe – geantwortet wird je Person. Das Fenster zeigt diese Zahl getrennt („… per E-Mail an Familienoberhaupt/Zahler“). Das Fenster zeigt, wie viele **per Push** und wie viele **per E-Mail** erreicht werden, wer weder App noch E-Mail-Adresse hat, wer schon eingeladen ist und wer schon geantwortet hat. Wer geantwortet hat, bekommt nichts mehr; niemand bekommt etwas doppelt. Ladet ihr später ein, bekommen neu Eingeladene beides, und wer bisher nur per Push eingeladen war, bekommt die E-Mail nachgereicht (eigenes Schild „… E-Mails nachgereicht (bisher nur Push)“) – ohne zweiten Push.
 
 ![Das Fenster „Einladen“ mit Push, E-Mail und der Wahl des Textes.](bild: seite=aw-termine; klick=.aw-ev[data-bring] [data-evi]; ziel=dialog)
 
 Für die E-Mail an die Eingeladenen wählt ihr wie beim Austritt in der Mitgliederverwaltung:
 
 - **Standardtext senden:** Anrede mit Vornamen, Einladung mit Datum, Uhrzeit und Ort, Antwortfrist, bei einer Mitbringliste die noch gesuchten Posten, der Hinweis des Termins und der Vereinsname.
-- **Vor dem Versenden anpassen:** Betreff und Text lassen sich nur für diese Einladung ändern. {Vorname} und {Verein} setzt Clubwerk für jede Person ein.
+- **Vor dem Versenden anpassen:** Betreff und Text lassen sich ändern. {Vorname} und {Verein} setzt Clubwerk für jede Person ein. Der zuletzt verwendete Text bleibt für diesen Termin gemerkt: Beim nächsten Öffnen von „Einladen“ (z. B. zum Nachreichen) steht er schon da, mit dem Datum darunter; **Standardtext wiederherstellen** holt den ursprünglichen Text zurück.
 - **Nur Push (keine E-Mail):** nur Mitglieder mit Push in der App werden eingeladen.
+
+Mit dem Haken **Neue Mitglieder automatisch nachladen** (Standard: aus, gilt für diesen Termin) lädt Clubwerk einmal täglich Mitglieder ein, die neu zur Auswahl „Eingeladen“ gehören und noch keine Einladung haben – per Push bzw. E-Mail wie beim Einladen, mit dem zuletzt gespeicherten Text dieses Termins (sonst mit dem Standardtext). Das passiert nur, solange die Antwortfrist läuft, der Termin aktiv ist und schon einmal eingeladen wurde; jeder Lauf steht im Protokoll. In der Zeile des Termins steht dann „lädt Neue automatisch nach“.
 
 **Vorschau** zeigt jede E-Mail, die gleich rausgeht, genau so, wie sie ankommt (‹ 1 von … ›, Handy/PC, hell/dunkel) – auch mit angepasstem Text. Die Knöpfe „Ich komme“ und „Ich komme nicht“ führen in der Vorschau auf einen ungültigen Platzhalter; jedes Mitglied bekommt seinen eigenen Link. **Zurück** führt wieder ins Fenster „Einladen“.
 
