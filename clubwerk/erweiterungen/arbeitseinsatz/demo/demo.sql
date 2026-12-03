@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS "aw_extern" (
 CREATE TABLE IF NOT EXISTS "aw_plan" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, from_date TEXT NOT NULL, to_date TEXT NOT NULL, place TEXT, note TEXT,
   counts INTEGER NOT NULL DEFAULT 1, published INTEGER NOT NULL DEFAULT 1, sales_event_id INTEGER, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-);
+, ical_uid TEXT, ical_date TEXT, ical_seen TEXT);
 CREATE TABLE IF NOT EXISTS "aw_signup" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER NOT NULL REFERENCES aw_event(id), member_id INTEGER NOT NULL REFERENCES members(id), reminded INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), answer TEXT NOT NULL DEFAULT 'ja', persons INTEGER NOT NULL DEFAULT 1, note TEXT, bring_id INTEGER, bring_text TEXT, UNIQUE(event_id, member_id)
@@ -218,6 +218,15 @@ INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) V
 INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(5,'demo-5','2027-01-21','06:00','2027-01-24','20:00','Skifreizeit','Bergdorf im Allgäu','Abfahrt am Vereinsheim, Anmeldung beim Vorstand.');
 INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(6,'demo-6','2026-12-12','18:00','2026-12-12','23:00','Weihnachtsfeier','Vereinsheim, Am Sportplatz 1, 12345 Musterstadt','Mit Buffet und Tombola – Anmeldung über die Mitglieder-App.');
 INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(7,'demo-7','2026-11-20','19:00','2026-11-20','21:30','Mitgliederversammlung 2026','Vereinsheim, Am Sportplatz 1, 12345 Musterstadt','Tagesordnung folgt per E-Mail.');
+-- Einsatz und Dienstplan aus dem Vereinskalender: „Laub rechen“ ist mit dem Einsatz verknüpft (langer Titel auf der Homepage), der Glühweinabend mit dem Dienstplan (zwei Tage),
+-- „Vereinsheim winterfest machen“ hat auf der Homepage eine neue Zeit (Hinweis „geändert“ im Reiter Einsätze); der Frühjahrseinsatz ist noch offen (drei Knöpfe unter Termine).
+INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(8,'demo-8','2026-10-31','10:00','2026-10-31','13:00','Laub rechen und Wege kehren auf der gesamten Tennisanlage vor der Winterpause','Anlage','Rechen und Schubkarren sind im Geräteraum.');
+INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(9,'demo-9','2026-11-27','18:00','2026-11-28','12:00','Glühweinabend mit Kinderpunsch und Waffeln','Terrasse am Vereinsheim','Für alle Mitglieder und Gäste.');
+INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(10,'demo-10','2026-11-14','09:30','2026-11-14','12:30','Vereinsheim winterfest machen','Vereinsheim',NULL);
+INSERT INTO "aw_ical"(id, uid, date, start, end_date, end, title, place, note) VALUES(11,'demo-11','2027-03-20','09:00','2027-03-20','13:00','Arbeitseinsatz Frühjahr: Plätze herrichten, Netze aufhängen und Bänke streichen','Tennisanlage','Bitte Arbeitshandschuhe mitbringen.');
+UPDATE "aw_event" SET ical_uid = 'demo-8', ical_date = '2026-10-31', ical_seen = '{"start":"10:00","end":"13:00","place":"Anlage","days":0}' WHERE id = 15;
+UPDATE "aw_event" SET ical_uid = 'demo-10', ical_date = '2026-11-14', ical_seen = '{"start":"09:00","end":"12:00","place":"Vereinsheim","days":0}' WHERE id = 16;
+UPDATE "aw_plan" SET ical_uid = 'demo-9', ical_date = '2026-11-27', ical_seen = '{"start":"18:00","end":"12:00","place":"Terrasse am Vereinsheim","days":1}' WHERE id = 2;
 CREATE TABLE IF NOT EXISTS "aw_task" (
   id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, note TEXT, member_id INTEGER REFERENCES members(id), due TEXT NOT NULL, remind_days INTEGER NOT NULL DEFAULT 3,
   status TEXT NOT NULL DEFAULT 'offen',

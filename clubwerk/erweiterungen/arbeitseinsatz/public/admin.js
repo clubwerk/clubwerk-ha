@@ -12,7 +12,7 @@
   const HF = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });   // einmal anlegen statt je Zeile
   const h = m => `${HF.format((m || 0) / 60)} h`;
   const toMin = v => Math.round(Number(String(v || '').replace(',', '.')) * 60);
-  const CALK = { date: 'Datum', start: 'Beginn', end: 'Ende', place: 'Ort' };   // Felder, die der Vereinskalender ändern kann
+  const CALK = { date: 'Datum', end_date: 'Letzter Tag', start: 'Beginn', end: 'Ende', place: 'Ort' };   // Felder, die der Vereinskalender ändern kann
   const pill = ([c, t]) => `<span class="pill ${c}">${esc(t)}</span>`;
   const opt = (v, l, s) => `<option value="${esc(v)}" ${String(v) === String(s ?? '') ? 'selected' : ''}>${esc(l)}</option>`;
   const val = id => ($(id) ? $(id).value.trim() : '');
@@ -42,6 +42,10 @@
       .aw-ev .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
       .aw-people { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
       .aw-ev > .banner.aw-cal { grid-column: 2 / -1; margin: 0; } .aw-calb { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }   /* Hinweis Vereinskalender in der Termin-Zeile: Text links, Knöpfe rechts (schmal: darunter) */
+      .aw-calrow { margin: 0 0 12px; } .aw-calrow > .banner { margin: 0; }   /* Dienstplan-Ansicht: Hinweis Vereinskalender über den Tagen */
+      .aw-kalb { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; align-self: center; }   /* Aus dem Vereinskalender: drei gleich breite Knöpfe (Termin | Einsatz | Dienstplan) */
+      .aw-kalb .btn { justify-content: center; }
+      @media (max-width: 1279px) { .aw-ev > .aw-kalb { grid-column: 2 / -1; justify-self: start; } }   /* schmaler (auch 1024 und im Tablet-Rahmen): unter dem Text, damit ein langer Titel Platz behält */
       .aw-pl .aw-prog { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
       .aw-note { display: flex; flex-direction: column; gap: 4px; white-space: pre-wrap; }
       .aw-dh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; } .aw-dh h3 { margin: 0; }
@@ -55,7 +59,7 @@
       .pill.aw-ph { padding-left: 2px; display: inline-flex; align-items: center; gap: 6px; } .pill.aw-ph img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
       .aw-lbl { font-size: 13px; font-weight: 600; color: var(--muted); }
       @media (max-width: 760px) { .aw-sh { grid-template-columns: 1fr; gap: 6px; } .aw-sh .acts { justify-content: flex-start; }
-        .aw-ev { grid-template-columns: 64px minmax(0, 1fr); } .aw-ev > .acts, .aw-ev > .aw-acts { grid-column: 1 / -1; justify-content: flex-start; } .aw-acts { display: grid; } .aw-ev > .banner.aw-cal { grid-column: 1 / -1; } .aw-calb { flex-basis: 100%; margin-left: 0; display: grid; grid-template-columns: minmax(0, 1fr); }   /* Handy: Knöpfe untereinander in voller Breite (kein Umbruch in „Nicht übernehmen“) */ .aw-acts > .acts > .btn:only-child { width: 100%; justify-content: center; } }   /* Knöpfe unter den Text, sonst wird er zur Wortsäule */
+        .aw-ev { grid-template-columns: 64px minmax(0, 1fr); } .aw-ev > .acts, .aw-ev > .aw-acts { grid-column: 1 / -1; justify-content: flex-start; } .aw-acts { display: grid; } .aw-ev > .banner.aw-cal, .aw-ev > .aw-kalb { grid-column: 1 / -1; } .aw-ev > .aw-kalb { grid-auto-flow: row; justify-self: stretch; } .aw-calb { flex-basis: 100%; margin-left: 0; display: grid; grid-template-columns: minmax(0, 1fr); }   /* Handy: Knöpfe untereinander in voller Breite (kein Umbruch in „Nicht übernehmen“) */ .aw-acts > .acts > .btn:only-child { width: 100%; justify-content: center; } }   /* Knöpfe unter den Text, sonst wird er zur Wortsäule */
       /* Fenster „Antworten“: ein Raster mit festen Spalten für alle Blöcke (Name | Antwort | Anzahl | Bringt mit), leere Zellen bleiben als Platz; kein eigener Scrollbereich (01.12.2026) */
       .aw-ar { display: grid; grid-template-columns: minmax(0, 1fr) 160px 64px; gap: 8px 12px; align-items: center; min-height: 48px; padding: 4px 0; box-sizing: border-box; border-top: 1px solid var(--line-soft); }
       .aw-amb .aw-ar { grid-template-columns: minmax(0, 1fr) 160px 64px 212px; } .dialog.wide:has(> .aw-amb) { width: min(1000px, 100%); } .aw-al .aw-ar:first-child { border-top: 0; } .aw-an { min-width: 0; overflow-wrap: anywhere; }
@@ -197,6 +201,52 @@
   const bringPill = list => (list && list.length ? pill(bringOpen(list) ? ['a', `Mitbringliste: noch ${bringOpen(list)} gesucht`] : ['g', 'Mitbringliste vollständig']) : '');
   /** Reiter „Einsätze“ (Helfer-Arten: Arbeitseinsatz, Dienst, Thekendienst, dauerhaft) und „Termine“ (Termine mit Zu- und Absage) – gleiche Liste, gleiche Bausteine */
   const renderTermine = () => renderEinsaetze('termin');
+  /* Vereinskalender der Homepage – gleich für Termin, Einsatz und Dienstplan (path: 'events/<id>' bzw. 'plans/<id>'):
+     Hinweis in der Zeile (geändert, nicht mehr da, Vorschlag zum Verknüpfen), Schild „im Vereinskalender“; überschrieben wird nur auf Knopfdruck */
+  const calVal = (k, v) => (!v ? T('leer') : k === 'date' || k === 'end_date' ? deDate(v) : v);
+  const calPill = o => (o.ical && o.ical.state === 'ok' ? pill(['b', 'im Vereinskalender']) : '');
+  const calNote = (o, path) => {
+    const c = o.ical; if (o.cancelled || (!c && !o.ical_hint)) return '';
+    const note = (tone, text, btns) => `<div class="banner ${tone} aw-cal"><span>${esc(text)}</span><span class="aw-calb">${btns}</span></div>`;
+    if (c && c.state === 'geaendert') return note('a', T('Im Vereinskalender geändert: {0}', [c.changes.map(x => T('{0} {1} statt {2}', [T(CALK[x.k]), calVal(x.k, x.now), calVal(x.k, x.was)])).join(' · ')]),
+      `<button class="btn small" data-cala="uebernehmen" data-calp="${path}">Übernehmen</button><button class="btn small ghost" data-cala="behalten" data-calp="${path}">Nicht übernehmen</button>`);
+    if (c && c.state === 'weg') return note('a', T('Nicht mehr im Vereinskalender.'), `<button class="btn small" data-cala="loesen" data-calp="${path}">Verknüpfung lösen</button>`);
+    if (!c && o.ical_hint) return note('b', T('Steht auch im Vereinskalender („{0}“) – verknüpfen?', [o.ical_hint.title]), `<button class="btn small" data-calv="${path}">Verknüpfen …</button>`);
+    return '';
+  };
+  const CAL_MSG = { uebernehmen: 'Aus dem Vereinskalender übernommen.', behalten: 'Bleibt, wie es ist.', loesen: 'Verknüpfung gelöst.' };
+  /** Knöpfe der Hinweise verdrahten; link(path) öffnet das Fenster mit dem Vorschlag */
+  const calWire = (el, again, link) => {
+    el.querySelectorAll('[data-cala]').forEach(b => { b.onclick = () => GK.busy(b, async () => { try { await api(`${b.dataset.calp}/ical`, 'POST', { action: b.dataset.cala }); toast(T(CAL_MSG[b.dataset.cala])); again(); } catch (x) { fail(x); } }); });
+    el.querySelectorAll('[data-calv]').forEach(b => { b.onclick = () => link(b.dataset.calv); });
+  };
+  /** Feld „Gleicher Eintrag im Vereinskalender“ im Fenster (Termin, Einsatz, Dienstplan): Einträge am gewählten Tag, der passendste zuerst; nur mit Abo-Link und wenn es an dem Tag Einträge gibt.
+      q: 'event' | 'plan', o: das Bearbeitete (oder null), vk.preset/vk.calPick wie beim Fenster, now() → { date, title, start }, off() → Feld gerade nicht passend (dauerhaft) */
+  function calField(sel, wrap, q, o, vk, now, off = () => false) {
+    let rows = [], done = false, on = false, want = vk.preset ? { uid: vk.preset.uid, date: vk.preset.date } : vk.calPick || (o && o.ical_uid ? { uid: o.ical_uid, date: o.ical_date } : null), keep = false;
+    const opt2 = (v, l, s2) => `<option value="${esc(v)}"${s2 ? ' selected' : ''}>${esc(l)}</option>`;
+    const paint = () => { if ($(wrap)) $(wrap).style.display = on && (rows.length || keep) && !off() ? '' : 'none'; };
+    const load = async () => {
+      const n = now(); let r; try { r = await api(`ical/tag?date=${encodeURIComponent(n.date)}&title=${encodeURIComponent(n.title)}&start=${encodeURIComponent(n.start || '')}&${q}=${o ? o.id : 0}`); } catch (x) { r = { on: false, rows: [] }; }
+      if (!$(sel)) return;   // Fenster inzwischen zu
+      rows = r.rows; done = true; on = r.on;
+      const at = want ? rows.findIndex(x => x.uid === want.uid && x.date === want.date) : -1;
+      keep = at < 0 && Boolean(want) && Boolean(o) && o.ical_uid === want.uid;   // verknüpft, aber der Eintrag liegt an einem anderen Tag: bleibt, bis man etwas anderes wählt
+      $(sel).innerHTML = opt2('', T('nicht verknüpft'), at < 0 && !keep) + (keep ? opt2('keep', T('wie bisher verknüpft (anderer Tag)'), true) : '')
+        + rows.map((x, i) => opt2(String(i), (x.best ? T('Vorschlag:') + ' ' : '') + [x.title, x.start ? `${x.start}${x.end ? '–' + x.end : ''} Uhr` : T('ganztags'), x.place.split(',')[0]].filter(Boolean).join(' · '), i === at)).join('');
+      paint();
+    };
+    $(sel).onchange = () => { const v = $(sel).value; want = v === '' ? null : v === 'keep' ? want : rows[+v]; };
+    load();
+    return {
+      load, paint,
+      read: () => {
+        if (off()) return undefined;
+        if (!done && (vk.preset || vk.calPick) && want) return { uid: want.uid, date: want.date };   // Auswahl noch nicht geladen: Vorschlag bzw. übernommenen Eintrag trotzdem verknüpfen
+        if (!$(wrap) || $(wrap).style.display === 'none') return undefined; const v = $(sel).value; return v === 'keep' ? undefined : v === '' ? null : { uid: rows[+v].uid, date: rows[+v].date };
+      },
+    };
+  }
   async function renderEinsaetze(mode = 'einsatz') {
     await metaNow();
     const tm = mode === 'termin', mine = e => (e.kind === 'termin') === tm, pastKey = tm ? 'tpast' : 'past';
@@ -204,29 +254,18 @@
     const list = st[pastKey] ? gone : coming;
     const wd = d => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short' });
     const perm = list.filter(e => e.permanent), dated = list.filter(e => !e.permanent);
-    /* Vereinskalender der Homepage: Hinweis in der Termin-Zeile (geändert, nicht mehr da, Vorschlag zum Verknüpfen) – überschrieben wird nur auf Knopfdruck */
-    const calVal = (k, v) => (!v ? T('leer') : k === 'date' ? deDate(v) : v);
-    const calNote = e => {
-      const c = e.ical; if (e.cancelled || (!c && !e.ical_hint)) return '';
-      const note = (tone, text, btns) => `<div class="banner ${tone} aw-cal"><span>${esc(text)}</span><span class="aw-calb">${btns}</span></div>`;
-      if (c && c.state === 'geaendert') return note('a', T('Im Vereinskalender geändert: {0}', [c.changes.map(x => T('{0} {1} statt {2}', [T(CALK[x.k]), calVal(x.k, x.now), calVal(x.k, x.was)])).join(' · ')]),
-        `<button class="btn small" data-calu="${e.id}">Übernehmen</button><button class="btn small ghost" data-calb="${e.id}">Nicht übernehmen</button>`);
-      if (c && c.state === 'weg') return note('a', T('Nicht mehr im Vereinskalender.'), `<button class="btn small" data-call="${e.id}">Verknüpfung lösen</button>`);
-      if (!c && e.ical_hint) return note('b', T('Steht auch im Vereinskalender („{0}“) – verknüpfen?', [e.ical_hint.title]), `<button class="btn small" data-calv="${e.id}">Verknüpfen …</button>`);
-      return '';
-    };
     const kalRow = (r, i) => `<div class="aw-ev"><div class="aw-date"><b>${r.date.slice(8, 10)}.${r.date.slice(5, 7)}.</b><span>${wd(r.date)}</span></div>
         <div style="min-width:0"><h4><span translate="no">${esc(r.title)}</span></h4><div class="muted">${[r.start ? `${r.start}${r.end ? '–' + r.end : ''} Uhr` : T('ganztags'), r.end_date ? T('bis {0}', [deDate(r.end_date)]) : '', r.place].filter(Boolean).map(esc).join(' · ')}</div></div>
-        <div class="aw-acts"><div class="acts"><button class="btn small" data-calt="${i}">Als Termin mit Zusage übernehmen</button></div></div></div>`;
+        <div class="aw-kalb"><button class="btn small" data-calt="${i}">Als Termin mit Zusage</button><button class="btn small" data-cale="${i}">Als Einsatz</button><button class="btn small" data-calpl="${i}">Als Dienstplan</button></div></div>`;
     const row = e => `<div class="aw-ev${e.cancelled ? ' off' : ''}"${e.bring && e.bring.length ? ' data-bring' : ''}>
         ${e.permanent ? '<div class="aw-date perm"><b>∞</b><span>ganzjährig</span></div>' : `<div class="aw-date"><b>${e.date.slice(8, 10)}.${e.date.slice(5, 7)}.</b><span>${wd(e.date)}</span></div>`}
-        <div style="min-width:0"><h4><span translate="no">${esc(e.title)}</span>${tm ? '' : ' ' + pill(e.kind === 'theke' ? ['b', KIND[e.kind]] : ['', KIND[e.kind]])}${e.cancelled ? ' ' + pill(['a', 'deaktiviert']) : ''}</h4>
+        <div style="min-width:0"><h4><span translate="no">${esc(e.title)}</span>${tm ? '' : ' ' + pill(e.kind === 'theke' ? ['b', KIND[e.kind]] : ['', KIND[e.kind]])}${e.cancelled ? ' ' + pill(['a', 'deaktiviert']) : ''}${tm ? '' : (x => (x ? ' ' + x : ''))(calPill(e))}</h4>
           <div class="muted">${(e.permanent ? [e.cancelled ? 'am Tablet nicht wählbar' : 'am Tablet jederzeit wählbar', e.place, e.hours.n ? `${h(e.hours.min)} erfasst` : '']
             : e.kind === 'termin' ? [e.start ? `${e.start}${e.end ? '–' + e.end : ''} Uhr` : '', e.place, e.deadline ? `Antwort bis ${deDate(e.deadline)}` : '', e.slots ? `höchstens ${e.slots} Personen` : '', e.show_count ? '' : 'Zahl der Zusagen in der App ausgeblendet', e.invite_all ? '' : T('Eingeladen: {0}', [(e.invite_label || []).join(', ')])]
             : [e.start ? `${e.start}${e.end ? '–' + e.end : ''} Uhr` : '', e.place, e.slots ? `${e.signups.length} von ${e.slots} Plätzen` : `${e.signups.length} eingetragen`, e.hours.n ? `${h(e.hours.min)} erfasst` : '']).filter(Boolean).map(esc).join(' · ')}</div>
-          ${e.kind === 'termin' ? `<div class="aw-people">${pill(['g', `${e.yes_n} ${e.yes_n === 1 ? 'Zusage' : 'Zusagen'} · ${e.persons} ${e.persons === 1 ? 'Person' : 'Personen'}`])}${pill(['', `${e.no_n} ${e.no_n === 1 ? 'Absage' : 'Absagen'}`])}${e.open_n ? pill(['a', `${e.open_n} ohne Antwort`]) : ''}${bringPill(e.bring)}${e.invite_auto ? pill(['b', 'lädt Neue automatisch nach']) : ''}${e.ical && e.ical.state === 'ok' ? pill(['b', 'im Vereinskalender']) : ''}</div>`
+          ${e.kind === 'termin' ? `<div class="aw-people">${pill(['g', `${e.yes_n} ${e.yes_n === 1 ? 'Zusage' : 'Zusagen'} · ${e.persons} ${e.persons === 1 ? 'Person' : 'Personen'}`])}${pill(['', `${e.no_n} ${e.no_n === 1 ? 'Absage' : 'Absagen'}`])}${e.open_n ? pill(['a', `${e.open_n} ohne Antwort`]) : ''}${bringPill(e.bring)}${e.invite_auto ? pill(['b', 'lädt Neue automatisch nach']) : ''}${calPill(e)}</div>`
           : !e.permanent && e.signups.length ? `<div class="aw-people">${e.signups.map(s => `<span class="pill g">${esc(GK.lastFirst(s.name))}</span>`).join('')}</div>` : ''}</div>
-        <div class="aw-acts"><div class="acts">${!noH() && !e.permanent && e.kind !== 'termin' && e.date <= st.meta.today ? `<button class="btn small" data-evc="${e.id}">Stunden gutschreiben</button>` : ''}${e.permanent ? '' : e.kind === 'termin' ? `<button class="btn small" data-eva2="${e.id}">Antworten</button>${e.cancelled || e.date < st.meta.today ? '' : `<button class="btn small" data-evi="${e.id}">Einladen …</button>`}` : `<button class="btn small" data-evp="${e.id}">Helfer</button>`}</div><div class="acts"><button class="btn small aw-tog" data-eva="${e.id}" data-on="${e.cancelled ? 1 : 0}">${e.cancelled ? 'Aktivieren' : 'Deaktivieren'}</button><button class="btn small" data-eve="${e.id}">Bearbeiten</button></div></div>${tm ? calNote(e) : ''}</div>`;
+        <div class="aw-acts"><div class="acts">${!noH() && !e.permanent && e.kind !== 'termin' && e.date <= st.meta.today ? `<button class="btn small" data-evc="${e.id}">Stunden gutschreiben</button>` : ''}${e.permanent ? '' : e.kind === 'termin' ? `<button class="btn small" data-eva2="${e.id}">Antworten</button>${e.cancelled || e.date < st.meta.today ? '' : `<button class="btn small" data-evi="${e.id}">Einladen …</button>`}` : `<button class="btn small" data-evp="${e.id}">Helfer</button>`}</div><div class="acts"><button class="btn small aw-tog" data-eva="${e.id}" data-on="${e.cancelled ? 1 : 0}">${e.cancelled ? 'Aktivieren' : 'Deaktivieren'}</button><button class="btn small" data-eve="${e.id}">Bearbeiten</button></div></div>${e.permanent ? '' : calNote(e, 'events/' + e.id)}</div>`;
     const past = st[pastKey];
     if (tm) head('Termine', 'Vereinstermine mit Zu- und Absage, Mitbringliste und Einladung. Mitglieder antworten in der App unter „Dienste › Termine“.');
     else head('Einsätze', 'Arbeitseinsätze, Dienste und Thekendienste. Mitglieder tragen sich in der App unter „Dienste“ ein.');
@@ -235,8 +274,8 @@
       ${past || tm ? '' : `<div class="card"><h3>Dauerhaft (ganzjährig)</h3><p class="muted s" style="margin-top:0">Ohne festen Termin, z. B. Thekendienst. Solange aktiv, wählt man ihn am Tablet beim Einstempeln.</p>${perm.length ? perm.map(row).join('') : '<p class="empty">Keiner – beim Anlegen „Dauerhaft“ ankreuzen.</p>'}</div>`}
       <div class="card"><h3>${tm ? (past ? 'Vergangene Termine' : 'Kommende Termine') : past ? 'Vergangene Einsätze' : 'Kommende Einsätze'}</h3>${dated.length ? dated.map(row).join('')
         : `<p class="empty">${tm ? (past ? 'Keine vergangenen Termine.' : 'Nichts geplant – oben „+ Neuer Termin“ anlegen.') : past ? 'Keine vergangenen Einsätze.' : 'Nichts geplant – oben „+ Neuer Einsatz“ anlegen.'}</p>`}</div>
-      ${tm && !past && kal.on ? `<div class="card" id="awKal"><h3>Aus dem Vereinskalender</h3><p class="muted s" style="margin-top:0">Einträge der Homepage, die noch kein Termin mit Zusage sind. Übernommen stehen sie in der App nur noch einmal – mit Zu- und Absage.</p>
-        ${kal.rows.length ? kal.rows.map(kalRow).join('') : '<p class="empty">Alle kommenden Einträge sind schon Termine – oder der Kalender der Homepage ist leer.</p>'}</div>` : ''}`);
+      ${tm && !past && kal.on ? `<div class="card" id="awKal"><h3>Aus dem Vereinskalender</h3><p class="muted s" style="margin-top:0">Einträge der Homepage, die noch kein Termin, Einsatz oder Dienstplan sind. Übernommen stehen sie in der App nur noch einmal – mit Zu- und Absage oder zum Eintragen.</p>
+        ${kal.rows.length ? kal.rows.map(kalRow).join('') : '<p class="empty">Alle kommenden Einträge sind schon übernommen – oder der Kalender der Homepage ist leer.</p>'}</div>` : ''}`);
     const again = () => renderEinsaetze(mode).catch(fail);
     onChips('evSeg', f => { st[pastKey] = f === 'vergangen'; again(); });
     $('evNew').onclick = () => eventDialog(null, again, mode);
@@ -250,12 +289,11 @@
       try { await api(`events/${e.id}/active`, 'POST', { active: on }); toast(on ? `„${e.title}“ ist aktiv – steht am Tablet und in der Mitglieder-App.` : `„${e.title}“ ist deaktiviert – nicht am Tablet, nicht in der Mitglieder-App.`); again(); } catch (x) { fail(x); }
     }; });
     el.querySelectorAll('[data-evc]').forEach(b => { b.onclick = () => closeEvent(list.find(e => e.id === +b.dataset.evc), again); });
-    const calAct = (b, id, action, msg) => { b.onclick = () => GK.busy(b, async () => { try { await api(`events/${id}/ical`, 'POST', { action }); toast(msg); again(); } catch (x) { fail(x); } }); };
-    el.querySelectorAll('[data-calu]').forEach(b => calAct(b, +b.dataset.calu, 'uebernehmen', T('Aus dem Vereinskalender übernommen.')));
-    el.querySelectorAll('[data-calb]').forEach(b => calAct(b, +b.dataset.calb, 'behalten', T('Termin bleibt, wie er ist.')));
-    el.querySelectorAll('[data-call]').forEach(b => calAct(b, +b.dataset.call, 'loesen', T('Verknüpfung gelöst.')));
-    el.querySelectorAll('[data-calv]').forEach(b => { b.onclick = () => { const e = list.find(x => x.id === +b.dataset.calv); eventDialog(e, again, mode, { calPick: e.ical_hint }); }; });
+    calWire(el, again, path => { const e = list.find(x => 'events/' + x.id === path); eventDialog(e, again, mode, { calPick: e.ical_hint }); });
+    /* Aus dem Vereinskalender: als Termin, Einsatz oder Dienstplan – Fenster vorbelegt, beim Speichern verknüpft */
     el.querySelectorAll('[data-calt]').forEach(b => { b.onclick = () => eventDialog(null, again, 'termin', { preset: kal.rows[+b.dataset.calt] }); });
+    el.querySelectorAll('[data-cale]').forEach(b => { b.onclick = () => eventDialog(null, again, 'einsatz', { preset: kal.rows[+b.dataset.cale], saved: T('Einsatz gespeichert – er steht unter „Einsätze“.') }); });
+    el.querySelectorAll('[data-calpl]').forEach(b => { b.onclick = () => planDialog(null, id => GK.openDetail('dienstplan', id), { preset: kal.rows[+b.dataset.calpl] }); });
   }
   /* ---------------------------------------------------------------- Aufgaben */
   /** Frist als Wort: „überfällig“, „heute fällig“, „morgen fällig“, „in 6 Tagen fällig“ – dazu die Farbe des Schildes */
@@ -319,7 +357,7 @@
       <label class="f wall">Hinweis<input id="evX" value="${esc(d0 ? d0.note || '' : '')}" placeholder="${tmMode ? 'z. B. Bitte Begleitung angeben' : 'z. B. Arbeitshandschuhe mitbringen'}"></label>
       ${e ? '' : '<label class="f aw-dated">Wiederholen (Wochen)<input id="evR" inputmode="numeric" placeholder="0"></label>'}
       <label class="chk ${e ? 'wall' : 'w2'}" id="evAL" style="min-height:40px;align-self:end"><input type="checkbox" id="evA" ${!e || !e.cancelled ? 'checked' : ''}> Aktiv – steht am Tablet und in der Mitglieder-App</label>
-      ${tmMode ? '<label class="f wall" id="evCalL" style="display:none">Gleicher Eintrag im Vereinskalender<select id="evCal"></select></label>' : ''}
+      <label class="f wall" id="evCalL" style="display:none">Gleicher Eintrag im Vereinskalender<select id="evCal"></select></label>
       <div class="wall aw-termin"><h3 class="aw-lbl" style="margin:0 0 8px">Eingeladen</h3><div class="aw-cons" role="radiogroup" aria-label="${esc(T('Eingeladen'))}">
           <label class="chk"><input type="radio" name="evIt" value="alle" ${e && e.invite ? '' : 'checked'}> Alle Mitglieder</label>
           <label class="chk"><input type="radio" name="evIt" value="wahl" ${e && e.invite ? 'checked' : ''}> ${st.meta.invite_depts.length ? 'Bestimmte Abteilungen und Personen' : 'Bestimmte Personen'}</label></div>
@@ -352,31 +390,17 @@
     $('evPm').onchange = () => { if ($('evPm').checked && val('evK') === 'arbeit' && !val('evT')) { $('evK').value = 'theke'; $('evT').value = 'Thekendienst'; GK.fit($('evT')); } pmPaint(); };
     $('evK').onchange = pmPaint;
     pmPaint();
-    /* Gleicher Eintrag im Vereinskalender: Einträge am gewählten Tag, der passendste zuerst; nur mit Abo-Link und wenn es an dem Tag Einträge gibt */
-    let calRows = [], calDone = false, calWant = vk.preset ? { uid: vk.preset.uid, date: vk.preset.date } : vk.calPick || (e && e.ical_uid ? { uid: e.ical_uid, date: e.ical_date } : null);
-    const calLoad = async () => {
-      if (!$('evCal')) return;
-      let r; try { r = await api(`ical/tag?date=${encodeURIComponent(val('evD'))}&title=${encodeURIComponent(val('evT'))}&start=${encodeURIComponent(val('evS'))}&event=${e ? e.id : 0}`); } catch (x) { r = { on: false, rows: [] }; }
-      if (!$('evCal')) return;   // Fenster inzwischen zu
-      calRows = r.rows; calDone = true;
-      const at = calWant ? calRows.findIndex(x => x.uid === calWant.uid && x.date === calWant.date) : -1;
-      const keep = at < 0 && calWant && e && e.ical_uid === calWant.uid;   // verknüpft, aber der Eintrag liegt an einem anderen Tag: bleibt, bis man etwas anderes wählt
-      $('evCal').innerHTML = opt2('', T('nicht verknüpft'), at < 0 && !keep) + (keep ? opt2('keep', T('wie bisher verknüpft (anderer Tag)'), true) : '')
-        + calRows.map((x, i) => opt2(String(i), (x.best ? T('Vorschlag:') + ' ' : '') + [x.title, x.start ? `${x.start}${x.end ? '–' + x.end : ''} Uhr` : T('ganztags'), x.place.split(',')[0]].filter(Boolean).join(' · '), i === at)).join('');
-      $('evCalL').style.display = r.on && (calRows.length || keep) ? '' : 'none';
-    };
-    const opt2 = (v, l, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(l)}</option>`;
-    if ($('evCal')) { $('evCal').onchange = () => { const v = $('evCal').value; calWant = v === '' ? null : v === 'keep' ? calWant : calRows[+v]; }; $('evD').addEventListener('change', calLoad); calLoad(); }
-    const calRead = () => { if (!calDone && (vk.preset || vk.calPick) && calWant) return { uid: calWant.uid, date: calWant.date };   // Auswahl noch nicht geladen: Vorschlag bzw. übernommenen Eintrag trotzdem verknüpfen
-      if (!$('evCalL') || $('evCalL').style.display === 'none') return undefined; const v = $('evCal').value; return v === 'keep' ? undefined : v === '' ? null : { uid: calRows[+v].uid, date: calRows[+v].date }; };
+    /* Gleicher Eintrag im Vereinskalender (nicht bei dauerhaften Diensten) */
+    const cf = calField('evCal', 'evCalL', 'event', e, vk, () => ({ date: val('evD'), title: val('evT'), start: val('evS') }), () => $('evPm').checked && val('evK') !== 'termin');
+    $('evD').addEventListener('change', cf.load); $('evPm').addEventListener('change', cf.paint); $('evK').addEventListener('change', cf.paint);
     $('c').onclick = closeDialog;
     $('evOk').onclick = () => GK.busy($('evOk'), async () => {
-      const body = { permanent: $('evPm').checked, kind: val('evK'), title: val('evT'), date: val('evD') || st.meta.today, start: val('evS'), end: val('evE'), place: val('evP'), slots: val('evN') || null, note: val('evX'), deadline: val('evF') || null, ...(val('evK') === 'termin' ? { show_count: $('evSC').checked, bring: bringRead(), invite_to: itRead(), ical: calRead() } : {}) };
+      const body = { permanent: $('evPm').checked, kind: val('evK'), title: val('evT'), date: val('evD') || st.meta.today, start: val('evS'), end: val('evE'), place: val('evP'), slots: val('evN') || null, note: val('evX'), deadline: val('evF') || null, ical: cf.read(), ...(val('evK') === 'termin' ? { show_count: $('evSC').checked, bring: bringRead(), invite_to: itRead() } : {}) };
       try {
         if (e) { await api('events/' + e.id, 'PUT', { ...body, active: $('evA').checked }); closeDialog(); toast('Gespeichert.'); after(); return; }
         const r = await api('events', 'POST', { ...body, active: $('evA').checked, repeat_weeks: val('evR') || 0 });
         const inviteNow = body.kind === 'termin' && $('evInv') && $('evInv').checked && $('evA').checked;
-        closeDialog(); toast('Gespeichert.'); after();
+        closeDialog(); toast(vk.saved || 'Gespeichert.'); after();
         if (inviteNow) { const n = (await api('events')).find(x => x.id === r.ids[0]); if (n) inviteDialog(n, after, null, r.ids.slice(1)); }   // gleich das Fenster „Einladen“: Wege und Text prüfen, dann senden (bei Wiederholung für alle Termine)
       } catch (x) { fail(x); }
     });
@@ -499,33 +523,38 @@
     const list = st.ppast ? gone : coming;
     const card = p => `<div class="aw-ev aw-pl" data-pl="${p.id}">
         <div class="aw-date"><span>${new Date(p.from_date + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short' })}</span><b>${p.from_date.slice(8, 10)}.${p.from_date.slice(5, 7)}.</b></div>
-        <div style="min-width:0"><h4><span translate="no">${esc(p.title)}</span>${p.published ? '' : ' ' + pill(['a', 'Entwurf'])}${p.counts || noH() ? '' : ' ' + pill(['', 'zählt nicht als Arbeitsstunden'])}${p.sales ? ' ' + pill(['b', 'im Verkauf']) : ''}</h4>
+        <div style="min-width:0"><h4><span translate="no">${esc(p.title)}</span>${p.published ? '' : ' ' + pill(['a', 'Entwurf'])}${p.counts || noH() ? '' : ' ' + pill(['', 'zählt nicht als Arbeitsstunden'])}${p.sales ? ' ' + pill(['b', 'im Verkauf']) : ''}${(x => (x ? ' ' + x : ''))(calPill(p))}</h4>
           <div class="muted">${[rangeTxt(p), p.place, `${p.shifts} ${p.shifts === 1 ? 'Schicht' : 'Schichten'}`, p.need ? `${p.filled} von ${p.need} Helfern` : `${p.helpers} Helfer`].filter(Boolean).map(esc).join('\u00a0· ')}</div>
           ${p.need ? `<div class="aw-prog"><span class="aw-bar"><i style="width:${Math.round(p.filled / p.need * 100)}%;background:var(--brand)"></i></span><span class="muted s">${p.open ? `${p.open} ${p.open === 1 ? 'Schicht' : 'Schichten'} noch nicht voll` : 'alle Schichten voll'}</span></div>` : ''}</div>
-        <div class="acts"><button class="btn small" data-po="${p.id}">Öffnen</button></div></div>`;
+        <div class="acts"><button class="btn small" data-po="${p.id}">Öffnen</button></div>${calNote(p, 'plans/' + p.id)}</div>`;
     head('Dienstpläne', 'Veranstaltungen mit Tagen und Schichten, z. B. Kirmes oder Turnier. Mitglieder tragen sich in der App ein.');
     $('main').insertAdjacentHTML('beforeend', `<div class="toolbar"><button class="btn primary" id="plNew">+ Neuer Dienstplan</button></div>
       ${chips('plSeg', [['kommend', 'Kommende', coming.length], ['vergangen', 'Vergangene', gone.length]], st.ppast ? 'vergangen' : 'kommend', true)}
       <div class="card"><h3>${st.ppast ? 'Vergangene Dienstpläne' : 'Dienstpläne'}</h3>${list.length ? list.map(card).join('')
         : `<p class="empty">${st.ppast ? 'Keine vergangenen Dienstpläne.' : 'Noch kein Dienstplan – oben „+ Neuer Dienstplan“, z. B. „Kirmes 2026“ mit Tagen und Schichten.'}</p>`}</div>`);
     onChips('plSeg', f => { st.ppast = f === 'vergangen'; renderPlaene().catch(fail); });
+    calWire($('main'), () => renderPlaene().catch(fail), path => { const p = list.find(x => 'plans/' + x.id === path); planDialog(p, () => renderPlaene().catch(fail), { calPick: p.ical_hint }); });
     $('plNew').onclick = () => planDialog(null, id => GK.openDetail('dienstplan', id));
     $('main').querySelectorAll('[data-po]').forEach(b => { b.onclick = () => GK.openDetail('dienstplan', +b.dataset.po); });
   }
-  function planDialog(p, after) {
+  /** vk.preset = Eintrag des Vereinskalenders (neuer Dienstplan daraus, vorbelegt und verknüpft), vk.calPick = vorgeschlagener Eintrag zum Verknüpfen */
+  function planDialog(p, after, vk = {}) {
+    const k = vk.preset, d0 = p || (k ? { title: k.title, from_date: k.date, to_date: k.end_date || k.date, place: k.place, note: k.note } : null);
     dialog(`<h2>${p ? 'Dienstplan bearbeiten' : 'Neuer Dienstplan'}</h2><div class="aw-grid" style="--c:4">
-      <label class="f w2">Veranstaltung<input id="pT" value="${esc(p ? p.title : '')}" placeholder="z. B. Kirmes 2026"></label><label class="f">Erster Tag<input id="pF" type="date" value="${esc(p ? p.from_date : st.meta.today)}"></label><label class="f">Letzter Tag<input id="pU" type="date" value="${esc(p ? p.to_date : st.meta.today)}"></label>
-      <label class="f wall">Ort<input id="pP" value="${esc(p ? p.place || '' : '')}" placeholder="z. B. Festzelt am Vereinsheim"></label>
-      <label class="f wall">Infos für alle Helfer<textarea id="pN" rows="3" placeholder="z. B. Bitte ein paar Minuten vor Schichtbeginn da sein. Nach Ende wird gemeinsam aufgeräumt.">${esc(p ? p.note || '' : '')}</textarea></label>
+      <label class="f w2">Veranstaltung<input id="pT" required value="${esc(d0 ? d0.title : '')}" placeholder="z. B. Kirmes 2026"></label><label class="f">Erster Tag<input id="pF" type="date" required value="${esc(d0 ? d0.from_date : st.meta.today)}"></label><label class="f">Letzter Tag<input id="pU" type="date" required value="${esc(d0 ? d0.to_date : st.meta.today)}"></label>
+      <label class="f wall">Ort<input id="pP" value="${esc(d0 ? d0.place || '' : '')}" placeholder="z. B. Festzelt am Vereinsheim"></label>
+      <label class="f wall">Infos für alle Helfer<textarea id="pN" rows="3" placeholder="z. B. Bitte ein paar Minuten vor Schichtbeginn da sein. Nach Ende wird gemeinsam aufgeräumt.">${esc(d0 ? d0.note || '' : '')}</textarea></label>
+      <label class="f wall" id="pCalL" style="display:none">Gleicher Eintrag im Vereinskalender<select id="pCal"></select></label>
       <label class="chk w2"${noH() ? ' style="display:none"' : ''}><input type="checkbox" id="pC" ${!p || p.counts ? 'checked' : ''}> Zählt zu den Arbeitsstunden</label>
       <label class="chk w2"><input type="checkbox" id="pV" ${!p || p.published ? 'checked' : ''}> Veröffentlicht – in der Mitglieder-App sichtbar</label></div>
       ${p ? '' : '<p class="muted s" style="margin:10px 0 0">Schichten mit Uhrzeit und Aufgabe (Theke, Küche, Kasse …) legst du nach dem Speichern je Tag an – auch mehrere zur selben Zeit.</p>'}
       ${p ? '<div class="row" style="margin-top:18px"><button class="btn danger" id="pDel">Dienstplan löschen …</button></div>' : ''}
       <div class="btns${p ? '' : ' lang'}"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="pOk">${p ? 'Speichern' : 'Speichern und Schichten anlegen'}</button></div>`, true);
-    $('pF').onchange = () => { if (val('pU') < val('pF')) $('pU').value = val('pF'); };
+    const cf = calField('pCal', 'pCalL', 'plan', p, vk, () => ({ date: val('pF'), title: val('pT'), start: '' }));
+    $('pF').onchange = () => { if (val('pU') < val('pF')) $('pU').value = val('pF'); cf.load(); };
     $('c').onclick = closeDialog;
     const save = (btn, shifts) => GK.busy(btn, async () => {
-      const body = { title: val('pT'), from_date: val('pF'), to_date: val('pU'), place: val('pP'), note: val('pN'), counts: $('pC').checked, published: $('pV').checked };
+      const body = { title: val('pT'), from_date: val('pF'), to_date: val('pU'), place: val('pP'), note: val('pN'), counts: $('pC').checked, published: $('pV').checked, ical: cf.read() };
       try {
         const r = p ? await api('plans/' + p.id, 'PUT', body) : await api('plans', 'POST', body); closeDialog(); toast('Gespeichert.'); after(p ? p.id : r.id);
         if (shifts) { const days = []; for (let x = body.from_date; x <= body.to_date; x = addDays(x, 1)) days.push(x); setTimeout(() => shiftDialog({ id: r.id, counts: body.counts }, days, null, body.from_date, () => GK.openDetail('dienstplan', r.id), true), 150); }
@@ -534,7 +563,7 @@
     $('pOk').onclick = () => save($('pOk'), !p);
     if ($('pDel')) $('pDel').onclick = () => confirmIn(`Dienstplan „${p.title}“ löschen?`, `Alle ${p.shifts} ${p.shifts === 1 ? 'Schicht' : 'Schichten'} und ${p.helpers} Eintragungen werden mit gelöscht.`, 'Dienstplan löschen', async () => {
       try { await api('plans/' + p.id, 'DELETE'); closeDialog(); toast('Dienstplan gelöscht.'); after(null); } catch (x) { fail(x); }
-    }, () => planDialog(p, after));
+    }, () => planDialog(p, after, vk));
   }
 
   /** Detailansicht „Dienstplan“: Überschrift = Veranstaltung, eine Reiterzeile mit „← Alle Dienstpläne“ und den Aktionen rechts */
@@ -556,13 +585,14 @@
           ${e.note ? `<div class="muted s">${esc(e.note)}</div>` : ''}
           <div class="aw-people">${e.helpers.length ? e.helpers.map(x => `<span class="pill ${x.extern ? '' : 'g'}${x.ph ? ' aw-ph' : ''}" translate="no">${x.ph ? `<img src="api/admin/photo/${x.member_id}?v=${esc(x.ph)}" alt="" loading="lazy" decoding="async">` : ''}${esc(x.ln)}${x.extern ? ' · Gast' : ''}</span>`).join('') : '<span class="muted s">noch niemand</span>'}${e.slots && e.taken < e.slots ? Array.from({ length: Math.min(8, e.slots - e.taken) }, () => '<span class="pill aw-free">frei</span>').join('') : ''}</div></div>
         <div class="acts">${!noH() && e.date <= st.meta.today && e.counts && e.helpers.some(x => !x.extern) ? `<button class="btn small" data-sc="${e.id}">Stunden gutschreiben</button>` : ''}<button class="btn small" data-sh="${e.id}">Helfer</button><button class="btn small" data-se="${e.id}">Bearbeiten</button></div></div>`;
-    el.innerHTML = `${p.note ? `<div class="card aw-note"><b>Infos für alle Helfer</b><div>${esc(p.note)}</div></div>` : ''}
-      <div class="aw-people" style="margin-bottom:12px">${p.published ? pill(['g', 'veröffentlicht']) : pill(['a', 'Entwurf – in der App noch nicht sichtbar'])}${noH() ? '' : p.counts ? pill(['b', 'zählt zu den Arbeitsstunden']) : pill(['', 'zählt nicht als Arbeitsstunden'])}${p.sales ? pill(['b', `im Verkauf: ${p.sales.name}`]) : ''}</div>
+    el.innerHTML = `${(n => (n ? `<div class="aw-calrow">${n}</div>` : ''))(calNote(p, 'plans/' + p.id))}${p.note ? `<div class="card aw-note"><b>Infos für alle Helfer</b><div>${esc(p.note)}</div></div>` : ''}
+      <div class="aw-people" style="margin-bottom:12px">${p.published ? pill(['g', 'veröffentlicht']) : pill(['a', 'Entwurf – in der App noch nicht sichtbar'])}${noH() ? '' : p.counts ? pill(['b', 'zählt zu den Arbeitsstunden']) : pill(['', 'zählt nicht als Arbeitsstunden'])}${p.sales ? pill(['b', `im Verkauf: ${p.sales.name}`]) : ''}${calPill(p)}</div>
       ${days.map(day => { const sh = d.shifts.filter(e => e.date === day);
         return `<div class="card"><div class="aw-dh"><h3>${esc(dayLong(day))}</h3><button class="btn small" data-add="${day}">+ Schicht</button></div>${sh.length ? sh.map(row).join('') : '<p class="empty">Noch keine Schicht – mit „+ Schicht“ Uhrzeit und Aufgabe anlegen.</p>'}</div>`; }).join('')}`;
     GK.tabTools(`<button class="btn" id="plEd">Bearbeiten</button><button class="btn" id="plPrint">Drucken</button><a class="btn" href="${BASE}plans/${p.id}/xlsx">Excel</a>${p.published ? '' : '<button class="btn primary" id="plPub">Veröffentlichen</button>'}`, el);
     const again = () => GK.openDetail('dienstplan', id);
     $('plEd').onclick = () => planDialog(p, x => { if (!x) GK.closeDetail(); else again(); });
+    calWire(el, again, () => planDialog(p, x => { if (!x) GK.closeDetail(); else again(); }, { calPick: p.ical_hint }));
     $('plPrint').onclick = () => printPlan(p, d.shifts, days);
     if ($('plPub')) $('plPub').onclick = async () => { try { await api('plans/' + p.id, 'PUT', { published: true }); toast('Veröffentlicht – Mitglieder sehen den Plan jetzt in der App.'); again(); } catch (x) { fail(x); } };
     el.querySelectorAll('[data-add]').forEach(b => { b.onclick = () => shiftDialog(p, days, null, b.dataset.add, again); });

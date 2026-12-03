@@ -216,20 +216,25 @@ Die Zeile eines Termins zeigt statt der Helfer die Zahl der **Zusagen** (mit Per
 
 > Mitglieder sehen in der App nur die Zahl der Zusagen (wenn eingeschaltet) und was schon mitgebracht wird, nie Namen. Absagen sieht nur die Verwaltung.
 
-#### Termin und Vereinskalender
+#### Vereinskalender: Termin, Einsatz oder Dienstplan
 
-Steht ein Termin auch im Kalender der Homepage (Einstellungen › Kalender der Homepage), sähen Mitglieder ihn in der App sonst doppelt: einmal mit Zu- und Absage, einmal im Vereinskalender. Verknüpft ihr beide, steht in der App nur noch der Termin mit Zu- und Absage – unter „Termine“, in „Für mich“ (Als Nächstes) und beim Antippen. Das gilt für alle, die zum Termin eingeladen sind; wer nicht eingeladen ist oder wenn der Termin deaktiviert ist, sieht weiter den Eintrag des Vereinskalenders.
+Steht ein Termin, ein Einsatz (z. B. „Arbeitseinsatz Frühjahr“) oder ein Dienstplan (z. B. „Löffelcup“) auch im Kalender der Homepage (Einstellungen › Kalender der Homepage), sähen Mitglieder ihn in der App sonst doppelt. Verknüpft ihr beide, steht in der App nur noch der Termin mit Zu- und Absage bzw. der Einsatz oder Dienstplan zum Eintragen – unter „Termine“ bzw. „Dienste“, in „Für mich“ (Als Nächstes) und beim Antippen. Ein Eintrag gehört immer nur zu einem davon. Wer zu einem Termin nicht eingeladen ist, wer einen deaktivierten Einsatz oder einen noch nicht veröffentlichten Dienstplan nicht sieht, sieht weiter den Eintrag des Vereinskalenders.
 
 ![Die Karte „Aus dem Vereinskalender“ unter den kommenden Terminen.](bild: seite=aw-termine; ziel=#awKal)
 
-- **Aus dem Vereinskalender:** Unter den kommenden Terminen stehen die nächsten Einträge der Homepage, die noch kein Termin sind. **Als Termin mit Zusage übernehmen** öffnet das Fenster „Neuer Termin“, schon ausgefüllt mit Titel, Datum, Von, Bis, Ort und der Beschreibung als Hinweis. Ergänzt Antwortfrist, Mitbringliste und Eingeladene und speichert – der Termin ist dann mit dem Eintrag verknüpft.
-- **Gleicher Eintrag im Vereinskalender:** Im Fenster eines Termins wählt ihr den passenden Eintrag aus allen Einträgen am selben Tag; Clubwerk setzt den passendsten (ähnlicher Titel, ähnliche Uhrzeit) als „Vorschlag:“ nach oben. „nicht verknüpft“ löst die Verknüpfung. Ohne Abo-Link oder ohne Einträge an dem Tag gibt es das Feld nicht. Ein Eintrag gehört immer nur zu einem Termin.
-- **Hinweise in der Zeile des Termins:** „Steht auch im Vereinskalender (…) – verknüpfen?“ erscheint, wenn am selben Tag ein freier Eintrag mit ähnlichem Titel liegt; **Verknüpfen …** öffnet das Fenster mit dem Vorschlag. Ein verknüpfter Termin trägt das Schild „im Vereinskalender“.
+- **Aus dem Vereinskalender:** Unter den kommenden Terminen stehen die nächsten Einträge der Homepage, die noch kein Termin, Einsatz oder Dienstplan sind. Je Eintrag gibt es drei Knöpfe:
+  - **Als Termin mit Zusage** öffnet „Neuer Termin“, schon ausgefüllt mit Titel, Datum, Von, Bis, Ort und der Beschreibung als Hinweis. Ergänzt Antwortfrist, Mitbringliste und Eingeladene und speichert.
+  - **Als Einsatz** öffnet „Neuer Einsatz“ mit Titel, Datum, Von, Bis, Ort und Hinweis. Ergänzt Art und gesuchte Helfer; der Einsatz steht danach im Reiter „Einsätze“.
+  - **Als Dienstplan** öffnet „Neuer Dienstplan“ mit Veranstaltung, erstem und letztem Tag, Ort und der Beschreibung als Infos für alle Helfer. Nach dem Speichern legt ihr wie gewohnt die Schichten an.
+
+  Beim Speichern ist der neue Termin, Einsatz oder Dienstplan mit dem Eintrag verknüpft, und der Eintrag verschwindet aus der Karte.
+- **Gleicher Eintrag im Vereinskalender:** Im Fenster eines Termins, Einsatzes oder Dienstplans wählt ihr den passenden Eintrag aus allen Einträgen am selben (beim Dienstplan: ersten) Tag; Clubwerk setzt den passendsten (ähnlicher Titel, ähnliche Uhrzeit) als „Vorschlag:“ nach oben. „nicht verknüpft“ löst die Verknüpfung. Ohne Abo-Link, ohne Einträge an dem Tag und bei dauerhaften Diensten gibt es das Feld nicht.
+- **Hinweise in der Zeile:** „Steht auch im Vereinskalender (…) – verknüpfen?“ erscheint, wenn am selben Tag ein freier Eintrag mit ähnlichem Titel liegt; **Verknüpfen …** öffnet das Fenster mit dem Vorschlag. Ein verknüpfter Termin, Einsatz oder Dienstplan trägt das Schild „im Vereinskalender“ – in den Reitern „Termine“, „Einsätze“ und „Dienstpläne“ und in der Ansicht des Dienstplans.
 
 ![Hinweise in der Zeile eines Termins: geändert, nicht mehr im Vereinskalender, Vorschlag zum Verknüpfen.](bild: seite=aw-termine; ziel=.card:has(.aw-cal))
 
-- **Im Vereinskalender geändert:** Ändert die Homepage Datum, Beginn, Ende oder Ort eines verknüpften Eintrags, zeigt die Zeile, was jetzt dort steht („Beginn 19:00 statt 18:30“). Clubwerk ändert den Termin nicht von selbst: **Übernehmen** setzt die neuen Werte in den Termin, **Nicht übernehmen** lässt ihn, wie er ist, und blendet den Hinweis aus.
-- **Nicht mehr im Vereinskalender:** Verschwindet der Eintrag von der Homepage, bleibt der Termin mit allen Antworten. **Verknüpfung lösen** nimmt den Hinweis weg.
+- **Im Vereinskalender geändert:** Ändert die Homepage Datum, Beginn, Ende oder Ort eines verknüpften Eintrags (beim Dienstplan: ersten oder letzten Tag oder Ort), zeigt die Zeile, was jetzt dort steht („Beginn 19:00 statt 18:30“). Clubwerk ändert nichts von selbst: **Übernehmen** setzt genau die genannten Werte ein (was ihr selbst eingetragen habt und auf der Homepage gleich blieb, bleibt), **Nicht übernehmen** lässt alles, wie es ist, und blendet den Hinweis aus. Beim Dienstplan wandern letzter Tag und Schichten mit dem ersten Tag mit; läge eine Schicht danach außerhalb der Tage oder gibt es schon gutgeschriebene Stunden, ändert ihr die Tage im Dienstplan selbst.
+- **Nicht mehr im Vereinskalender:** Verschwindet der Eintrag von der Homepage, bleibt alles mit allen Antworten und Eintragungen. **Verknüpfung lösen** nimmt den Hinweis weg.
 
 ![Das Fenster eines Termins mit dem Feld „Gleicher Eintrag im Vereinskalender“.](bild: seite=aw-termine; klick=[data-calv]; ziel=dialog)
 
@@ -356,7 +361,7 @@ Hat eure Homepage einen Kalender zum Abonnieren (z. B. ein Kalender-Plugin oder 
 - Darunter steht, wann zuletzt abgerufen wurde, wie viele Termine es sind und die nächsten drei. Klappt ein Abruf nicht (Homepage nicht erreichbar, keine Kalenderdatei, Datei größer als 2 MB), steht der Grund in Rot. Die App zeigt dann weiter den letzten Stand.
 - Serientermine, ganztägige und mehrtägige Termine werden erkannt, abgesagte Termine fallen weg.
 - Ist das Feld leer, gibt es keinen Vereinskalender.
-- Steht ein Termin auch im Vereinskalender, verknüpft ihr beide im Reiter „Termine“ (siehe „Termin und Vereinskalender“) – dann erscheint er in der App nur einmal.
+- Steht ein Termin, Einsatz oder Dienstplan auch im Vereinskalender, verknüpft ihr beide (siehe „Vereinskalender: Termin, Einsatz oder Dienstplan“) – dann erscheint er in der App nur einmal.
 
 #### Einstellungen übertragen
 

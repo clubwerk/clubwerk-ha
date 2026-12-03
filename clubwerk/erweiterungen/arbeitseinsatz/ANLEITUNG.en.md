@@ -216,20 +216,25 @@ The row of a club date shows, instead of helpers, the number of **acceptances** 
 
 > In the app members only see the number of acceptances (if switched on) and what is already being brought, never names. Only the admin area sees declines.
 
-#### Dates and the club calendar
+#### Club calendar: date, assignment or duty roster
 
-If a date is also in the website calendar (Settings › Homepage calendar), members would otherwise see it twice in the app: once with accept and decline, once in the club calendar. Link the two and the app shows only the date with accept and decline – under “Dates”, in “For me” (Up next) and when tapped. This applies to everyone invited to the date; anyone not invited, or if the date is deactivated, still sees the club calendar entry.
+If a date, an assignment (e.g. “Spring work day”) or a duty roster (e.g. “Spoon cup”) is also in the website calendar (Settings › Homepage calendar), members would otherwise see it twice in the app. Link the two and the app shows only the date with accept and decline, or the assignment or duty roster to sign up for – under “Dates” or “Duties”, in “For me” (Up next) and when tapped. An entry always belongs to only one of them. Anyone not invited to a date, or who cannot see a deactivated assignment or an unpublished duty roster, still sees the club calendar entry.
 
 ![The “From the club calendar” card below the upcoming dates.](bild: seite=aw-termine; ziel=#awKal)
 
-- **From the club calendar:** Below the upcoming dates you see the next website entries that are not yet a date. **Take over as date with replies** opens the “New date” window, already filled in with title, date, from, to, place and the description as note. Add the reply deadline, what to bring and who is invited, and save – the date is then linked to the entry.
-- **Same entry in the club calendar:** In a date’s window you choose the matching entry from all entries on the same day; Clubwerk puts the best match (similar title, similar time) at the top as “Suggestion:”. “not linked” removes the link. Without a subscription link, or without entries on that day, the field is not shown. An entry always belongs to one date only.
-- **Notes in the date’s row:** “Also in the club calendar (…) – link it?” appears if there is a free entry with a similar title on the same day; **Link …** opens the window with the suggestion. A linked date carries the label “in the club calendar”.
+- **From the club calendar:** Below the upcoming dates you see the next website entries that are not yet a date, assignment or duty roster. Each entry has three buttons:
+  - **As date with replies** opens “New date”, already filled in with title, date, from, to, place and the description as note. Add the reply deadline, what to bring and who is invited, and save.
+  - **As assignment** opens “New assignment” with title, date, from, to, place and note. Add the type and the helpers needed; the assignment then appears in the “Shifts” tab.
+  - **As duty roster** opens “New duty roster” with event, first and last day, place and the description as information for all helpers. After saving you add the shifts as usual.
+
+  When you save, the new date, assignment or duty roster is linked to the entry and the entry disappears from the card.
+- **Same entry in the club calendar:** In the window of a date, assignment or duty roster you choose the matching entry from all entries on the same day (for a duty roster: its first day); Clubwerk puts the best match (similar title, similar time) at the top as “Suggestion:”. “not linked” removes the link. Without a subscription link, without entries on that day and for all-year duties the field is not shown.
+- **Notes in the row:** “Also in the club calendar (…) – link it?” appears if there is a free entry with a similar title on the same day; **Link …** opens the window with the suggestion. A linked date, assignment or duty roster carries the label “in the club calendar” – in the “Dates”, “Shifts” and “Duty rosters” tabs and in the duty roster view.
 
 ![Notes in a date’s row: changed, no longer in the club calendar, suggestion to link.](bild: seite=aw-termine; ziel=.card:has(.aw-cal))
 
-- **Changed in the club calendar:** If the website changes the date, start, end or place of a linked entry, the row shows what it says now (“Start 19:00 instead of 18:30”). Clubwerk never changes the date by itself: **Take over** puts the new values into the date, **Don't take over** leaves it as it is and hides the note.
-- **No longer in the club calendar:** If the entry disappears from the website, the date stays with all replies. **Remove link** clears the note.
+- **Changed in the club calendar:** If the website changes the date, start, end or place of a linked entry (for a duty roster: first or last day or place), the row shows what it says now (“Start 19:00 instead of 18:30”). Clubwerk never changes anything by itself: **Take over** puts exactly the values shown in (anything you entered yourself that stayed the same on the website is kept), **Don't take over** leaves everything as it is and hides the note. For a duty roster the last day and the shifts move along with the first day; if a shift would then lie outside the days, or hours have already been credited, change the days in the duty roster itself.
+- **No longer in the club calendar:** If the entry disappears from the website, everything stays with all replies and sign-ups. **Remove link** clears the note.
 
 ![A date’s window with the field “Same entry in the club calendar”.](bild: seite=aw-termine; klick=[data-calv]; ziel=dialog)
 
@@ -356,7 +361,7 @@ If your club website has a calendar to subscribe to (for example a calendar plug
 - Below it you see when it was last fetched, how many dates there are and the next three. If fetching fails (website not reachable, no calendar file, file larger than 2 MB), the reason is shown in red. The app then keeps showing the last state.
 - Recurring, all-day and multi-day dates are recognised; cancelled dates are left out.
 - If the field is empty, there is no club calendar.
-- If a date is also in the club calendar, link the two in the “Dates” tab (see “Dates and the club calendar”) – then it appears only once in the app.
+- If a date, assignment or duty roster is also in the club calendar, link the two (see “Club calendar: date, assignment or duty roster”) – then it appears only once in the app.
 
 #### Transfer settings
 

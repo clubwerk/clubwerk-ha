@@ -1,5 +1,12 @@
 # Änderungen
 
+## 2026.12.6
+
+### Neu
+- Dienste & Termine: Einträge aus dem Kalender der Homepage lassen sich jetzt auch als Einsatz oder als Dienstplan mit Schichten übernehmen. Die Karte „Aus dem Vereinskalender“ im Reiter „Termine“ hat dafür je Eintrag die Knöpfe „Als Termin mit Zusage“, „Als Einsatz“ und „Als Dienstplan“; das jeweilige Fenster ist schon mit Titel, Tag(en), Zeit, Ort und Beschreibung ausgefüllt.
+- Dienste & Termine: Einsätze und Dienstpläne lassen sich wie Termine mit dem gleichen Eintrag im Vereinskalender verknüpfen (Feld „Gleicher Eintrag im Vereinskalender“, mit Vorschlag). Sie tragen dann das Schild „im Vereinskalender“; Änderungen auf der Homepage erscheinen als Hinweis mit „Übernehmen“ – beim Dienstplan wandern die Schichten mit.
+- Mitglieder-App: Ein mit einem Einsatz oder Dienstplan verknüpfter Eintrag steht unter „Termine“ und in „Für mich“ nicht mehr zusätzlich als Eintrag im Vereinskalender.
+
 ## 2026.12.5
 
 ### Neu
