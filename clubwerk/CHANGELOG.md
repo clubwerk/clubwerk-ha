@@ -1,5 +1,13 @@
 # Änderungen
 
+## 2026.12.7
+
+### Verbessert
+- Dienste & Termine: In der Teilnehmerliste eines Termins stehen bei „Kommen“ und „Kommen nicht“ die neuesten Rückmeldungen oben statt alphabetisch.
+
+### Behoben
+- Dienste & Termine am Handy: Die Knöpfe der Termine, Einsätze und Dienstpläne füllen die ganze Breite wie die übrigen Knöpfe, statt links gequetscht zu stehen.
+
 ## 2026.12.6
 
 ### Neu

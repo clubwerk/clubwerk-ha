@@ -82,7 +82,8 @@ function activate(ctx) {
   // Antworten auf Termine: bisherige Eintragungen gelten als Zusage mit einer Person
   ctx.addColumns('aw_signup', { answer: "TEXT NOT NULL DEFAULT 'ja'", persons: 'INTEGER NOT NULL DEFAULT 1', note: 'TEXT',
     // Mitbringliste: gewählter Posten und was genau (z. B. „Nudelsalat“) – nur bei einer Zusage
-    bring_id: 'INTEGER', bring_text: 'TEXT' });
+    bring_id: 'INTEGER', bring_text: 'TEXT',
+    answered_at: 'TEXT' });   // Zeitpunkt der letzten geänderten Antwort (Verwaltung: neueste Rückmeldungen oben); ältere Einträge ohne: Anmeldezeit
   if (S('seed_theke') !== '1') {
     if (!db.prepare("SELECT 1 FROM aw_event WHERE permanent = 1 AND kind = 'theke'").get()) db.prepare("INSERT INTO aw_event(kind, title, date, permanent, created_by) VALUES ('theke', 'Thekendienst', date('now','localtime'), 1, 'Clubwerk')").run();
     SET('seed_theke', '1');
@@ -353,7 +354,7 @@ function activate(ctx) {
       const bid = ans !== 'ja' ? null : b.bring_id === undefined ? old.bring_id || null : int(b.bring_id) || null;
       const btx = !bid ? null : b.bring_text === undefined ? old.bring_text || null : txt(b.bring_text, 60) || null;
       if (bid && bid !== old.bring_id) { const err = bringCheck(e, mid, bid); if (err) return bad(res, err); }
-      db.prepare("INSERT INTO aw_signup(event_id, member_id, answer, persons, bring_id, bring_text) VALUES (?,?,?,?,?,?) ON CONFLICT(event_id, member_id) DO UPDATE SET answer = excluded.answer, persons = excluded.persons, bring_id = excluded.bring_id, bring_text = excluded.bring_text").run(e.id, mid, ans, persons, bid, btx);
+      db.prepare("INSERT INTO aw_signup(event_id, member_id, answer, persons, bring_id, bring_text, answered_at) VALUES (?,?,?,?,?,?,datetime('now','localtime')) ON CONFLICT(event_id, member_id) DO UPDATE SET answered_at = CASE WHEN aw_signup.answer IS excluded.answer THEN aw_signup.answered_at ELSE datetime('now','localtime') END, answer = excluded.answer, persons = excluded.persons, bring_id = excluded.bring_id, bring_text = excluded.bring_text").run(e.id, mid, ans, persons, bid, btx);
       const bl = bid ? db.prepare('SELECT label FROM aw_bring WHERE id = ?').get(bid).label : '';
       ctx.audit(req.user, 'Termin: Antwort eingetragen', `${db.prepare('SELECT name FROM members WHERE id = ?').get(mid).name}: ${e.title} ${deD(e.date)} – ${ans === 'ja' ? `kommt${persons > 1 ? ` mit ${persons} Personen` : ''}${bl ? `, bringt ${bl}${btx ? ` (${btx})` : ''}` : ''}` : 'kommt nicht'}`);
     } else db.prepare('INSERT OR IGNORE INTO aw_signup(event_id, member_id) VALUES (?,?)').run(e.id, mid);
@@ -361,11 +362,12 @@ function activate(ctx) {
   });
   /* Termin: wer kommt (mit Personen), wer nicht, wer hat noch nicht geantwortet – nur für die Verwaltung */
   const answersOf = id => {
-    const rows = db.prepare('SELECT s.member_id, m.name, s.answer, s.persons, s.note, s.bring_id, s.bring_text, b.label AS bring_label FROM aw_signup s JOIN members m ON m.id = s.member_id LEFT JOIN aw_bring b ON b.id = s.bring_id WHERE s.event_id = ? ORDER BY name_key(m.name, m.kind)').all(id);
+    const rows = db.prepare('SELECT s.member_id, m.name, s.answer, s.persons, s.note, s.bring_id, s.bring_text, b.label AS bring_label, COALESCE(s.answered_at, s.created_at) AS at FROM aw_signup s JOIN members m ON m.id = s.member_id LEFT JOIN aw_bring b ON b.id = s.bring_id WHERE s.event_id = ? ORDER BY name_key(m.name, m.kind)').all(id);
     const answered = new Set(rows.map(r => r.member_id)), yes = rows.filter(r => r.answer === 'ja');
+    const neu = l => [...l].sort((a, b) => (b.at > a.at) - (b.at < a.at)).map(({ at, ...r }) => r);   // Zusagen und Absagen: neueste Rückmeldung oben, gleich alt nach Name; ohne Antwort nach Name
     // Übersicht je Posten: wer bringt was (Namen nur für die Verwaltung)
     const bring = bringOf(id).map(p => ({ ...p, who: yes.filter(r => r.bring_id === p.id).map(r => ({ member_id: r.member_id, name: r.name, text: r.bring_text || '' })) }));
-    return { yes, no: rows.filter(r => r.answer === 'nein'), bring,
+    return { yes: neu(yes), no: neu(rows.filter(r => r.answer === 'nein')), bring,
       none: (set => db.prepare('SELECT m.id AS member_id, m.name FROM members m WHERE ' + ACTIVE + ' ORDER BY name_key(m.name, m.kind)').all().filter(r => !answered.has(r.member_id) && (!set || set.has(r.member_id))))(inv.invitedSet(db.prepare('SELECT * FROM aw_event WHERE id = ?').get(id))) };
   };
   admin.get('/events/:id/answers', P, (req, res) => {
@@ -977,7 +979,7 @@ function activate(ctx) {
     // Mitbringliste: bei „Ich komme nicht“ fällt der Eintrag weg; ohne Posten kein Text. Prüfen und Schreiben ohne await dazwischen – zwei gleichzeitige Zusagen können einen vollen Posten nicht überbuchen
     const bid = b.answer === 'ja' ? int(b.bring_id) || null : null, btx = bid ? txt(b.bring_text, 60) || null : null;
     if (bid && !(old && old.answer === 'ja' && old.bring_id === bid)) { const err = bringCheck(e, mid, bid); if (err) return { error: err }; }   // eigener Eintrag bleibt, auch wenn der Posten inzwischen verkleinert wurde
-    db.prepare("INSERT INTO aw_signup(event_id, member_id, answer, persons, note, bring_id, bring_text) VALUES (?,?,?,?,?,?,?) ON CONFLICT(event_id, member_id) DO UPDATE SET answer = excluded.answer, persons = excluded.persons, note = excluded.note, bring_id = excluded.bring_id, bring_text = excluded.bring_text")
+    db.prepare("INSERT INTO aw_signup(event_id, member_id, answer, persons, note, bring_id, bring_text, answered_at) VALUES (?,?,?,?,?,?,?,datetime('now','localtime')) ON CONFLICT(event_id, member_id) DO UPDATE SET answered_at = CASE WHEN aw_signup.answer IS excluded.answer THEN aw_signup.answered_at ELSE datetime('now','localtime') END, answer = excluded.answer, persons = excluded.persons, note = excluded.note, bring_id = excluded.bring_id, bring_text = excluded.bring_text")
       .run(e.id, mid, b.answer, persons, txt(b.note, 100) || null, bid, btx);
     const bl = bid ? db.prepare('SELECT label FROM aw_bring WHERE id = ?').get(bid).label : '';
     if (!old || old.answer !== b.answer || old.persons !== persons || (old.bring_id || null) !== bid || (old.bring_text || null) !== btx) ctx.audit({ username: via, name: member.name }, 'Termin: Antwort', `${member.name}${via === 'link' ? ' (Link aus der E-Mail)' : ''}: ${e.title} ${deD(e.date)} – ${b.answer === 'ja' ? `kommt${persons > 1 ? ` mit ${persons} Personen` : ''}${bl ? `, bringt ${bl}${btx ? ` (${btx})` : ''}` : ''}` : 'kommt nicht'}`);
