@@ -172,7 +172,7 @@
       const cs = getComputedStyle(r), gap = parseFloat(cs.columnGap) || 0, W = r.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
       const cols = Math.max(1, Math.min(bs.length, Math.floor((W + gap) / (150 + gap)))); if (cols < 2) return false;
       const colW = (W - gap * (cols - 1)) / cols;
-      return bs.some(c => textW(c) > colW + 1);
+      return bs.length % cols !== 0 || bs.some(c => textW(c) > colW + 1);   // 3 Knöpfe in 2 Spalten: nie 2+1 mit halbem Knopf allein (Hauptknopf unter dem Nebenknopf) – dann alle untereinander in voller Breite
     };
     let breite = innerWidth;
     /* Zeilen in ausgeblendeten Bereichen (Reiter, aufklappbare Abschnitte) haben beim Aufbau keine Breite und lassen sich nicht messen: sie werden beobachtet

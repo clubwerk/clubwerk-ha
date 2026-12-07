@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2026.12.9
+
+### Behoben
+- Verwaltung am Handy: Hat ein Fenster drei Knöpfe in der Fußleiste (z. B. „Zurück“, „Vorschau“, „Erinnern“), stehen sie jetzt alle untereinander in voller Breite. Vorher stand der Hauptknopf halb so breit allein unter einem der anderen.
+
 ## 2026.12.8
 
 ### Verbessert
