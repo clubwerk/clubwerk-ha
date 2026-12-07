@@ -47,7 +47,7 @@ Die Karte sagt, was jetzt zu tun ist, und hat den passenden Knopf dazu. Der Weg 
 
 #### Überfällige Spiele
 
-Erscheint nur, wenn Spiele nach ihrer Frist noch offen sind. Pro Zeile schickt die Glocke eine **Erinnerung** (Push in die App und E-Mail, wenn die Mitgliederverwaltung eine Adresse kennt). „Alle erinnern“ erinnert alle auf einmal, **Vorschau** daneben zeigt vorher jede dieser E-Mails.
+Erscheint nur, wenn Spiele nach ihrer Frist noch offen sind. Pro Zeile schickt die Glocke eine **Erinnerung** (Push in die App und E-Mail, wenn die Mitgliederverwaltung eine Adresse kennt). „Alle erinnern“ erinnert alle auf einmal (fragt vorher nach), **Vorschau** daneben zeigt vorher jede dieser E-Mails.
 
 #### Saison
 

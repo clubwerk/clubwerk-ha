@@ -46,7 +46,7 @@ function activate(ctx, sh) {
   db.prepare("UPDATE aw_invite SET push = 'ja' WHERE push IS NULL AND via IN ('push','beide')").run();   // Einladungen von vorher: ein Weg je Person
   db.prepare("UPDATE aw_invite SET mail = 1 WHERE mail = 0 AND via IN ('mail','beide')").run();
   ctx.addColumns('aw_event', { invite: 'TEXT' });
-  ctx.addColumns('aw_event', { invite_text: 'TEXT', invite_auto: 'INTEGER NOT NULL DEFAULT 0' });   // zuletzt verwendeter angepasster Text { subject, text, at, base } je Termin; Haken „Neue Mitglieder automatisch nachladen“   // Eingeladen: NULL = alle Mitglieder, sonst JSON { depts: [IDs], members: [IDs] }
+  ctx.addColumns('aw_event', { invite_text: 'TEXT', invite_auto: 'INTEGER NOT NULL DEFAULT 0', remind_text: 'TEXT' });   // zuletzt verwendeter angepasster Text { subject, text, at, base } je Termin (Einladung / Erinnerung); Haken „Neue Mitglieder automatisch nachladen“   // Eingeladen: NULL = alle Mitglieder, sonst JSON { depts: [IDs], members: [IDs] }
   const mv = () => ctx.isModuleActive('mitglieder');
   const club = () => ctx.getSetting('club_name', 'Verein');
   const fromMv = (name, ...a) => { const x = ctx.callHooksSync(name, ...a).find(y => y.id === 'mitglieder'); return x ? x.result : null; };
@@ -230,8 +230,10 @@ function activate(ctx, sh) {
     },
   });
   /** Text der Erinnerung („Ohne Antwort erinnern“, Antwortfrist) – {Vorname} und {Verein} setzt Clubwerk je Person ein */
-  const remindText = e => ({ subject: `Erinnerung: ${e.title} am ${deD(e.date)}`, text: ['Hallo {Vorname},', '', `von dir fehlt uns noch die Antwort zu unserer ${e.title}: ${when(e)}${e.place ? `, ${e.place}` : ''}.`, '',
+  const remindDefault = e => ({ subject: `Erinnerung: ${e.title} am ${deD(e.date)}`, text: ['Hallo {Vorname},', '', `von dir fehlt uns noch die Antwort zu unserer ${e.title}: ${when(e)}${e.place ? `, ${e.place}` : ''}.`, '',
     e.deadline ? `Bitte sag uns bis zum ${deD(e.deadline)} Bescheid, ob du kommst.` : 'Bitte sag uns Bescheid, ob du kommst.', '', 'Viele Grüße', '{Verein}'].join('\n') });
+  /** Text der Erinnerung eines Auftrags oder einer Vorschau: angepasst (mode custom) oder Standardtext */
+  const remindText = (e, p) => (p && p.mode === 'custom' && p.subject && p.text ? { subject: p.subject, text: p.text } : remindDefault(e));
   /* Erinnerungs-Mail: je Person ein eigener Antwort-Link (aw_link) – der Link aus der Einladung gilt weiter. Höchstens eine Erinnerung je Termin gleichzeitig. */
   ctx.versand.art('termin-erinnerung', {
     async item(it, job, sendMail) {
@@ -241,36 +243,61 @@ function activate(ctx, sh) {
       const [m] = await mailTargets([it.member_id]); if (!m) return { skip: 'keine E-Mail-Adresse mehr' };
       const tok = crypto.randomBytes(24).toString('base64url'), link = `${linkBase()}/p/arbeitseinsatz/#t=${tok}`;
       db.prepare('INSERT INTO aw_link(token_h, event_id, member_id) VALUES (?,?,?)').run(tokH(tok), e.id, m.id);
-      return sendMail(remindMsg(e, m, link, job.by));
+      return sendMail(remindMsg(e, m, link, job.by, job.params));
     },
   });
   /** Erinnerungs-Mail an eine Person – für Versand, Vorschau und Muster (Mailart arbeitseinsatz.termin-erinnerung) */
-  function remindMsg(e, m, link, user) { return { ...inviteMsg(e, remindText(e), m, link, openPosts(e), user), mailart: 'arbeitseinsatz.termin-erinnerung' }; }
-  /** Ohne Antwort erinnern: E-Mail an alle Eingeladenen ohne Antwort mit Adresse (Push schickt der Aufrufer) → Auftragsnummer oder null */
-  async function remind(e, user) {
-    if (!ctx.mail.ready() || !linkBase() || !mv()) return null;
+  function remindMsg(e, m, link, user, p) { return { ...inviteMsg(e, remindText(e, p), m, link, openPosts(e), user), mailart: 'arbeitseinsatz.termin-erinnerung' }; }
+  /** Wer bekäme die Erinnerung? → { open: IDs ohne Antwort, push: IDs mit Push-Abo, mail: [{ id, name, first, email, via }], none, why } */
+  async function remindPlan(e) {
     const answered = new Set(db.prepare('SELECT member_id FROM aw_signup WHERE event_id = ?').all(e.id).map(r => r.member_id));
-    const list = await mailTargets(targets(e).filter(id => !answered.has(id)));
-    if (!list.length) return null;
-    return ctx.versand.start({ art: 'termin-erinnerung', key: `erinnerung:${e.id}`, title: e.title, params: { id: e.id }, items: list.map(m => ({ member_id: m.id })), by: user }).id;
+    const open = targets(e).filter(id => !answered.has(id));
+    const subs = ctx.push.enabled('termin') ? ctx.push.subscribed(open) : new Set();
+    const mailOn = ctx.mail.ready() && Boolean(linkBase()) && mv();
+    const mail = mailOn ? await mailTargets(open) : [], has = new Set(mail.map(m => m.id));
+    const why = !mv() ? 'Ohne Mitgliederverwaltung gibt es keine E-Mail-Adressen – nur Push.' : !ctx.mail.ready() ? 'Kein Postfach eingerichtet (Einstellungen › Postfach) – nur Push.'
+      : !linkBase() ? 'Keine Adresse der Mitglieder-App eingetragen (Einstellungen › Mitglieder-App) – ohne sie gibt es keinen Antwort-Link, nur Push.' : '';
+    return { open, push: open.filter(id => subs.has(id)), mail, none: open.filter(id => !subs.has(id) && !has.has(id)).length, why };
+  }
+  /** Ohne Antwort erinnern: Push an alle Eingeladenen ohne Antwort mit App und – außer bei mode „push“ – E-Mail (im Hintergrund) an alle mit Adresse.
+   *  opt: { mode: standard | custom | push, subject, text }; ohne opt (automatische Erinnerung vor Fristende) gilt der gemerkte Text, solange der Termin unverändert ist. → { n, push, mail, job } oder { error } */
+  async function remind(e, user, opt) {
+    if (!sh.isOpen(e)) return { error: 'Dieser Termin ist nicht (mehr) offen.' };
+    if (ctx.versand.running(`erinnerung:${e.id}`)) return { error: 'Für diesen Termin läuft gerade schon eine Erinnerung.' };   // auch kein zweiter Push
+    const sv = savedRemind(e), t = opt || (sv && !isStale(e, sv) ? { mode: 'custom', ...sv } : {});
+    const mode = MODES.includes(t.mode) ? t.mode : 'standard', params = { id: e.id, mode };
+    if (mode === 'custom') { Object.assign(params, { subject: one(t.subject, 200), text: multi(t.text, 6000) }); if (!params.subject || !params.text) return { error: 'Betreff oder Text der Erinnerung ist leer.' }; }
+    const p = await remindPlan(e);
+    if (mode === 'custom' && opt && !ctx.versand.running(`erinnerung:${e.id}`)) saveRemind(e, params, user);   // gleich beim Klick merken
+    if (p.open.length) ctx.push.send(p.open, 'termin', { title: `Bitte antworten: ${e.title}`, body: `${when(e)}${e.deadline ? ` · Antwort bis ${deD(e.deadline)}` : ''}`, url: './#arbeitseinsatz', tag: `aw-termin-${e.id}` }).catch(() => {});
+    const list = mode === 'push' ? [] : p.mail;
+    const job = list.length ? ctx.versand.start({ art: 'termin-erinnerung', key: `erinnerung:${e.id}`, title: e.title, params, items: list.map(m => ({ member_id: m.id })), by: user }).id : null;
+    return { n: p.open.length, push: p.push.length, mail: list.length, job };
   }
   const remindMuster = () => { const e = { id: 0, title: 'Weihnachtsfeier', date: '2026-12-12', start: '18:00', end: '23:00', place: 'Vereinsheim', deadline: '2026-12-05', note: '' };
     return { ...inviteMsg(e, remindText(e), { id: 0, first: 'Max', name: 'Max Mustermann', email: 'max.mustermann@beispiel.de' }, `https://app.dein-verein.de/p/arbeitseinsatz/${PLATZHALTER}`, [], null), mailart: 'arbeitseinsatz.termin-erinnerung', platzhalter: true }; };
   async function remindVorschau(p) {
     const e = termin(p.id); if (!e) throw Object.assign(new Error('Termin nicht gefunden.'), { status: 404 });
-    const answered = new Set(db.prepare('SELECT member_id FROM aw_signup WHERE event_id = ?').all(e.id).map(r => r.member_id));
+    const t = p.mode === 'custom' ? { mode: 'custom', subject: one(p.subject, 200), text: multi(p.text, 6000) } : {};
+    if (t.mode === 'custom' && (!t.subject || !t.text)) throw Object.assign(new Error('Betreff oder Text der Erinnerung ist leer.'), { status: 400 });
     const base = linkBase() || 'https://app.dein-verein.de';
-    return (await mailTargets(targets(e).filter(id => !answered.has(id)))).map(m => ({ ...remindMsg(e, m, `${base}/p/arbeitseinsatz/${PLATZHALTER}`, null), platzhalter: true }));
+    return (await remindPlan(e)).mail.map(m => ({ ...remindMsg(e, m, `${base}/p/arbeitseinsatz/${PLATZHALTER}`, null, t), platzhalter: true }));
   }
   /** Zuletzt verwendeten angepassten Text je Termin merken (Platzhalter bleiben stehen) */
   const savedText = e => { try { const t = e && e.invite_text ? JSON.parse(e.invite_text) : null; return t && t.subject && t.text ? t : null; } catch (x) { return null; } };
   const factsOf = e => crypto.createHash('sha1').update(JSON.stringify([e.title, e.date, e.start, e.end, e.place, e.deadline, e.note])).digest('hex').slice(0, 16);   // Angaben des Termins, die im Standardtext stehen (ohne Mitbringliste, die sich mit jeder Zusage ändert)
-  const isStale = e => { const t = savedText(e); return Boolean(t && t.base && t.base !== factsOf(e)); };
+  const savedRemind = e => { try { const t = e && e.remind_text ? JSON.parse(e.remind_text) : null; return t && t.subject && t.text ? t : null; } catch (x) { return null; } };
+  const isStale = (e, t = savedText(e)) => Boolean(t && t.base && t.base !== factsOf(e));
   const TXT_LABELS = { subject: 'Betreff', text: ['Text', 'text'] };
   function saveText(e, p, user) {
     const before = savedText(e) || {}, at = db.prepare("SELECT datetime('now','localtime') AS t").get().t.slice(0, 16);
     db.prepare('UPDATE aw_event SET invite_text = ? WHERE id = ?').run(JSON.stringify({ subject: p.subject, text: p.text, at, base: factsOf(e) }), e.id);
     const d = ctx.auditDiff(TXT_LABELS, before, p); if (d) ctx.audit(user, 'Termin: Einladungstext gemerkt', `${e.title} ${deD(e.date)}: ${d}`);
+  }
+  function saveRemind(e, p, user) {
+    const before = savedRemind(e) || {}, at = db.prepare("SELECT datetime('now','localtime') AS t").get().t.slice(0, 16);
+    db.prepare('UPDATE aw_event SET remind_text = ? WHERE id = ?').run(JSON.stringify({ subject: p.subject, text: p.text, at, base: factsOf(e) }), e.id);
+    const d = ctx.auditDiff(TXT_LABELS, before, p); if (d) ctx.audit(user, 'Termin: Erinnerungstext gemerkt', `${e.title} ${deD(e.date)}: ${d}`);
   }
   /** Einladen starten → { job } bzw. { job, running: true } (läuft schon) oder { error } */
   function send(e, opt, user, only) {   // only: nur der interne Nachlade-Lauf (Liste der Mitglieds-IDs), nie aus der Anfrage
@@ -295,6 +322,24 @@ function activate(ctx, sh) {
     const r = send(e, req.body || {}, req.user); if (r.error) return bad(res, r.error);
     if (r.running) return res.status(409).json({ error: 'Für diesen Termin werden gerade schon Einladungen verschickt.', job: r.job, running: true });
     res.json(r);
+  });
+  /* Ohne Antwort erinnern: Vorschau (Zahlen, Text) und Senden – das Fenster im Browser zeigt erst, dann sendet es */
+  admin.get('/events/:id/ask', P, ctx.asyncRoute(async (req, res) => {
+    const e = termin(req.params.id); if (!e) return bad(res, 'Nicht gefunden.', 404);
+    const p = await remindPlan(e), sv = savedRemind(e);
+    res.json({ push: p.push.length, mail: p.mail.length, via: p.mail.filter(m => m.via).length, none: p.none, total: p.open.length, why: p.why, ...remindDefault(e), saved: sv, stale: isStale(e, sv), active: !e.cancelled && sh.isOpen(e), job: ctx.versand.running(`erinnerung:${e.id}`) });
+  }));
+  admin.post('/events/:id/ask', P, ctx.asyncRoute(async (req, res) => {
+    const e = termin(req.params.id); if (!e || e.cancelled) return bad(res, 'Nicht gefunden.', 404);
+    const r = await remind(e, req.user, req.body || {}); if (r.error) return bad(res, r.error);
+    const m = (req.body || {}).mode, wer = `${r.n} ${r.n === 1 ? 'Mitglied' : 'Mitglieder'}`;
+    ctx.audit(req.user, 'Termin: um Antwort gebeten', `${e.title} ${deD(e.date)}: ${wer} (${r.push} per Push, ${r.mail} per E-Mail)${m === 'custom' ? ' · angepasster Text' : m === 'push' ? ' · nur Push' : ''}`);
+    res.json({ ok: true, count: r.n, push: r.push, mail: r.mail, job: r.job });
+  }));
+  admin.delete('/events/:id/ask', P, (req, res) => {
+    const e = termin(req.params.id); if (!e) return bad(res, 'Nicht gefunden.', 404);
+    if (savedRemind(e)) { db.prepare('UPDATE aw_event SET remind_text = NULL WHERE id = ?').run(e.id); ctx.audit(req.user, 'Termin: Erinnerungstext zurückgesetzt', `${e.title} ${deD(e.date)}: wieder der Standardtext`); }
+    res.json({ ok: true });
   });
   admin.post('/events/:id/invite-auto', P, (req, res) => {
     const e = termin(req.params.id); if (!e || e.cancelled || !sh.isOpen(e)) return bad(res, 'Dieser Termin ist nicht (mehr) offen.');

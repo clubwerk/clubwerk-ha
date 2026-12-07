@@ -16372,6 +16372,26 @@
   "Einsatz: Verknüpfung mit dem Vereinskalender gelöst": "Assignment: link to the club calendar removed",
   "Einträge der Homepage, die noch kein Termin, Einsatz oder Dienstplan sind. Übernommen stehen sie in der App nur noch einmal – mit Zu- und Absage oder zum Eintragen.": "Website entries that are not yet a date, assignment or duty roster. Once taken over, they appear only once in the app – with replies or for signing up.",
   "Zu diesem Dienstplan gibt es schon Stunden – bitte die Tage im Dienstplan selbst ändern.": "This duty roster already has hours – please change the days in the duty roster itself.",
-  "Zu diesem Einsatz gibt es schon Stunden – bitte das Datum im Einsatz selbst ändern.": "This assignment already has hours – please change the date in the assignment itself."
+  "Zu diesem Einsatz gibt es schon Stunden – bitte das Datum im Einsatz selbst ändern.": "This assignment already has hours – please change the date in the assignment itself.",
+  "{0} per Push erinnert.": "{0} reminded by push.",
+  "Betreff oder Text der Erinnerung ist leer.": "Subject or text of the reminder is empty.",
+  "Bitte antworten: {0}": "Please reply: {0}",
+  "Der Termin ist vorbei oder deaktiviert – erinnern geht nicht mehr.": "The date is over or deactivated – reminding is no longer possible.",
+  "E-Mail an alle ohne Antwort": "Email to everyone who has not replied",
+  "Einmal vor Ende der Antwortfrist erinnert Clubwerk noch einmal von selbst – mit dem zuletzt gespeicherten Text dieses Termins.": "Once before the reply deadline, Clubwerk reminds them again on its own – with the text last saved for this date.",
+  "Erinnern": "Remind",
+  "Erinnern:": "Remind:",
+  "Erinnert werden alle Eingeladenen, die noch nicht geantwortet haben. Wer eine E-Mail-Adresse hat, bekommt die E-Mail; wer die App mit Push hat, zusätzlich Push. Eine Person kann in beiden Zahlen stehen.": "Everyone invited who has not replied yet is reminded. Anyone with an email address gets the email; anyone with the app and push gets push as well. A person can appear in both numbers.",
+  "Termin: Erinnerungstext gemerkt": "Date: reminder text saved",
+  "Termin: Erinnerungstext zurückgesetzt": "Date: reminder text reset",
+  "Vorschau der Erinnerung": "Reminder preview",
+  "{0} {1}: {2} ({3} per Push, {4} per E-Mail){5}": "{0} {1}: {2} ({3} by push, {4} by email){5}",
+  "Alle Spieler dieser Mannschaft mit offenen Terminen per Push erinnern?": "Remind all players of this team with open dates by push?",
+  "Alle Spieler dieses Spieltags ohne Rückmeldung per Push erinnern?": "Remind all players of this match day without a reply by push?",
+  "Alle Spieler dieses Termins ohne Rückmeldung per Push erinnern?": "Remind all players of this date without a reply by push?",
+  "Alle Spieler mit überfälligen Spielen erinnern (Push, mit Mitgliederverwaltung auch E-Mail)?": "Remind all players with overdue matches (push, and email with the member administration)?",
+  "Mit „Vorschau“ siehst du vorher die E-Mails.": "“Preview” shows you the emails first.",
+  "Unter Termine › Antworten › „Ohne Antwort erinnern“ (nach Vorschau und „Erinnern“) und am Tag der Antwortfrist – an Eingeladene ohne Antwort mit E-Mail-Adresse (zusätzlich Push).": "Under Dates › Replies › “Remind those without a reply” (after the preview and “Remind”) and on the day of the reply deadline – to invited people without a reply who have an email address (plus push).",
+  "Für diesen Termin läuft gerade schon eine Erinnerung.": "A reminder for this date is already being sent."
  }
 }

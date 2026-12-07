@@ -116,7 +116,7 @@
     if ($('tuClose')) $('tuClose').onclick = closeSeason;
     el.querySelectorAll('[data-rem]').forEach(b => { b.onclick = () => GK.busy(b, async () => { try { await api(`spiel/${b.dataset.rem}/erinnern`, 'POST', {}); toast('Erinnerung geschickt.'); } catch (e) { fail(e); } }); });
     if ($('tuRemPrev')) $('tuRemPrev').onclick = () => GK.mailVorschau({ art: 'turniere.erinnerung', params: { saison: st.sid }, titel: 'Erinnerung an offene Spiele' }).catch(fail);
-    if ($('tuRemAll')) $('tuRemAll').onclick = () => GK.busy($('tuRemAll'), async () => { try { const r = await api(`saison/${st.sid}/erinnern`, 'POST', {}); toast(`${r.n} ${r.n === 1 ? 'Erinnerung' : 'Erinnerungen'} geschickt.`); } catch (e) { fail(e); } });
+    if ($('tuRemAll')) $('tuRemAll').onclick = () => GK.busy($('tuRemAll'), async () => { if (!await GK.ask('Alle Spieler mit überfälligen Spielen erinnern (Push, mit Mitgliederverwaltung auch E-Mail)?\n\nMit „Vorschau“ siehst du vorher die E-Mails.', { ok: 'Erinnern' })) return; try { const r = await api(`saison/${st.sid}/erinnern`, 'POST', {}); toast(`${r.n} ${r.n === 1 ? 'Erinnerung' : 'Erinnerungen'} geschickt.`); } catch (e) { fail(e); } });
   }
   async function draw(league) {
     const d = st.d;

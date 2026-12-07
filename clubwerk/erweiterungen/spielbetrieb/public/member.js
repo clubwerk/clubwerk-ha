@@ -371,7 +371,7 @@
           };
           if (!sh.querySelector('#sbSave')) { sh.querySelector('#sbX').onclick = () => { close(); load(); }; return; }
           sh.querySelector('#sbSave').onclick = () => act('info', { meet_time: sh.querySelector('#sbMt').value, meet_place: sh.querySelector('#sbMp').value, note: sh.querySelector('#sbNo').value, result: sh.querySelector('#sbR').value }, 'Gespeichert.');
-          sh.querySelector('#sbRem').onclick = async () => { try { const r = await ctx.api('lead/remind', 'POST', { game_id: id }); ctx.toast(`${r.n} Spieler erinnert.`); } catch (e) { ctx.toast(e.message, true); } };
+          sh.querySelector('#sbRem').onclick = async () => { try { const r = await ctx.api('lead/remind', 'POST', { game_id: id }); ctx.toast(`${r.n} Spieler erinnert.`); } catch (e) { ctx.toast(e.message, true); } };   // vorschau-ok: Mannschaftsführer erinnert nur die eigene Mannschaft, nur Push, höchstens 10 je Stunde
           sh.querySelector('#sbSend').onclick = () => act('send', {}, 'Aufstellung verschickt.');
           sh.querySelector('#sbX').onclick = () => { close(); load(); };
         };

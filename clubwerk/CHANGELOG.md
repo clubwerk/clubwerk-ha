@@ -1,5 +1,11 @@
 # Änderungen
 
+## 2026.12.8
+
+### Verbessert
+- Dienste & Termine: „Ohne Antwort erinnern“ schickt nicht mehr sofort los. Es öffnet erst das Fenster „Erinnern“ wie „Einladen“: Es zeigt, wie viele per Push und wie viele per E-Mail erinnert werden, der Text lässt sich ansehen und anpassen (Clubwerk merkt sich den zuletzt verwendeten Text je Termin, „Standardtext wiederherstellen“ setzt ihn zurück), die E-Mail-Vorschau zeigt die Mail im Mail-Rahmen. Erst „Erinnern“ verschickt, der Fortschritt steht im Fenster. Die automatische Erinnerung kurz vor Ende der Antwortfrist nutzt denselben gemerkten Text.
+- Turniere und Spielbetrieb: „Alle erinnern“ bzw. „Offene erinnern“ fragen vor dem Versand nach.
+
 ## 2026.12.7
 
 ### Verbessert

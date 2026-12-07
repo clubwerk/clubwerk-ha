@@ -441,29 +441,36 @@
     }; });
     dlg.querySelectorAll('input[data-p]').forEach(p => { p.onchange = () => { const sl = dlg.querySelector(`select[data-a="${p.dataset.p}"]`); if (sl.value === 'ja') api(`events/${e.id}/signup`, 'POST', { member_id: +p.dataset.p, answer: 'ja', persons: +p.value || 1 }).then(() => toast('Gespeichert.')).catch(fail); }; });
     if ($('anInv')) $('anInv').onclick = () => inviteDialog(e, after, () => answersDialog(e, after));
-    $('anAsk').onclick = () => GK.busy($('anAsk'), async () => { try { const r = await api(`events/${e.id}/ask`, 'POST', {}); toast(`${r.count} ${r.count === 1 ? 'Mitglied' : 'Mitglieder'} um Antwort gebeten.`); } catch (x) { fail(x); } });
+    $('anAsk').onclick = () => askDialog(e, after, () => answersDialog(e, after));
     $('c').onclick = () => { closeDialog(); after(); };
+  }
+  /** Wahl „Standardtext / vor dem Versenden anpassen / nur Push“ und das Feld für Betreff und Text – gemeinsam für Einladen und Erinnern (p: Kennung der Elemente, head: schon übersetzte Überschrift, d: Antwort des Servers mit subject, text, saved, stale) */
+  function textBlock(d, p, head) {
+    const modes = `<h3 class="aw-lbl" style="margin:14px 0 8px">${esc(head)}</h3>
+      <div class="aw-cons" role="radiogroup" aria-label="${esc(head)}">
+        <label class="chk"><input type="radio" name="${p}Mode" value="standard" ${d.saved && !d.stale ? '' : 'checked'}> Standardtext senden</label>
+        <label class="chk"><input type="radio" name="${p}Mode" value="custom" ${d.saved && !d.stale ? 'checked' : ''}> Vor dem Versenden anpassen</label>
+        <label class="chk"><input type="radio" name="${p}Mode" value="push"> Nur Push (keine E-Mail)</label></div>`;
+    const edit = `      <div id="${p}Edit" class="aw-grid" style="--c:1;margin-top:12px;display:none">
+        <label class="f">Betreff<input id="${p}Sub" maxlength="200" translate="no" value="${esc(d.saved ? d.saved.subject : d.subject)}"></label>
+        <label class="f">Text<textarea id="${p}Txt" style="min-height:220px" maxlength="6000" translate="no">${esc(d.saved ? d.saved.text : d.text)}</textarea></label>
+        <p class="muted s" style="margin:0">{Vorname} und {Verein} setzt Clubwerk für jede Person ein. Die Angaben zum Termin und die Knöpfe „Ich komme“ / „Ich komme nicht“ kommen von selbst dazu. Clubwerk merkt sich den zuletzt verwendeten Text für diesen Termin.</p>${d.saved ? `<p class="muted s" style="margin:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">${d.stale ? `<span>${esc(T('Der Termin wurde seit dem letzten Versand geändert – bitte den Text prüfen.'))}</span>` : ''}<span>${esc(T('Zuletzt verwendeter Text vom {0}, {1}', [`${d.saved.at.slice(8, 10)}.${d.saved.at.slice(5, 7)}.`, d.saved.at.slice(11, 16)]))}</span><button class="btn small" id="${p}Reset" type="button">${esc(T('Standardtext wiederherstellen'))}</button></p>` : ''}</div>`;
+    return { modes, edit };
   }
   /** Einladen: Push für alle mit Push in der App, E-Mail mit Antwort-Link für die übrigen Eingeladenen mit Adresse – wer schon eingeladen ist oder geantwortet hat, bekommt nichts.
    *  Text: Standardtext senden, vor dem Versenden anpassen (der zuletzt verwendete Text bleibt je Termin gemerkt) oder nur Push. */
   async function inviteDialog(e, after, back, more = [], keep = null) {
     const d = await api(`events/${e.id}/invite`).catch(fail); if (!d) return;
     if (d.job) return inviteProgress(e, [d.job], after);   // läuft schon ein Versand für diesen Termin: dessen Fortschritt statt eines neuen Starts
+    const tb = textBlock(d, 'iv', T('E-Mail an die Eingeladenen'));
     dialog(`<h2>Einladen: <span translate="no">${esc(e.title)}</span></h2><p class="muted" style="margin-top:0">${esc([deDate(e.date), e.start ? `${e.start} Uhr` : '', e.deadline ? `Antwort bis ${deDate(e.deadline)}` : ''].filter(Boolean).join(' · '))}</p>
       <div class="aw-people" style="margin:0 0 4px">${pill(['g', T('{0} per Push', [d.push])])}<span id="ivMailP">${pill(['g', T('{0} per E-Mail', [d.mail - (d.via || 0)])])}${d.via ? pill(['g', T('{0} per E-Mail an Familienoberhaupt/Zahler', [d.via])]) : ''}${d.nach ? pill(['b', T('{0} E-Mails nachgereicht (bisher nur Push)', [d.nach])]) : ''}</span>${d.none ? pill(['a', T('{0} weder App noch E-Mail', [d.none])]) : ''}${d.done ? pill(['', T('{0} schon eingeladen', [d.done])]) : ''}${d.answered ? pill(['', T('{0} haben schon geantwortet', [d.answered])]) : ''}</div>
       <p class="muted s" style="margin:6px 0 0">${esc(T('Wer eine E-Mail-Adresse hat, bekommt die E-Mail; wer die App mit Push hat, zusätzlich Push. Eine Person kann in beiden Zahlen stehen.'))}</p>
       ${d.why ? `<p class="muted s" style="margin:6px 0 0">${esc(d.why)}</p>` : ''}${more.length ? `<p class="muted s" style="margin:6px 0 0">${esc(T('Die Einladung geht auch zu den {0} weiteren Terminen der Wiederholung (Zahlen oben: erster Termin).', [more.length]))}</p>` : ''}${d.active ? '' : `<p class="muted s" style="margin:6px 0 0">${esc('Der Termin ist vorbei oder deaktiviert – einladen geht nicht mehr.')}</p>`}
-      <h3 class="aw-lbl" style="margin:14px 0 8px">E-Mail an die Eingeladenen</h3>
-      <div class="aw-cons" role="radiogroup" aria-label="${esc(T('E-Mail an die Eingeladenen'))}">
-        <label class="chk"><input type="radio" name="ivMode" value="standard" ${d.saved && !d.stale ? '' : 'checked'}> Standardtext senden</label>
-        <label class="chk"><input type="radio" name="ivMode" value="custom" ${d.saved && !d.stale ? 'checked' : ''}> Vor dem Versenden anpassen</label>
-        <label class="chk"><input type="radio" name="ivMode" value="push"> Nur Push (keine E-Mail)</label></div>
+      ${tb.modes}
       <label class="chk" style="margin-top:12px"><input type="checkbox" id="ivAuto" data-nodirty ${d.auto ? 'checked' : ''}> Neue Mitglieder automatisch nachladen</label>
       <p class="muted s" style="margin:4px 0 0">${esc(T('Einmal täglich lädt Clubwerk Mitglieder ein, die neu zur Auswahl „Eingeladen“ gehören – mit dem zuletzt gespeicherten Text dieses Termins, solange die Antwortfrist läuft.'))}</p>
-      <div id="ivEdit" class="aw-grid" style="--c:1;margin-top:12px;display:none">
-        <label class="f">Betreff<input id="ivSub" maxlength="200" translate="no" value="${esc(d.saved ? d.saved.subject : d.subject)}"></label>
-        <label class="f">Text<textarea id="ivTxt" style="min-height:220px" maxlength="6000" translate="no">${esc(d.saved ? d.saved.text : d.text)}</textarea></label>
-        <p class="muted s" style="margin:0">{Vorname} und {Verein} setzt Clubwerk für jede Person ein. Die Angaben zum Termin und die Knöpfe „Ich komme“ / „Ich komme nicht“ kommen von selbst dazu. Clubwerk merkt sich den zuletzt verwendeten Text für diesen Termin.</p>${d.saved ? `<p class="muted s" style="margin:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">${d.stale ? `<span>${esc(T('Der Termin wurde seit dem letzten Versand geändert – bitte den Text prüfen.'))}</span>` : ''}<span>${esc(T('Zuletzt verwendeter Text vom {0}, {1}', [`${d.saved.at.slice(8, 10)}.${d.saved.at.slice(5, 7)}.`, d.saved.at.slice(11, 16)]))}</span><button class="btn small" id="ivReset" type="button">${esc(T('Standardtext wiederherstellen'))}</button></p>` : ''}</div>
+      ${tb.edit}
       <div class="btns"><button class="btn ghost" id="c">${back ? 'Zurück' : 'Abbrechen'}</button><button class="btn" id="ivPrev">Vorschau</button><button class="btn primary" id="ivOk">Einladen</button></div>`);
     if (keep) { const r = $('dialog').querySelector(`input[name=ivMode][value="${keep.mode}"]`); if (r) r.checked = true; $('ivSub').value = keep.subject; $('ivTxt').value = keep.text; }   // zurück aus der Vorschau
     const mode = () => ($('dialog').querySelector('input[name=ivMode]:checked') || {}).value || 'standard';
@@ -484,9 +491,38 @@
       inviteProgress(e, jobs, after);
     });
   }
+  /** Ohne Antwort erinnern: wie „Einladen“ erst ansehen, dann senden – Zahlen (Push / E-Mail / keins von beiden), Text prüfen und anpassen, Vorschau im Mail-Rahmen.
+   *  Nichts geht ohne „Erinnern“ raus; die automatische Erinnerung vor Fristende nimmt denselben gemerkten Text. */
+  async function askDialog(e, after, back, keep = null) {
+    const d = await api(`events/${e.id}/ask`).catch(fail); if (!d) return;
+    if (d.job) return inviteProgress(e, [d.job], after, 'Erinnern');   // läuft schon eine Erinnerung für diesen Termin
+    const tb = textBlock(d, 'rm', T('E-Mail an alle ohne Antwort'));
+    dialog(`<h2>Erinnern: <span translate="no">${esc(e.title)}</span></h2><p class="muted" style="margin-top:0">${esc([deDate(e.date), e.start ? `${e.start} Uhr` : '', e.deadline ? `Antwort bis ${deDate(e.deadline)}` : ''].filter(Boolean).join(' · '))}</p>
+      <div class="aw-people" style="margin:0 0 4px">${pill(['g', T('{0} per Push', [d.push])])}<span id="rmMailP">${pill(['g', T('{0} per E-Mail', [d.mail - (d.via || 0)])])}${d.via ? pill(['g', T('{0} per E-Mail an Familienoberhaupt/Zahler', [d.via])]) : ''}</span>${d.none ? pill(['a', T('{0} weder App noch E-Mail', [d.none])]) : ''}</div>
+      <p class="muted s" style="margin:6px 0 0">${esc(T('Erinnert werden alle Eingeladenen, die noch nicht geantwortet haben. Wer eine E-Mail-Adresse hat, bekommt die E-Mail; wer die App mit Push hat, zusätzlich Push. Eine Person kann in beiden Zahlen stehen.'))}</p>
+      ${d.why ? `<p class="muted s" style="margin:6px 0 0">${esc(d.why)}</p>` : ''}${d.active ? '' : `<p class="muted s" style="margin:6px 0 0">${esc(T('Der Termin ist vorbei oder deaktiviert – erinnern geht nicht mehr.'))}</p>`}
+      ${tb.modes}
+      <p class="muted s" style="margin:12px 0 0">${esc(T('Einmal vor Ende der Antwortfrist erinnert Clubwerk noch einmal von selbst – mit dem zuletzt gespeicherten Text dieses Termins.'))}</p>
+      ${tb.edit}
+      <div class="btns"><button class="btn ghost" id="c">${back ? 'Zurück' : 'Abbrechen'}</button><button class="btn" id="rmPrev">Vorschau</button><button class="btn primary" id="rmOk">Erinnern</button></div>`);
+    if (keep) { const r = $('dialog').querySelector(`input[name=rmMode][value="${keep.mode}"]`); if (r) r.checked = true; $('rmSub').value = keep.subject; $('rmTxt').value = keep.text; }   // zurück aus der Vorschau
+    const mode = () => ($('dialog').querySelector('input[name=rmMode]:checked') || {}).value || 'standard';
+    const paint = () => { const m = mode(); $('rmEdit').style.display = m === 'custom' ? '' : 'none'; $('rmMailP').style.opacity = m === 'push' ? '.45' : ''; $('rmOk').disabled = !d.active || !(d.push + (m === 'push' ? 0 : d.mail)); $('rmPrev').disabled = m === 'push' || !d.mail; };
+    $('dialog').querySelectorAll('input[name=rmMode]').forEach(r => { r.onchange = paint; }); paint();
+    $('c').onclick = () => { if (back) back(); else closeDialog(); };
+    if ($('rmReset')) $('rmReset').onclick = () => GK.busy($('rmReset'), async () => { try { await api(`events/${e.id}/ask`, 'DELETE'); askDialog(e, after, back); } catch (x) { fail(x); } });
+    $('rmPrev').onclick = () => { const k = { mode: mode(), subject: val('rmSub'), text: $('rmTxt').value };
+      GK.mailVorschau({ art: 'arbeitseinsatz.termin-erinnerung', params: { id: e.id, ...k }, titel: T('Vorschau der Erinnerung'), zurueck: () => askDialog(e, after, back, k) }).catch(fail); };
+    $('rmOk').onclick = () => GK.busy($('rmOk'), async () => {
+      try {
+        const r = await api(`events/${e.id}/ask`, 'POST', mode() === 'custom' ? { mode: 'custom', subject: val('rmSub'), text: $('rmTxt').value } : { mode: mode() });
+        if (r.job) inviteProgress(e, [r.job], after, 'Erinnern'); else { closeDialog(); after(); toast(T('{0} per Push erinnert.', [r.push])); }
+      } catch (x) { fail(x); }
+    });
+  }
   /** Fortschritt der Einladung im Fenster – schließen geht, der Versand läuft weiter; am Ende das Ergebnis */
-  function inviteProgress(e, jobs, after) {
-    dialog(`<h2>Einladen: <span translate="no">${esc(e.title)}</span></h2><div id="ivProg"></div>
+  function inviteProgress(e, jobs, after, was = 'Einladen') {
+    dialog(`<h2>${esc(was)}: <span translate="no">${esc(e.title)}</span></h2><div id="ivProg"></div>
       <div class="btns"><button class="btn primary" id="ivDone">${esc(T('Schließen'))}</button></div>`);
     $('ivDone').onclick = () => { closeDialog(); after(); };
     GK.versand($('ivProg'), () => api('versand?ids=' + jobs.join(',')), { onDone: () => { if ($('ivDone')) $('ivDone').textContent = T('Fertig'); } }).catch(fail);

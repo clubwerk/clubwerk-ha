@@ -47,7 +47,7 @@ The card tells you what to do now and has the matching button. A season runs lik
 
 #### Overdue matches
 
-Only appears when matches are still open after their deadline. On each line the bell sends a **reminder** (push to the app and email, if the member administration knows an address). “Remind all” reminds everyone at once; **Preview** next to it shows each of these emails beforehand.
+Only appears when matches are still open after their deadline. On each line the bell sends a **reminder** (push to the app and email, if the member administration knows an address). “Remind all” reminds everyone at once (asks first); **Preview** next to it shows each of these emails beforehand.
 
 #### Season
 

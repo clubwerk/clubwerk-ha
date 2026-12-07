@@ -384,20 +384,6 @@ function activate(ctx) {
     ws.addRow([]); ws.addRow(['Zusagen insgesamt', '', a.yes.reduce((x, r) => x + r.persons, 0)]).font = { bold: true };
     await ctx.xlsx.send(res, `Termin_${e.title.replace(/[^\w\-äöüÄÖÜß ]/g, '').replace(/ /g, '_')}.xlsx`, wb);
   }));
-  /** Termin: Mitglieder, die noch nicht geantwortet haben, um Antwort bitten – Push an alle mit App, E-Mail (im Hintergrund, inv.remind) an alle mit Adresse */
-  function askOpen(e, first, user = null) {
-    const set = inv.invitedSet(e);   // nur Eingeladene
-    const ids = db.prepare('SELECT m.id FROM members m WHERE ' + ACTIVE + ' AND NOT EXISTS (SELECT 1 FROM aw_signup s WHERE s.event_id = ? AND s.member_id = m.id)').all(e.id).map(r => r.id).filter(id => !set || set.has(id));
-    if (ids.length) ctx.push.send(ids, 'termin', { title: `${first ? 'Neuer Termin' : 'Bitte antworten'}: ${e.title}`, body: `${WDL[isoDow(e.date)]}, ${deD(e.date)}${e.start ? ' ab ' + e.start + ' Uhr' : ''}${e.deadline ? ` · Antwort bis ${deD(e.deadline)}` : ''}`, url: './#arbeitseinsatz', tag: `aw-termin-${e.id}` }).catch(() => {});
-    const job = ids.length ? inv.remind(e, user).catch(x => { console.error('Termin: Erinnerung per E-Mail', x.message); return null; }) : Promise.resolve(null);
-    return { n: ids.length, job };
-  }
-  admin.post('/events/:id/ask', P, (req, res) => {
-    const e = db.prepare("SELECT * FROM aw_event WHERE id = ? AND kind = 'termin' AND cancelled = 0").get(int(req.params.id)); if (!e) return bad(res, 'Nicht gefunden.', 404);
-    const { n, job } = askOpen(e, false, req.user);
-    ctx.audit(req.user, 'Termin: um Antwort gebeten', `${e.title} ${deD(e.date)}: ${n} ${n === 1 ? 'Mitglied' : 'Mitglieder'} (Push und E-Mail)`);
-    job.then(id => res.json({ ok: true, count: n, job: id }));
-  });
   /* Aufgaben mit Verantwortlichem und Frist: eigene Datei, nutzt dieselben Helfer */
   const aufg = require('./aufgaben').activate(ctx, { P, admin, M, uname, tellAdmins, S, SET });
   /** Einsatz abschließen: allen Eingetragenen die Stunden gutschreiben */
@@ -875,7 +861,7 @@ function activate(ctx) {
   ctx.hooks.mailArten = () => [
     { id: 'termin', name: 'Einladung zu einem Termin', anlass: 'Unter Termine › „Einladen“ – an alle Eingeladenen mit E-Mail-Adresse (wer die App hat, bekommt zusätzlich Push), mit den Knöpfen „Ich komme“ und „Ich komme nicht“.', empfaenger: 'eingeladene Mitglieder mit E-Mail-Adresse',
       muster: () => inv.muster(), vorschau: p => inv.vorschau(p) },
-    { id: 'termin-erinnerung', name: 'Erinnerung an einen Termin', anlass: 'Unter Termine › Antworten › „Ohne Antwort erinnern“ und am Tag der Antwortfrist – an Eingeladene ohne Antwort mit E-Mail-Adresse (zusätzlich Push).', empfaenger: 'eingeladene Mitglieder ohne Antwort',
+    { id: 'termin-erinnerung', name: 'Erinnerung an einen Termin', anlass: 'Unter Termine › Antworten › „Ohne Antwort erinnern“ (nach Vorschau und „Erinnern“) und am Tag der Antwortfrist – an Eingeladene ohne Antwort mit E-Mail-Adresse (zusätzlich Push).', empfaenger: 'eingeladene Mitglieder ohne Antwort',
       muster: () => inv.remindMuster(), vorschau: p => inv.remindVorschau(p) },
     { id: 'hinweis', name: 'Hinweis an die Verwaltung (Dienste)', anlass: 'Wenn sich jemand in der Mitglieder-App aus einem Dienst austrägt oder eine Aufgabe zurückgibt.', empfaenger: 'Adresse unter „Absagen an“', auto: true,
       muster: () => MAILS.admins(MUSTER_AN, `Absage: Thekendienst ${deD(addDays(today(), 3))}`, ['Max Mustermann hat sich in der Mitglieder-App ausgetragen:', '', 'Sommerfest · Thekendienst', `${WDL[isoDow(addDays(today(), 3))]}, ${deD(addDays(today(), 3))} · 18:00–21:00 Uhr`, 'Jetzt 2 von 3 Helfer eingetragen.']) },
@@ -1142,7 +1128,7 @@ function activate(ctx) {
         if (S('nachlade_tag') !== today()) { SET('nachlade_tag', today()); await inv.nachladen(today()); }   // einmal täglich: Neue bei Terminen mit Haken einladen
         for (const e of db.prepare("SELECT * FROM aw_event WHERE kind = 'termin' AND cancelled = 0 AND asked = 0 AND COALESCE(deadline, date) BETWEEN ? AND ?").all(today(), tm)) {
           db.prepare('UPDATE aw_event SET asked = 1 WHERE id = ?').run(e.id);
-          if (isOpen(e)) askOpen(e, false);
+          if (isOpen(e)) await inv.remind(e, null).catch(x => console.error('Termin: Erinnerung', e.id, x.message));
         }
       }
       if (mailOk && c.hours && c.remind_date && today().slice(5) === c.remind_date && S('reminded_year') !== today().slice(0, 4)) {
