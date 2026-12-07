@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2026.12.10
+
+### Behoben
+- Anleitung (Verwaltung): Das Bild zu „E-Mail › Gesendet“ zeigt wieder die passende Mail.
+
 ## 2026.12.9
 
 ### Behoben
