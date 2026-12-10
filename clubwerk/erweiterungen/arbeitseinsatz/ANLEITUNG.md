@@ -346,10 +346,10 @@ Wer befreit ist, leistet Stunden wie alle (sie werden erfasst), hat aber kein So
 - **Erinnerung an fehlende Stunden per E-Mail am (TT.MM.):** an diesem Tag geht einmal im Jahr eine Mail an alle, die ihr Soll noch nicht erreicht haben (bei Familien an den Hauptzahler). Leer = aus. Braucht Postfach und Mitgliederverwaltung.
 - **Helfer am Vortag per E-Mail erinnern:** Vor jedem Dienst und Arbeitseinsatz bekommen die Eingetragenen eine Erinnerung, zusätzlich zur Benachrichtigung auf dem Handy.
 - **Absagen per E-Mail an:** Wer sich in der App austrägt, löst eine Mail an diese Adressen aus (mehrere mit Komma).
-- **Kontakt für kurzfristige Absagen:** Name und Nummer; steht in der App, wenn das Austragen nicht mehr möglich ist.
+- **Ansprechpartner (Absagen, Fristen):** Name und Nummer; steht in der App, wenn das Austragen nicht mehr möglich ist oder die Antwortfrist eines Termins abgelaufen ist, und in der Erinnerungs-Mail am Vortag. Ist keiner eingetragen, verweist Clubwerk allgemein auf den Verein.
 - **Hinweis für Mitglieder (App und Tablet):** ein kurzer Text, z. B. „Jedes Mitglied ab 12 Jahren leistet 4 Stunden im Jahr.“
 
-Mitglieder können sich in der App bis 24 Stunden vor Beginn selbst austragen. Danach gilt der Kontakt.
+Mitglieder können sich in der App bis 24 Stunden vor Beginn selbst austragen. Danach gilt der Ansprechpartner.
 
 #### Kalender der Homepage
 

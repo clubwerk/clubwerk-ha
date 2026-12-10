@@ -787,9 +787,9 @@
         <label class="f">Erinnerung an fehlende Stunden per E-Mail am (TT.MM., leer = aus)<input id="sRem" value="${esc(dateTxt)}" placeholder="z. B. 01.09."></label>
         <label class="chk" style="align-self:end;min-height:40px"><input type="checkbox" id="sEvR" ${c.remind_events ? 'checked' : ''}> Helfer am Vortag per E-Mail erinnern</label>
         <label class="f">Absagen per E-Mail an (mehrere mit Komma)<input id="sNot" value="${esc(c.notify || '')}" placeholder="z. B. vorstand@verein.de"></label>
-        <label class="f">Kontakt für kurzfristige Absagen<input id="sCon" value="${esc(c.contact || '')}" placeholder="z. B. Max, 0170 1234567"></label>
+        <label class="f">Ansprechpartner (Absagen, Fristen)<input id="sCon" value="${esc(c.contact || '')}" placeholder="z. B. Max, 0170 1234567"></label>
         <label class="f wall">Hinweis für Mitglieder (App und Tablet)<input id="sText" value="${esc(c.text)}" placeholder="z. B. Ab 12 Jahren 4 Std. im Jahr"></label></div>
-        <p class="muted s">Mitglieder können sich in der App bis 24 Stunden vor Beginn austragen, die Verwaltung bekommt dann eine E-Mail. Danach gilt der Kontakt.</p>${foot('sSaveBen')}</div>
+        <p class="muted s">Mitglieder können sich in der App bis 24 Stunden vor Beginn austragen, die Verwaltung bekommt dann eine E-Mail. Danach gilt der Ansprechpartner. Er erscheint auch, wenn die Antwortfrist eines Termins abgelaufen ist, und in der Erinnerung am Vortag. Ist keiner eingetragen, verweist Clubwerk allgemein auf den Verein.</p>${foot('sSaveBen')}</div>
       <div class="card" data-set="kalender" data-nodirty><h3>Kalender der Homepage</h3>
         <p class="muted s" style="margin-top:0">Hat eure Homepage einen Kalender zum Abonnieren, zeigt die Mitglieder-App seine Termine unter „Dienste › Termine“ und in „Für mich“. Clubwerk holt sie stündlich ab; gepflegt werden sie weiter auf der Homepage.</p>
         <div class="aw-grid" style="--c:1"><label class="f">Abo-Link des Kalenders<textarea id="icU" data-grow rows="1" inputmode="url" spellcheck="false" autocomplete="off" placeholder="z. B. webcal://dein-verein.de/?ical=1"></textarea></label></div>
@@ -799,7 +799,7 @@
     if (!c.hours) {   // Arbeitsstunden aus: Karten zu Soll, Abrechnung, Tablet-Stempeln und Befreiung sowie die Erinnerung an fehlende Stunden entfallen
       for (const k of ['soll', 'abrechnung', 'tablet', 'befreit']) { const k2 = $('main').querySelector(`[data-set="${k}"]`); if (k2) k2.remove(); }
       if ($('sRem')) $('sRem').closest('label').remove();
-      { const l = $('sEvR').closest('label'); l.classList.add('wall'); l.style.alignSelf = 'start'; }   // Häkchen allein in der Zeile, darunter Absagen und Kontakt nebeneinander
+      { const l = $('sEvR').closest('label'); l.classList.add('wall'); l.style.alignSelf = 'start'; }   // Häkchen allein in der Zeile, darunter Absagen und Ansprechpartner nebeneinander
     }
     GK.watch($('main'));
     // jede Karte schreibt nur ihre eigenen Felder; danach neu zeichnen
@@ -866,7 +866,7 @@
     { label: 'Abrechnung der Arbeitsstunden', page: 'aw-einstellungen', card: 'Abrechnung', feature: 'aw-stunden', words: 'Stundensatz fehlende Stunden Abrechnungsjahr Beitragsjahr Beitragslauf' },
     { label: 'Stunden am Tablet und in der App', page: 'aw-einstellungen', card: 'Tablet & App', feature: 'aw-stunden', words: 'runden Minuten sofort bestätigt melden Stempeln' },
     { label: 'Befreite Mitglieder (Dienste & Termine)', page: 'aw-einstellungen', card: 'Befreite Mitglieder', feature: 'aw-stunden', words: 'befreien Ausnahme Vorstand' },
-    { label: 'Erinnerungen und Absagen der Dienste & Termine', page: 'aw-einstellungen', card: 'Benachrichtigungen & Kontakt', words: 'Erinnerung E-Mail Vortag Absagen Kontakt Hinweis fehlende Stunden' },
+    { label: 'Erinnerungen und Absagen der Dienste & Termine', page: 'aw-einstellungen', card: 'Benachrichtigungen & Kontakt', words: 'Erinnerung E-Mail Vortag Absagen Kontakt Ansprechpartner Frist Hinweis fehlende Stunden' },
     { label: 'Kalender der Homepage (Abo-Link)', page: 'aw-einstellungen', card: 'Kalender der Homepage', words: 'webcal iCal ics Abo Homepage Kalender Termine Vereinskalender' },
     { label: 'Einstellungen der Dienste & Termine übertragen', page: 'aw-einstellungen', card: 'Einstellungen übertragen', kind: 'aktion', words: 'Export Import Datei' },
   ]);

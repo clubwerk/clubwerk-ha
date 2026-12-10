@@ -1,6 +1,6 @@
 {
  "hinweis": "Erzeugt von werkzeuge/verwaltung-index.js – nicht von Hand bearbeiten",
- "version": "2.29.1",
+ "version": "2.29.2",
  "varianten": [
   {
    "wenn": {},
@@ -232,7 +232,7 @@
        "label": "Erinnerungen und Absagen der Dienste & Termine",
        "page": "aw-einstellungen",
        "card": "Benachrichtigungen & Kontakt",
-       "words": "Erinnerung E-Mail Vortag Absagen Kontakt Hinweis fehlende Stunden"
+       "words": "Erinnerung E-Mail Vortag Absagen Kontakt Ansprechpartner Frist Hinweis fehlende Stunden"
       },
       {
        "label": "Kalender der Homepage (Abo-Link)",

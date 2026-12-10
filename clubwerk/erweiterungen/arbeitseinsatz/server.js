@@ -568,7 +568,7 @@ function activate(ctx) {
   });
 
   const SET_LABELS = { default_minutes: 'Minuten je Mitglied und Jahr', rate_cents: ['Stundensatz für fehlende Stunden', 'euro'], min_age: 'Ab Alter', max_age: 'Bis Alter', year_mode: 'Abrechnungsjahr',
-    start_year: 'Abrechnen ab Jahr', round: 'Am Tablet runden auf (Minuten)', remind_date: 'Erinnerung an fehlende Stunden', text: ['Hinweis für Mitglieder', 'text'], contact: 'Kontakt für kurzfristige Absagen', notify: 'Absagen per E-Mail an',
+    start_year: 'Abrechnen ab Jahr', round: 'Am Tablet runden auf (Minuten)', remind_date: 'Erinnerung an fehlende Stunden', text: ['Hinweis für Mitglieder', 'text'], contact: 'Ansprechpartner (Absagen, Fristen)', notify: 'Absagen per E-Mail an',
     pool_family: ['Familien gemeinsam zählen', 'bool'], exempt_passive: ['Passive und Ehrenmitglieder befreit', 'bool'], prorate: ['Bei Ein- oder Austritt anteilig', 'bool'], tablet_auto: ['Tablet-Stunden sofort bestätigt', 'bool'],
     hours: ['Arbeitsstunden nutzen', 'bool'], app_show: ['Stunden in der Mitglieder-App anzeigen', 'bool'], app_report: ['Stunden in der App melden', 'bool'], remind_events: ['Helfer am Vortag erinnern', 'bool'] };
   admin.put('/settings', P, (req, res) => {

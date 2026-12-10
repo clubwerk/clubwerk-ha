@@ -1,5 +1,12 @@
 # Änderungen
 
+## 2026.12.11
+
+### Behoben
+- Sicherheit: Eine Bibliothek zum Lesen von Excel-Dateien wurde aktualisiert.
+### Verbessert
+- Dienste & Termine: Das Feld „Kontakt für kurzfristige Absagen“ heißt jetzt „Ansprechpartner (Absagen, Fristen)“. Der Hinweis darunter nennt, wo er erscheint: bei kurzfristigen Absagen, bei abgelaufener Antwortfrist eines Termins und in der Erinnerung am Vortag. Ist keiner eingetragen, verweist Clubwerk allgemein auf den Verein.
+
 ## 2026.12.10
 
 ### Behoben

@@ -346,10 +346,10 @@ Anyone who is exempt does hours like everyone else (they are recorded) but has n
 - **Email reminder about missing hours on (DD.MM.):** on this day once a year an email goes to everyone who has not yet reached their target (to the main payer for families). Empty = off. Needs a mailbox and the Members module.
 - **Remind helpers by email the day before:** before every duty and work assignment, those signed up get a reminder, in addition to the notification on their phone.
 - **Send cancellations by email to:** anyone who removes themselves in the app triggers an email to these addresses (several separated by commas).
-- **Contact for short-notice cancellations:** name and number; shown in the app when removing oneself is no longer possible.
+- **Contact person (cancellations, deadlines):** name and number; shown in the app when removing oneself is no longer possible or the reply deadline of a date has passed, and in the reminder email the day before. If none is entered, Clubwerk refers to the club in general.
 - **Note for members (app and tablet):** a short text, e.g. “Every member from 12 years old does 4 hours a year.”
 
-Members can remove themselves in the app up to 24 hours before the start. After that the contact applies.
+Members can remove themselves in the app up to 24 hours before the start. After that the contact person applies.
 
 #### Homepage calendar
 
