@@ -4,6 +4,7 @@ Nach dem Hochladen eines Update-Pakets (Einstellungen → Update) zeigt Clubwerk
 
 | Version | Prüfsumme (Anzeige) | SHA-256 des Inhalts |
 |---|---|---|
+| 2026.12.12 | `db3e f0c2 01c9 ba49 9d88 88ff 8863 8716` | `db3ef0c201c9ba499d8888ff886387160748554889e30334806fe956ce66c06b` |
 | 2026.12.11 | `b8f5 f99e 5872 9bcd 80bc b692 5f2b 6d34` | `b8f5f99e58729bcd80bcb6925f2b6d343bc4b47305ec69e0fb0e6efbff9fe7e2` |
 | 2026.12.10 | `9ce3 7169 ba11 7f42 8788 bcb5 12ff 4d8b` | `9ce37169ba117f428788bcb512ff4d8b316de67b891b3b8663f149e245041d13` |
 | 2026.12.9 | `97d3 be8e 7c3f ed21 4db9 43e0 2178 3e7a` | `97d3be8e7c3fed214db943e021783e7a3f56a3e156883a9060b832d55bb10428` |

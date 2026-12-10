@@ -390,7 +390,7 @@ With **Report hours** the member reports date, duration and activity; the admin 
 
 #### Answering club dates
 
-If there are club dates, a **Dates** switch appears (with the number still unanswered). There people reply with **I’m coming** (the app asks “How many people are coming? (including you)”, plus a note) or **I’m not coming**. Changing is possible until the reply deadline. Members see the number of acceptances (unless the board has hidden it) and free places, no names.
+If there are club dates, a **Dates** switch appears (with the number still unanswered). There people reply with **I’m coming** (the app asks “How many people are coming? (including you)”, plus a note) or **I’m not coming**. Your own reply then appears in the card (“You’re coming with 3 people · bringing salad: pasta salad”); **Change reply** reopens the same window, and after a decline the button reads **Come after all**. Changing is possible until the reply deadline; after that the reply stays visible and changes go through the club. Members see the number of acceptances (unless the board has hidden it) and free places, no names.
 
 ![The dates in the app with “I’m coming” and “I’m not coming”.](bild: app=arbeitseinsatz; klick=[data-tab="termine"])
 
@@ -398,7 +398,7 @@ If the date has a list of **what to bring**, it is shown on the card: per item w
 
 ![What to bring on the card of a date.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; zeige=.ds-br)
 
-In the “I’m coming” window, choose an item under **I’ll bring (optional)** and write briefly under **What exactly?** what it will be. Full items cannot be chosen (“complete”). Until the reply deadline the item can be changed or deselected with “nothing”; with “I’m not coming” the entry is dropped.
+In the “I’m coming” (or “Change reply”) window, choose an item under **I’ll bring (optional)** and write briefly under **What exactly?** what it will be. Full items cannot be chosen (“complete”). Until the reply deadline the item can be changed or deselected with “nothing”; with “I’m not coming” the entry is dropped.
 
 ![Accepting with guests and what to bring.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; klick2=.ds-tm:has(.ds-br) [data-ans="ja"])
 

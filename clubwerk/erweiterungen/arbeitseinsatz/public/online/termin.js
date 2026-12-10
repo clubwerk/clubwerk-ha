@@ -36,14 +36,16 @@
   let d = null;
   function draw() {
     document.getElementById('club').textContent = d.club; document.title = `${d.title} – ${d.club}`;
-    const chip = d.answer === 'ja' ? '<span class="vh-chip g">du kommst</span>' : d.answer === 'nein' ? '<span class="vh-chip">du kommst nicht</span>' : d.can ? '<span class="vh-chip a">Antwort fehlt</span>' : '';
+    const chip = d.answer === 'ja' ? `<span class="vh-chip g">${d.persons > 1 ? esc(T('du kommst ({0} Personen)', [d.persons])) : 'du kommst'}</span>` : d.answer === 'nein' ? '<span class="vh-chip">du kommst nicht</span>' : d.can ? '<span class="vh-chip a">Antwort fehlt</span>' : '';
     const freeTxt = d.free == null ? '' : d.free === 0 ? 'ausgebucht' : d.free === 1 ? 'noch 1 Platz frei' : T('noch {0} Plätze frei', [d.free]);
     const count = [!d.persons_total ? '' : d.persons_total === 1 ? 'bisher 1 Person zugesagt' : T('bisher {0} Personen zugesagt', [d.persons_total]), freeTxt].filter(Boolean).join(' · ');
     const items = p => { const n = p.items.filter(Boolean), rest = p.items.length - n.length; return [n.join(', '), rest ? T(rest === 1 ? '1 ohne nähere Angabe' : '{0} ohne nähere Angabe', [rest]) : ''].filter(Boolean).join(' · '); };
     const bring = d.bring.length ? `<div class="tm-br"><h4>Mitbringliste</h4><div class="vh-rows">${d.bring.map(p => `<div><span class="vh-tx"><strong translate="no">${esc(p.label)}</strong>${p.items.length ? `<small translate="no">${esc(items(p))}</small>` : ''}</span>${p.taken >= p.need ? '<span class="vh-chip g">vollständig</span>' : `<span class="vh-chip a">${esc(T('noch {0} gesucht', [p.need - p.taken]))}</span>`}</div>`).join('')}</div></div>` : '';
     const when = `${d.start ? (d.end ? `${d.start}–${d.end}` : `ab ${d.start}`) : 'ganztags'}${d.place ? ' · ' : ''}`;
     const ans = pick || d.answer || null;
-    const form = !d.can ? `<p class="vh-lead">${esc(`Die Antwortfrist ist abgelaufen${d.answer ? '' : ' – du hast nicht geantwortet'}.`)} ${esc(`Änderungen bitte über ${d.contact || 'den Verein'}.`)}</p>`
+    const bp = d.my_bring ? d.bring.find(p => p.id === d.my_bring) : null;
+    const mineTxt = d.answer !== 'ja' ? '' : [d.persons === 1 ? T('Du kommst mit 1 Person') : T('Du kommst mit {0} Personen', [d.persons]), bp ? (d.my_bring_text ? T('bringst {0} mit: {1}', [bp.label, d.my_bring_text]) : T('bringst {0} mit', [bp.label])) : ''].filter(Boolean).join(' · ');
+    const form = !d.can ? `${mineTxt ? `<p class="vh-lead">${esc(mineTxt)}</p>` : ''}<p class="vh-lead">${esc(`Die Antwortfrist ist abgelaufen${d.answer ? '' : ' – du hast nicht geantwortet'}.`)} ${esc(`Änderungen bitte über ${d.contact || 'den Verein'}.`)}</p>`
       : `<div class="tm-ans"><button class="vh-btn sm${ans === 'ja' ? '' : ' sec'}" data-a="ja" aria-pressed="${ans === 'ja'}">Ich komme</button><button class="vh-btn sm${ans === 'nein' ? '' : ' sec'}" data-a="nein" aria-pressed="${ans === 'nein'}">Ich komme nicht</button></div>
         ${ans === 'ja' ? `<div class="tm-form"><label for="tmP">Wie viele Personen kommen? (mit dir)</label><input class="vh-input" id="tmP" type="number" inputmode="numeric" min="1" max="${d.max_persons}" value="${d.persons || 1}">
           ${d.bring.length ? `<label for="tmB">Ich bringe mit (freiwillig)</label><select class="vh-select" id="tmB"><option value="">nichts</option>${d.bring.map(p => { const full = p.taken >= p.need && p.id !== d.my_bring;

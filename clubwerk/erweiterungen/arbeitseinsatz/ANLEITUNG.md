@@ -390,7 +390,7 @@ Der Bereich heißt in der Leiste „Dienste“, die Überschrift „Dienste & Te
 
 #### Termine beantworten
 
-Gibt es Termine, erscheint der Umschalter **Termine** (mit der Zahl unbeantworteter). Dort antwortet man mit **Ich komme** (die App fragt: „Wie viele Personen kommen? (mit dir)“, dazu eine Anmerkung) oder **Ich komme nicht**. Ändern geht bis zur Antwortfrist. Mitglieder sehen die Zahl der Zusagen (wenn der Vorstand sie nicht ausgeblendet hat) und die freien Plätze, keine Namen.
+Gibt es Termine, erscheint der Umschalter **Termine** (mit der Zahl unbeantworteter). Dort antwortet man mit **Ich komme** (die App fragt: „Wie viele Personen kommen? (mit dir)“, dazu eine Anmerkung) oder **Ich komme nicht**. Die eigene Zusage steht danach in der Karte („Du kommst mit 3 Personen · bringst Salat mit: Nudelsalat“); mit **Zusage ändern** öffnet sich dasselbe Fenster noch einmal, nach einer Absage heißt der Knopf **Doch kommen**. Ändern geht bis zur Antwortfrist; danach bleibt die Zusage sichtbar, Änderungen laufen über den Verein. Mitglieder sehen die Zahl der Zusagen (wenn der Vorstand sie nicht ausgeblendet hat) und die freien Plätze, keine Namen.
 
 ![Die Termine in der App mit „Ich komme“ und „Ich komme nicht“.](bild: app=arbeitseinsatz; klick=[data-tab="termine"])
 
@@ -398,7 +398,7 @@ Hat der Termin eine **Mitbringliste**, steht sie auf der Karte: je Posten, was s
 
 ![Die Mitbringliste auf der Karte eines Termins.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; zeige=.ds-br)
 
-Im Fenster „Ich komme“ wählt man unter **Ich bringe mit (freiwillig)** einen Posten und schreibt bei **Was genau?** kurz, was es wird. Volle Posten sind nicht wählbar („vollständig“). Bis zur Antwortfrist lässt sich der Posten ändern oder mit „nichts“ abwählen; bei „Ich komme nicht“ fällt der Eintrag weg.
+Im Fenster „Ich komme“ (bzw. „Zusage ändern“) wählt man unter **Ich bringe mit (freiwillig)** einen Posten und schreibt bei **Was genau?** kurz, was es wird. Volle Posten sind nicht wählbar („vollständig“). Bis zur Antwortfrist lässt sich der Posten ändern oder mit „nichts“ abwählen; bei „Ich komme nicht“ fällt der Eintrag weg.
 
 ![Zusagen mit Begleitpersonen und Mitbringliste.](bild: app=arbeitseinsatz; klick=[data-tab="termine"]; klick2=.ds-tm:has(.ds-br) [data-ans="ja"])
 

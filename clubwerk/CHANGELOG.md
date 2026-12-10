@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2026.12.12
+
+### Verbessert
+- Dienste & Termine (Mitglieder-App): Bei einem Termin steht die eigene Zusage jetzt in der Karte (z. B. „Du kommst mit 3 Personen · bringst Salat mit: Nudelsalat“), auch nach Ablauf der Antwortfrist. Der Knopf „Zusage ändern“ öffnet das Fenster mit Personen, Mitbringliste und Anmerkung; nach einer Absage heißt er „Doch kommen“. Die Antwortseite aus der E-Mail zeigt die Personenzahl ebenfalls und nennt nach Fristende die eigene Zusage.
+
 ## 2026.12.11
 
 ### Behoben

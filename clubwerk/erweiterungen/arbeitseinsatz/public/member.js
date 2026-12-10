@@ -105,11 +105,15 @@
         /* Mitbringliste ohne Namen: je Posten, was schon kommt, und wie viele noch gesucht sind – Doppeltes fällt so auf */
         const items = p => { const named = p.items.filter(Boolean), rest = p.items.length - named.length; return [named.join(', '), rest ? T(rest === 1 ? '1 ohne nähere Angabe' : '{0} ohne nähere Angabe', [rest]) : ''].filter(Boolean).join(' · '); };
         const bring = t.bring && t.bring.length ? `<div class="ds-br"><h4>Mitbringliste</h4><div class="vh-rows">${t.bring.map(p => `<div><span class="vh-tx"><strong translate="no">${esc(p.label)}</strong>${p.items.length ? `<small translate="no">${esc(items(p))}</small>` : ''}</span>${p.taken >= p.need ? '<span class="vh-chip g">vollständig</span>' : `<span class="vh-chip a">${esc(`noch ${p.need - p.taken} gesucht`)}</span>`}</div>`).join('')}</div></div>` : '';
+        /* Eigene Zusage sichtbar (auch nach Fristende): Personenzahl und gewählter Posten der Mitbringliste – nur, was gesetzt ist */
+        const bp = t.my_bring && t.bring ? t.bring.find(p => p.id === t.my_bring) : null;
+        const mineTxt = t.answer !== 'ja' ? '' : [t.persons === 1 ? T('Du kommst mit 1 Person') : T('Du kommst mit {0} Personen', [t.persons]), bp ? (t.my_bring_text ? T('bringst {0} mit: {1}', [bp.label, t.my_bring_text]) : T('bringst {0} mit', [bp.label])) : ''].filter(Boolean).join(' · ');
         return `<div class="vh-card ds-tm"><h3><span translate="no">${esc(t.title)}</span>${chip}</h3>
           <div class="ds-sh" style="border-top:0;padding:2px 0 0"><span class="vh-date"><b>${t.date.slice(8, 10)}.${t.date.slice(5, 7)}.</b><span>${wd(t.date)}</span></span>
             <div style="min-width:0"><strong>${esc(`${wd(t.date, true)}, ${deD(t.date)}`)}</strong><small>${esc([when(t), t.place].filter(Boolean).join(' · '))}</small>${t.note ? `<small translate="no">${esc(t.note)}</small>` : ''}</div><span></span></div>
           ${count ? `<p class="vh-lead">${esc(count)}</p>` : ''}${bring}
-          ${t.can ? `${t.deadline ? `<p class="vh-lead">Antwort bis ${deD(t.deadline)}</p>` : ''}<div class="ds-ans"><button class="vh-btn sm${t.answer === 'ja' ? '' : ' sec'}" data-t="${t.id}" data-ans="ja">${t.answer === 'ja' ? 'Ich komme ✓' : 'Ich komme'}</button><button class="vh-btn sm${t.answer === 'nein' ? '' : ' sec'}" data-t="${t.id}" data-ans="nein">${t.answer === 'nein' ? 'Ich komme nicht ✓' : 'Ich komme nicht'}</button></div>`
+          ${mineTxt ? `<p class="vh-lead ds-mine">${esc(mineTxt)}</p>` : ''}
+          ${t.can ? `${t.deadline ? `<p class="vh-lead">Antwort bis ${deD(t.deadline)}</p>` : ''}<div class="ds-ans"><button class="vh-btn sm${t.answer === 'ja' ? '' : ' sec'}" data-t="${t.id}" data-ans="ja">${t.answer === 'ja' ? 'Zusage ändern' : t.answer === 'nein' ? 'Doch kommen' : 'Ich komme'}</button><button class="vh-btn sm${t.answer === 'nein' ? '' : ' sec'}" data-t="${t.id}" data-ans="nein">${t.answer === 'nein' ? 'Ich komme nicht ✓' : 'Ich komme nicht'}</button></div>`
             : `<p class="vh-lead">Die Antwortfrist ist abgelaufen${t.answer ? '' : ' – du hast nicht geantwortet'}. Änderungen bitte über ${d_contact ? esc(d_contact) : 'den Verein'}.</p>`}
           ${t.ics ? `<div class="ds-ans" style="grid-template-columns:1fr"><a class="vh-btn sm sec" href="${esc(t.ics)}">In den Kalender</a></div>` : ''}</div>`;
       }
@@ -144,13 +148,13 @@
       function answer(t, a) {
         if (a === 'nein') return post(t, { event_id: t.id, answer: 'nein', note: t.my_note }, 'Abgesagt – danke für die Antwort.');
         const sh = sheet();
-        sh.innerHTML = `<div class="vh-box"><h2>Ich komme</h2><p><span translate="no">${esc(t.title)}</span> · ${wd(t.date, true)}, ${deD(t.date)}</p>
+        sh.innerHTML = `<div class="vh-box"><h2>${t.answer === 'ja' ? 'Zusage ändern' : 'Ich komme'}</h2><p><span translate="no">${esc(t.title)}</span> · ${wd(t.date, true)}, ${deD(t.date)}</p>
           <label>Wie viele Personen kommen? (mit dir)</label><input class="vh-input" id="dsP" type="number" inputmode="numeric" min="1" max="10" value="${t.persons || 1}">
           ${t.bring && t.bring.length ? `<label for="dsB">Ich bringe mit (freiwillig)</label><select class="vh-select" id="dsB"><option value="">nichts</option>${t.bring.map(p => { const full = p.taken >= p.need && p.id !== t.my_bring;
             return `<option value="${p.id}" ${p.id === t.my_bring ? 'selected' : ''} ${full ? 'disabled' : 'translate="no"'}>${esc(full ? T('{0} (vollständig)', [p.label]) : p.label)}</option>`; }).join('')}</select>
           <div id="dsBW"><label for="dsBT">Was genau? (freiwillig)</label><textarea class="vh-input ds-grow" id="dsBT" rows="1" maxlength="60" placeholder="z. B. Nudelsalat">${esc(t.my_bring_text)}</textarea></div>` : ''}
           <label>Anmerkung (freiwillig)</label><input class="vh-input" id="dsN" maxlength="100" value="${esc(t.my_note)}" placeholder="z. B. Vegetarier dabei"><div class="vh-err" id="dsE"></div>
-          <div class="vh-row"><button class="no" id="dsNo">Abbrechen</button><button class="ok" id="dsOk">Zusagen</button></div></div>`;
+          <div class="vh-row"><button class="no" id="dsNo">Abbrechen</button><button class="ok" id="dsOk">${t.answer === 'ja' ? 'Speichern' : 'Zusagen'}</button></div></div>`;
         sh.classList.add('show');
         sh.querySelector('#dsNo').onclick = close;
         const bs = sh.querySelector('#dsB'), bw = sh.querySelector('#dsBW');
