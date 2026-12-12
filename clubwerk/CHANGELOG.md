@@ -1,5 +1,11 @@
 # Änderungen
 
+## 2026.12.13
+
+### Verbessert
+- Verkauf am Tablet: Der Knopf „Anderes Mitglied“ auf der Buchungsseite heißt jetzt „Zurück zur Übersicht“. Er führt wie bisher zurück zur Startseite mit den Namen.
+- Verkauf am Tablet: Reicht auf der Buchungsseite der Platz nicht für Name und alle Knöpfe, stehen die Knöpfe jetzt in einer eigenen Zeile, statt den Namen zusammenzudrücken.
+
 ## 2026.12.12
 
 ### Verbessert

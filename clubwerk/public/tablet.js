@@ -100,7 +100,7 @@
       return;
     }
     // Unveränderte Daten nicht neu zeichnen: Der Neuaufbau aller Kacheln (samt Fotos) ließ die Startseite nach „Abbrechen“,
-    // „Anderes Mitglied“ und alle 60 s sichtbar flackern
+    // „Zurück zur Übersicht“ und alle 60 s sichtbar flackern
     const json = JSON.stringify(next);
     state = next;
     if (json === stateJson) return;
@@ -467,7 +467,7 @@
     $('whoName').textContent = isTab ? 'Deckel: ' + s.tab.name : isEvent ? 'Barverkauf · ' + s.event.name
       : isGuest ? (s.guest.memberId ? lastFirst(s.guest.name) : s.guest.name)
       : person(s.member.kind) ? lastFirst(s.member.name) : s.member.name;
-    $('cancelBtn').textContent = isTab || isEvent ? 'Zurück' : 'Anderes Mitglied';
+    $('cancelBtn').textContent = isTab || isEvent ? 'Zurück' : 'Zurück zur Übersicht';
     const whoN = isEvent ? s.event.name : isTab ? s.tab.name : isGuest ? s.guest.name : s.member.name;
     $('whoAv').innerHTML = isEvent ? '€' : initials(whoN);
     const note = $('whoNote');
