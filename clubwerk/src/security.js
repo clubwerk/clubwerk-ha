@@ -223,6 +223,15 @@ function limiter({ per = 5, baseMs = 5 * 60000, maxMs = 24 * 3600000, size = 200
     soft(key) { const f = m.get(key); if (f) f.n = 0; },
   };
 }
+/** Schlüssel für Bremsen je Absender: über den Tunnel zählt bei IPv6 das ganze /64-Netz als ein Absender – ein Anschluss bekommt
+ *  so viele Adressen, dass eine Bremse je einzelner Adresse wirkungslos wäre. Im Vereinsnetz bleibt es bei der einzelnen Adresse
+ *  (dort teilen sich alle Geräte ein /64). */
+function senderKey(req) {
+  const ip = normIp(req && req.ip);
+  if (!req || !req.viaTunnel || !ip.includes(':')) return ip || '?';
+  const p = v6Prefix64(ip);
+  return p ? `${p}::/64` : ip;
+}
 /** Kontingent je Schlüssel und Zeitfenster (z. B. 20 E-Mails je Mitglied und Stunde): take(key, n) → true, wenn n noch ins Fenster passt.
  *  Anders als limiter() ohne Sperr-Eskalation – nach Ablauf des Fensters zählt es einfach von vorn. Begrenzte Größe wie limiter(). */
 function budget({ max = 20, windowMs = 3600000, size = 2000 } = {}) {
@@ -387,4 +396,4 @@ const nodeOutdated = (v = process.version) => {
   return false;
 };
 module.exports = { musterMail, setModules: fn => { modulesRef = fn; }, catalog, clean, recipients, extraAddresses, digest, listAlerts, done, openCounts, purgeCount, purge, ofMember, forgetMember,
-  noEncodedBody, nodeOutdated, normIp, notPublic, privateSource, lanSource, lanOnly, noTunnel, compress, securityAlert, limiter, budget, hardenHeaders, hostGuard, hostAllowed, resetHostCache };
+  noEncodedBody, nodeOutdated, normIp, senderKey, notPublic, privateSource, lanSource, lanOnly, noTunnel, compress, securityAlert, limiter, budget, hardenHeaders, hostGuard, hostAllowed, resetHostCache };

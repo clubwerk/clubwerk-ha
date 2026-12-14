@@ -68,13 +68,17 @@ CREATE TABLE IF NOT EXISTS mg_also (report_id INTEGER NOT NULL, member_id INTEGE
 
   /* ---------- Fotos ---------- */
   const fileOk = f => /^[0-9]+-[a-f0-9]{12}(-t)?\.jpg$/.test(f);
-  function jpeg(dataUrl, max) {
+  function jpeg(dataUrl, max, side) {
     const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
     if (!m) throw new Error('Bitte ein Foto (JPEG) wählen.');
     const buf = Buffer.from(m[1], 'base64');
     if (buf.length < 200 || buf.length > max) throw new Error('Das Foto ist zu groß.');
     // echte JPEG-Datei: Anfang FF D8 FF, Ende FF D9 – nicht nur die Angabe im Kopf
     if (buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff || buf[buf.length - 2] !== 0xff || buf[buf.length - 1] !== 0xd9) throw new Error('Das ist kein gültiges JPEG-Bild.');
+    // Maße im Bildkopf (das Handy verkleinert auf 1600 bzw. 320 px): ein winziges JPEG mit riesigen Maßen legte sonst Verwaltung und Handys lahm
+    const dim = ctx.require('./util').jpegMasse(buf);
+    if (!dim || !dim.w || !dim.h) throw new Error('Das ist kein gültiges JPEG-Bild.');   // Maße nicht lesbar: ein Decoder fände sie vielleicht doch
+    if (dim.w > side || dim.h > side) throw new Error('Das Foto ist zu groß.');
     return buf;
   }
   function dropFiles(reportIds) {
@@ -149,7 +153,7 @@ CREATE TABLE IF NOT EXISTS mg_also (report_id INTEGER NOT NULL, member_id INTEGE
     if (!r) throw Object.assign(new Error('Meldung nicht gefunden.'), { code: 404 });
     if (r.status !== 'neu' || Date.parse(r.created_at.replace(' ', 'T')) < Date.now() - 3600000) throw new Error('Fotos lassen sich nur direkt beim Melden anhängen.');
     if (db.prepare('SELECT COUNT(*) n FROM mg_photo WHERE report_id = ?').get(r.id).n >= MAX_PHOTOS) throw new Error(`Höchstens ${MAX_PHOTOS} Fotos je Meldung.`);
-    const full = jpeg(b.data, PHOTO_MAX), small = jpeg(b.thumb, THUMB_MAX);
+    const full = jpeg(b.data, PHOTO_MAX, 2048), small = jpeg(b.thumb, THUMB_MAX, 640);
     fs.mkdirSync(DIR, { recursive: true });
     const base = `${r.id}-${crypto.randomBytes(6).toString('hex')}`;
     vault.writeFile(path.join(DIR, base + '.jpg'), full);   // verschlüsselt, wenn der Tresor eingeschaltet ist
@@ -165,10 +169,14 @@ CREATE TABLE IF NOT EXISTS mg_also (report_id INTEGER NOT NULL, member_id INTEGE
       mine: r.member_id === memberId, confirmed: Boolean(db.prepare('SELECT 1 FROM mg_also WHERE report_id = ? AND member_id = ?').get(r.id, memberId)) }));
   }
   /** „Ja, das ist es“: bei der vorhandenen Meldung „auch gemeldet“ hochzählen (je Mitglied einmal) */
-  function confirm(memberId, reportId, source) {
+  function confirm(memberId, reportId, source, b = {}) {
     const r = db.prepare("SELECT * FROM mg_report WHERE id = ? AND status IN ('neu','arbeit')").get(int(reportId));
     if (!r) throw Object.assign(new Error('Diese Meldung ist schon erledigt.'), { code: 404 });
     if (r.member_id === memberId) return { ok: true, also: alsoCount(r.id), own: true };
+    // nur eine Meldung, die „Ist es das?“ zum eingegebenen Ort gezeigt hat (wie similar) – sonst ließen sich über hochgezählte Nummern
+    // fremde Meldungen (auch mit Freitext-Ort) samt allen Fotos und der Antwort des Vereins abonnieren
+    let place = ''; try { place = placeOf(b); } catch (e) { /* kein Ort: wie „nicht gefunden“ */ }
+    if (place.toLowerCase() !== String(r.place).toLowerCase()) throw Object.assign(new Error('Diese Meldung ist schon erledigt.'), { code: 404 });
     const added = db.prepare('INSERT OR IGNORE INTO mg_also(report_id, member_id) VALUES (?,?)').run(r.id, memberId).changes;
     if (added) audit(source, 'Mängel: auch gemeldet', r.place);
     return { ok: true, also: alsoCount(r.id) };
@@ -187,10 +195,11 @@ CREATE TABLE IF NOT EXISTS mg_also (report_id INTEGER NOT NULL, member_id INTEGE
   const M = ctx.member;
   const appBurst = ctx.rateLimitKey('mgapp', 40, 10 * 60000, req => String(req.member.id));
   M.get('/orte', (req, res) => res.json({ places: places() }));
-  M.post('/aehnlich', send(req => ({ list: similar(req.member.id, req.body || {}) })));
+  const simBurst = ctx.rateLimitKey('mgsim', 60, 10 * 60000, req => String(req.member.id));   // bis zu 30 Abfragen je Aufruf – gebremst wie das Melden
+  M.post('/aehnlich', simBurst, send(req => ({ list: similar(req.member.id, req.body || {}) })));
   M.post('/melden', appBurst, send(req => createReport(req.member.id, req.body || {}, 'app')));
   M.post('/meldung/:id/foto', appBurst, send(req => addPhoto(req.member.id, req.params.id, req.body || {})));
-  M.post('/meldung/:id/auch', appBurst, send(req => confirm(req.member.id, req.params.id, 'app')));
+  M.post('/meldung/:id/auch', appBurst, send(req => confirm(req.member.id, req.params.id, 'app', req.body || {})));
   M.get('/meine', (req, res) => {
     const id = req.member.id;
     const rows = db.prepare(`SELECT * FROM mg_report WHERE member_id = ? OR id IN (SELECT report_id FROM mg_also WHERE member_id = ?) ORDER BY created_at DESC, id DESC LIMIT 50`).all(id, id);
@@ -214,7 +223,7 @@ CREATE TABLE IF NOT EXISTS mg_also (report_id INTEGER NOT NULL, member_id INTEGE
   T.post('/aehnlich', send(req => ({ list: similar(tabletMember(req.body || {}), req.body || {}) })));
   T.post('/melden', tabBurst, send(req => createReport(tabletMember(req.body || {}), req.body || {}, 'tablet')));
   T.post('/foto', tabBurst, send(req => addPhoto(tabletMember(req.body || {}), (req.body || {}).report_id, req.body || {})));
-  T.post('/auch', tabBurst, send(req => confirm(tabletMember(req.body || {}), (req.body || {}).report_id, 'tablet')));
+  T.post('/auch', tabBurst, send(req => confirm(tabletMember(req.body || {}), (req.body || {}).report_id, 'tablet', req.body || {})));
   // am Tablet nur das erste Foto offener Meldungen (Vorschau für „Ist es das?“) – hinter dem Tablet-Passwort
   T.get('/foto/:id', (req, res) => { const ph = photoRow(req.params.id); const r = ph && db.prepare('SELECT status FROM mg_report WHERE id = ?').get(ph.report_id);
     if (!r || !OPEN.includes(r.status) || firstPhoto(ph.report_id) !== ph.id) return res.status(404).end(); sendPhoto(res, ph, true); });

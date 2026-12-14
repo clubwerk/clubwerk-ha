@@ -43,6 +43,10 @@ function save(id, dataUrl, use, who) {
   const buf = Buffer.from(m[1], 'base64');
   if (buf.length < 500 || buf.length > MAX) throw new Error('Das Bild ist zu groß.');
   if (buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff || buf[buf.length - 2] !== 0xff || buf[buf.length - 1] !== 0xd9) throw new Error('Das ist kein gültiges JPEG-Bild.');
+  // Maße im Bildkopf: die App verkleinert auf 400 × 400 – ein winziges JPEG mit riesigen Maßen legte sonst die Handys der anderen lahm (Platzbuchung, Tablet)
+  const dim = require('./util').jpegMasse(buf);
+  if (!dim || !dim.w || !dim.h) throw new Error('Das ist kein gültiges JPEG-Bild.');   // Maße nicht lesbar: ein Decoder fände sie vielleicht doch
+  if (dim.w > 1024 || dim.h > 1024) throw new Error('Das Bild ist zu groß.');
   fs.mkdirSync(DIR, { recursive: true });
   const name = `${r.id}-${crypto.randomBytes(6).toString('hex')}.jpg`;
   require('./vault').writeFile(path.join(DIR, name), buf);   // verschlüsselt, wenn der Tresor eingeschaltet ist

@@ -475,13 +475,9 @@ CREATE INDEX IF NOT EXISTS ix_tu_ftmatch ON tu_ftmatch(ft_id);
   const sperre = Pl.sperre({ table: 'tu_ft', row: ftRow, courts: courtsOf, suggest: lockSuggest, sync: syncLocks, offen: ft => notFinished(ft) });
 
   /* ---------- Code der Turnierleitung (Tablet) ---------- */
-  const hashCode = (code, salt = crypto.randomBytes(16).toString('hex')) => `${salt}:${crypto.scryptSync(String(code), salt, 32).toString('hex')}`;
-  const codeOk = (ft, code) => {
-    if (!ft.code_hash || !/^\d{4,6}$/.test(String(code || ''))) return false;
-    const [salt, h] = ft.code_hash.split(':');
-    const x = Buffer.from(hashCode(code, salt).split(':')[1], 'hex'), y = Buffer.from(h, 'hex');
-    return x.length === y.length && crypto.timingSafeEqual(x, y);
-  };
+  /* Code der Turnierleitung: gesalzen mit auth.hashSecret (asynchron im Thread-Pool – scryptSync hielt bei jeder Eingabe den Server an).
+     Gleiches Format wie bisher („salt:hex“, scrypt mit 32 Byte), ältere Codes gelten also weiter. */
+  const codeOk = (ft, code) => (ft.code_hash && /^\d{4,6}$/.test(String(code || '')) ? ctx.auth.verifySecret(String(code), ft.code_hash) : Promise.resolve(false));
 
   /* ---------- Spielerdaten nach der Frist löschen (Mannschaftsnamen und Ergebnisse bleiben) ---------- */
   function purge() {
@@ -786,7 +782,7 @@ CREATE INDEX IF NOT EXISTS ix_tu_ftmatch ON tu_ftmatch(ft_id);
     if (code === '') { db.prepare('UPDATE tu_ft SET code_hash = NULL WHERE id = ?').run(ft.id); audit(req.user, 'Turniere: Code der Turnierleitung entfernt', ft.name); return { ok: true }; }
     if (!/^\d{4,6}$/.test(code)) throw err('Bitte 4 bis 6 Ziffern.');
     if (/^(\d)\1+$/.test(code) || '01234567890'.includes(code) || '98765432109'.includes(code)) throw err('Bitte keine einfache Folge wie 1234 oder 1111.');
-    db.prepare('UPDATE tu_ft SET code_hash = ? WHERE id = ?').run(hashCode(code), ft.id); codeFails.ok(ft.id);   // neuer Code: Sperre aufheben
+    db.prepare('UPDATE tu_ft SET code_hash = ? WHERE id = ?').run(await ctx.auth.hashSecret(code), ft.id); codeFails.ok(ft.id);   // neuer Code: Sperre aufheben
     audit(req.user, 'Turniere: Code der Turnierleitung festgelegt', ft.name);
     return { ok: true };
   }));
@@ -822,11 +818,12 @@ CREATE INDEX IF NOT EXISTS ix_tu_ftmatch ON tu_ftmatch(ft_id);
   // Sperre je Turnier zusätzlich zur Bremse je Absender: Nach 10 falschen Codes ist der Code für dieses Turnier 15 Min. gesperrt (danach länger),
   // egal von welchem Gerät – sonst ließe sich der 4-stellige Code von mehreren Geräten im WLAN durchprobieren
   const codeFails = ctx.require('./security').limiter({ per: 10, baseMs: 15 * 60000 });
-  const leitung = (ft, b) => {
-    if (!ft.code_hash) throw err('Für dieses Turnier ist kein Code der Turnierleitung festgelegt (Verwaltung › Turnierplaner › Einstellungen).', 403);
+  // asynchron (scrypt) und je Turnier nacheinander: die Sperre wird erst in der Reihe gelesen (wie lk.js)
+  const leitung = (ft, b) => (ft.code_hash ? ctx.auth.nacheinander('tuft:' + ft.id, () => leitungJetzt(ft, b)) : Promise.reject(err('Für dieses Turnier ist kein Code der Turnierleitung festgelegt (Verwaltung › Turnierplaner › Einstellungen).', 403)));
+  const leitungJetzt = async (ft, b) => {
     const wait = codeFails.blocked(ft.id);
     if (wait) throw err(`Zu viele falsche Codes – die Eingabe ist für ${wait} Min. gesperrt. In der Verwaltung lässt sich der Code neu festlegen.`, 429);
-    if (!codeOk(ft, (b || {}).code)) {
+    if (!(await codeOk(ft, (b || {}).code))) {
       const f = codeFails.fail(ft.id);
       if (f.locked) { audit(null, 'Turniere: Code der Turnierleitung gesperrt', `${ft.name}: 10 falsche Codes`); ctx.securityAlert('code', `Turnierplaner „${ft.name}“: 10-mal ein falscher Code der Turnierleitung – die Eingabe ist für ${f.minutes} Minuten gesperrt.`, { key: ft.id }); }
       throw err(f.locked ? `Der Code stimmt nicht – die Eingabe ist jetzt für ${f.minutes} Min. gesperrt.` : 'Der Code stimmt nicht.', f.locked ? 429 : 403);
@@ -850,12 +847,13 @@ CREATE INDEX IF NOT EXISTS ix_tu_ftmatch ON tu_ftmatch(ft_id);
       teams: L.teams.map(t => ({ id: t.id, name: t.name, group: t.grp != null ? F.groupLabel(t.grp) : null })) };
   }
   TB.get('/ft/heute', send(async () => ({ list: todays().map(ft => ({ ...publicView(ft), code: Boolean(ft.code_hash) })) })));
-  TB.post('/ft/:id/pruefen', codeLimit, send(async req => { leitung(tabletFt(req.params.id), req.body); return { ok: true }; }));
+  TB.post('/ft/:id/pruefen', codeLimit, send(async req => { await leitung(tabletFt(req.params.id), req.body); return { ok: true }; }));
   const tabletMatch = id => { const m = matchOr404(id); tabletFt(m.ft_id); return m; };
-  TB.post('/ft/spiel/:mid/ergebnis', codeLimit, send(async req => { const m = tabletMatch(req.params.mid); const by = leitung(ftRow(m.ft_id), req.body); return saveResult(m, req.body || {}, { by, admin: false }); }));
-  TB.post('/ft/spiel/:mid/start', codeLimit, send(async req => { const m = tabletMatch(req.params.mid); const by = leitung(ftRow(m.ft_id), req.body); return startMatch(m, by); }));
-  TB.post('/ft/:id/starten', codeLimit, send(async req => { const ft = tabletFt(req.params.id); const by = leitung(ft, req.body); return { ok: true, started: startNext(ft, by) }; }));
-  TB.post('/ft/:id/nachruecken', codeLimit, send(async req => { const ft = tabletFt(req.params.id); const by = leitung(ft, req.body); return { ok: true, moved: moveUp(ft, by) }; }));
+  // nach dem Warten auf die Code-Prüfung (scrypt, nacheinander) Turnier und Spiel frisch lesen – inzwischen kann es beendet sein
+  TB.post('/ft/spiel/:mid/ergebnis', codeLimit, send(async req => { const by = await leitung(ftRow(tabletMatch(req.params.mid).ft_id), req.body); const m = tabletMatch(req.params.mid); return saveResult(m, req.body || {}, { by, admin: false }); }));
+  TB.post('/ft/spiel/:mid/start', codeLimit, send(async req => { const by = await leitung(ftRow(tabletMatch(req.params.mid).ft_id), req.body); return startMatch(tabletMatch(req.params.mid), by); }));
+  TB.post('/ft/:id/starten', codeLimit, send(async req => { const by = await leitung(tabletFt(req.params.id), req.body); return { ok: true, started: startNext(tabletFt(req.params.id), by) }; }));
+  TB.post('/ft/:id/nachruecken', codeLimit, send(async req => { const by = await leitung(tabletFt(req.params.id), req.body); return { ok: true, moved: moveUp(tabletFt(req.params.id), by) }; }));
 
   /* ================================================================= Monitor ohne Anmeldung (/api/p/turniere/ft/<schlüssel>) – nur lesend */
   /** Der Link gilt bis eine Woche nach dem Turniertag; „Monitor-Link erneuern“ macht ihn sofort ungültig */

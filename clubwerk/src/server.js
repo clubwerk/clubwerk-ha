@@ -138,7 +138,7 @@ function rateLimitKey(key, max, windowMs, keyFn) {
   };
 }
 /** Bremse je Absenderadresse (req.ip – hinter dem Ingress-Proxy bzw. Proxy-Add-on die echte Adresse, siehe trust proxy) */
-const rateLimit = (key, max, windowMs) => rateLimitKey(key, max, windowMs, req => req.ip || '?');
+const rateLimit = (key, max, windowMs) => rateLimitKey(key, max, windowMs, req => require('./security').senderKey(req));   // über den Tunnel: IPv6 je /64
 
 /* „Demo“-Knopf je Modul: abgeschottete Demo-Kopie unter …/demo/ (src/demokopie.js) – vor express.json, der Inhalt geht roh weiter */
 const demokopie = require('./demokopie');

@@ -13,11 +13,14 @@ const TOP = 40, BOTTOM = PH - 64, FOOT = PH - 38;  // Inhalt endet über der Fu�
 const INK = '#1b1f24', MUTED = '#6b7280', SOFT = '#9aa1ab', LINE = '#d5d9df', FAINT = '#f3f4f6';
 const DEFAULT_COLOR = '#1f6b3a';
 
-const { euroText: euro, imageType } = require('./util');   // Cent → „1.234,56 €“ (im PDF immer deutsches Format)
+const { euroText: euro, imageType, pngHeil } = require('./util');   // Cent → „1.234,56 €“ (im PDF immer deutsches Format)
 const fmtIban = v => String(v || '').replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
 const mix = (hex, t) => '#' + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).map(v => Math.round(v + (255 - v) * t).toString(16).padStart(2, '0')).join('');
-const imgFromData = d => { const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(d || '')); return m ? Buffer.from(m[1], 'base64') : null; };
-const isImg = b => Buffer.isBuffer(b) && b.length > 100 && ['png', 'jpg'].includes(imageType(b));
+/* Unterschrift (PNG als data-URL) für den PDF-Bau – nur ein ganz lesbares Bild (util.pngHeil): auch schon gespeicherte, kaputte Bilder
+   dürfen den Server nicht beenden (png-js wirft Fehler beim Entpacken außerhalb jedes try/catch) */
+const imgFromData = d => { const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(d || '')); const b = m ? Buffer.from(m[1], 'base64') : null; return b && pngHeil(b, 1200) ? b : null; };
+/* Logo/Stempel: JPEG oder ein ganz lesbares PNG (pngHeil, bis 4096 px) – ein beschädigtes PNG beendete sonst Clubwerk beim PDF-Bau */
+const isImg = b => Buffer.isBuffer(b) && b.length > 100 && (imageType(b) === 'jpg' || (imageType(b) === 'png' && pngHeil(b, 4096)));
 
 /** Dokument fertig schreiben lassen: Promise mit dem ganzen PDF (vor doc.end() aufrufen) */
 function collect(doc) {

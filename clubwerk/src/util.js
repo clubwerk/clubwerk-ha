@@ -93,11 +93,54 @@ const endDot = s => { const t = String(s == null ? '' : s).replace(/\s+$/, ''); 
  *  mit riesigen Maßen ließe sonst beim PDF-Bau Gigabytes an Speicher reservieren und den Server blockieren. */
 const sigOk = s => {
   if (typeof s !== 'string' || s.length >= 280000 || !/^data:image\/png;base64,[A-Za-z0-9+/=]{400,}$/.test(s)) return false;
-  const h = Buffer.from(s.slice(22, 22 + 44), 'base64');
-  if (h.length < 24 || h.readUInt32BE(0) !== 0x89504e47 || h.toString('latin1', 12, 16) !== 'IHDR') return false;
-  const w = h.readUInt32BE(16), ht = h.readUInt32BE(20);
-  return w > 0 && ht > 0 && w <= 1200 && ht <= 1200;
+  return pngHeil(Buffer.from(s.slice(22), 'base64'), 1200);
 };
+/** PNG ganz prüfen, so wie es der PDF-Bau liest (pdfkit → png-js): Blöcke mit Prüfsumme, Bildkopf (8 Bit, nicht verschachtelt,
+ *  höchstens max × max), Bilddaten vollständig entpackbar (mit Größengrenze) und genau so lang wie der Kopf verspricht, jede Zeile mit
+ *  gültigem Filter. png-js entpackt asynchron und wirft Fehler im Rückruf – kein try/catch fängt sie, Clubwerk beendet sich
+ *  (uncaughtException). Deshalb darf nur ein Bild in einen PDF-Bau, das hier ohne Fehler durchläuft. */
+/** Maße eines JPEG aus dem ersten SOF-Block (Blöcke der Reihe nach wie ein Decoder) → { w, h } oder null (abgeschnitten, kein SOF).
+ *  Für Bilder, die andere Geräte anzeigen: ein kleines JPEG mit riesigen Maßen im Kopf ließe dort Gigabytes reservieren. */
+function jpegMasse(b) {
+  try {
+    for (let i = 2; i + 9 < b.length;) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+      if (m === 0xd8 || m === 0x01 || m === 0xff || (m >= 0xd0 && m <= 0xd7)) { i += m === 0xff ? 1 : 2; continue; }
+      i += 2 + b.readUInt16BE(i + 2);
+    }
+  } catch (e) { return null; }   // abgeschnittene Datei: keine Maße
+  return null;
+}
+const PNG_KOPF = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+function pngHeil(buf, max = 1200) {
+  try {
+    if (!Buffer.isBuffer(buf) || buf.length < 45 || !buf.subarray(0, 8).equals(PNG_KOPF)) return false;
+    const zlib = require('zlib'), idat = [];
+    let p = 8, w = 0, h = 0, ch = 0, plte = false, ende = false;
+    while (p + 12 <= buf.length) {
+      const len = buf.readUInt32BE(p), typ = buf.toString('latin1', p + 4, p + 8);
+      if (len > buf.length - p - 12) return false;
+      if (typeof zlib.crc32 === 'function' && (zlib.crc32(buf.subarray(p + 4, p + 8 + len)) >>> 0) !== buf.readUInt32BE(p + 8 + len)) return false;   // crc32 erst ab Node 22.2 – das Entpacken unten prüft trotzdem
+      const d = buf.subarray(p + 8, p + 8 + len);
+      if (p === 8) {
+        if (typ !== 'IHDR' || len !== 13) return false;
+        w = d.readUInt32BE(0); h = d.readUInt32BE(4); ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[d[9]] || 0;
+        if (!(w > 0 && h > 0 && w <= max && h <= max) || d[8] !== 8 || !ch || d[10] !== 0 || d[11] !== 0 || d[12] !== 0) return false;
+        if (d[9] === 3) plte = null;   // Palettenbild: braucht PLTE vor den Bilddaten
+      } else if (typ === 'PLTE') plte = true;
+      else if (typ === 'IDAT') { if (plte === null) return false; idat.push(d); }
+      else if (typ === 'IEND') { ende = true; break; }
+      p += 12 + len;
+    }
+    if (!ende || !idat.length) return false;
+    const zeile = 1 + w * ch, roh = zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: zeile * h + 1 });
+    if (roh.length !== zeile * h) return false;
+    for (let y = 0; y < h; y++) if (roh[y * zeile] > 4) return false;
+    return true;
+  } catch (e) { return false; }   // kaputte oder zu große Bilddaten
+}
 /** Fehlende Spalten einer Tabelle nachrüsten: addColumns(db, 'tabelle', { spalte: 'TEXT NOT NULL DEFAULT …' }) → Namen der neu angelegten Spalten
  *  (Module: ctx.addColumns(tabelle, spalten); der Rückgabewert erlaubt einmalige Umzüge, z. B. `if (addColumns(…).includes('x')) db.exec('UPDATE …')`) */
 function addColumns(db, table, cols) {
@@ -110,4 +153,4 @@ function addColumns(db, table, cols) {
 const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${pad(mo + 1)}`; };
 /** Cent → '1.234,56 €' als schlichter Text (gewöhnliches Leerzeichen vor dem €, für PDF und Excel-Zellen; euro() oben ist die Währungsschreibweise) */
 const euroText = c => (Math.round(c || 0) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-module.exports = { imageType, readSheet, qid, mixColor, sigOk, endDot, pad, jetzt, today, nowTs, fileStamp, isDate, addDays, addMonths, deD, euro, esc, zipSize, zipUnsafe, zipBudget, addColumns, nextMonth, euroText };
+module.exports = { imageType, readSheet, qid, mixColor, sigOk, pngHeil, jpegMasse, endDot, pad, jetzt, today, nowTs, fileStamp, isDate, addDays, addMonths, deD, euro, esc, zipSize, zipUnsafe, zipBudget, addColumns, nextMonth, euroText };

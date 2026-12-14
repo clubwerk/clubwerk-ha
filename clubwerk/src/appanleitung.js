@@ -18,9 +18,10 @@ const DIR = path.join(__dirname, '..', 'anleitungen', 'app');
 const PW = 595.28, PH = 841.89, M = 45, W = PW - 2 * M, GAP = 14, PAD = 16;
 const INK = '#17201a', MUTED = '#3d4a41', SOFT = '#5b6a5f', LINE = '#d5ddd7', TINT = '#eef2ef';
 const SUBJECT = 'Dein Zugang zur Mitglieder-App – bitte am Handy öffnen';   // Betreff der Einladungs-Mail (src/memberapp.js)
-const { mixColor, imageType } = require('./util');
+const { mixColor, imageType, pngHeil } = require('./util');
 const mix = (hex, t) => mixColor(hex, 'white', t);
-const isImg = b => Buffer.isBuffer(b) && b.length > 100 && ['png', 'jpg'].includes(imageType(b));
+/* Logo/Stempel: JPEG oder ein ganz lesbares PNG (pngHeil, bis 4096 px) – ein beschädigtes PNG beendete sonst Clubwerk beim PDF-Bau */
+const isImg = b => Buffer.isBuffer(b) && b.length > 100 && (imageType(b) === 'jpg' || (imageType(b) === 'png' && pngHeil(b, 4096)));
 
 /** Vereinsfarbe und Logo (wie die anderen PDFs) */
 function brand() {

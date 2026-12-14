@@ -64,7 +64,9 @@ function register(sh) {
     // nur Beiträge, die das Formular anbietet (kein Zusatzbeitrag, nichts Verstecktes); weitere Personen nur mit einem echten Grundbeitrag
     const fee = v.fee_id && formFees().some(f => f.id === v.fee_id) ? db.prepare('SELECT * FROM mv_fee WHERE id = ?').get(v.fee_id) : null;
     if (!fee) return { error: 'Bitte die Mitgliedschaft (Beitrag) auswählen.' };
-    for (const p of persons) if (p.fee_id && !db.prepare("SELECT 1 FROM mv_fee WHERE id = ? AND active = 1 AND kind != 'zusatz'").get(p.fee_id)) p.fee_id = null;
+    // wie beim Hauptbeitrag nur Beiträge, die das Formular anbietet – sonst ließe sich ein versteckter Beitrag (z. B. Ehrenmitglied) vorauswählen
+    const formIds = new Set(formFees().map(f => f.id));
+    for (const p of persons) if (p.fee_id && !formIds.has(p.fee_id)) p.fee_id = null;
     if (persons.filter(p => p.role === 'partner').length > 1) return { error: 'Zur Familie gehört höchstens ein weiterer Erwachsener (Partner/in) – weitere Erwachsene bitte mit einer eigenen Beitrittserklärung.' };
     // mehrere Personen → nur Familienbeitrag (sofern es einen gibt); eine Person → kein Familienbeitrag
     const famFees = formFees().filter(f => f.family);

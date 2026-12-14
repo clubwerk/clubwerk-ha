@@ -18,14 +18,14 @@ function register(sh) {
   const { need, bad, int } = C;
   const db = C.db, admin = C.admin, M = C.member;
   const P = need('mitglieder');
-  const { sigOk, imageType } = C.util;
+  const { sigOk, imageType, pngHeil } = C.util;
   const KIND = 'bescheinigung';
   const STAMP_MAX = 2 * 1024 * 1024;
   const club = () => { const a = C.clubAddress(); return { name: S('creditor_name') || C.getSetting('club_name', 'Verein'), street: a.street, city: a.city, email: a.email, phone: a.phone, web: a.web }; };
   const full = p => [p.first_name, p.last_name].filter(Boolean).join(' ') || p.name || '';
 
   /* ---------- Vereinsstempel (einmal hochladen, kommt auf jede Bescheinigung) ---------- */
-  const stamp = () => { const t = S('stamp_type'); if (t !== 'png' && t !== 'jpg') return null; try { const b = Buffer.from(S('stamp'), 'base64'); return imageType(b) === t ? b : null; } catch (e) { return null; } };
+  const stamp = () => { const t = S('stamp_type'); if (t !== 'png' && t !== 'jpg') return null; try { const b = Buffer.from(S('stamp'), 'base64'); return imageType(b) === t && (t === 'jpg' || pngHeil(b, 4096)) ? b : null; /* nur ganz lesbare PNG (sonst Absturz im PDF-Bau) */ } catch (e) { return null; } };
   sh.stampInfo = () => ({ stamp: Boolean(stamp()), stamp_ver: S('stamp_ver') || '' });
   admin.get('/stamp', P, (req, res) => {
     const b = stamp(); if (!b) return res.status(404).end();
@@ -37,6 +37,7 @@ function register(sh) {
     if (b.length > STAMP_MAX) return bad(res, 'Das Bild ist zu groß (höchstens 2 MB).');
     const t = imageType(b);
     if (t !== 'png' && t !== 'jpg') return bad(res, 'Bitte den Stempel als PNG oder JPG hochladen (am besten PNG mit durchsichtigem Hintergrund).');
+    if (t === 'png' && !pngHeil(b, 4096)) return bad(res, 'Das PNG-Bild ist beschädigt oder größer als 4096 × 4096 Pixel.');
     const had = Boolean(stamp());
     db.transaction(() => { SET('stamp', b.toString('base64')); SET('stamp_type', t); SET('stamp_ver', Date.now().toString(36)); })();
     C.audit(req.user, 'Mitglieder: Einstellungen geändert', had ? 'Vereinsstempel ersetzt' : 'Vereinsstempel hochgeladen');

@@ -1,5 +1,20 @@
 # Änderungen
 
+## 2026.12.14
+
+### Behoben
+- Sicherheit: Unterschriften (Online-Antrag, neue Bankverbindung in der App, Schlüsselübergabe) werden vollständig geprüft, bevor daraus ein PDF entsteht. Ein beschädigtes Bild konnte Clubwerk vorher beenden.
+- Sicherheit: Mängel (Mitglieder-App): „Ja, das ist es“ wirkt nur noch bei Meldungen, die zum eingegebenen Ort angezeigt wurden. Fremde Meldungen ließen sich vorher über ihre Nummer einsehen.
+- Sicherheit: Platzbuchung: Ist ein Mitspieler gesperrt, nennt die Meldung keinen Mitgliedsstatus und keine Beitragsart mehr. Ohne „Namen in der Belegung“ nennt sie auch nicht, wer zu dieser Zeit schon gebucht hat.
+
+### Verbessert
+- Sicherheit: Profilbilder und Mängelfotos mit unpassend großen Bildmaßen werden abgelehnt.
+- Sicherheit: Die Bremsen gegen viele Anfragen über die öffentliche Adresse der Mitglieder-App zählen bei IPv6 den ganzen Anschluss statt jeder einzelnen Adresse.
+- Sicherheit: Online-Antrag: Für weitere Personen gelten nur Beitragsarten, die das Formular anbietet.
+- Sicherheit: Gästebuchung: Die Adresse der Buchungsseite muss eine öffentliche Adresse sein, und Antworten der Buchungsseite werden nur bis zu einer festen Größe gelesen.
+- Sicherheit: Mängel, Spielbetrieb und Turniere gehärtet (Bremse für „Ist es das?“ und Gast-Links, Gast-Links nur aus aktiven Mannschaften, Code der Turnierleitung wird geprüft, ohne Clubwerk anzuhalten).
+- Plätze (Gästebuchung): War der Platz während der Zahlung schon vergeben, zeigt die Buchungsseite dem Gast jetzt dauerhaft „Leider war der Platz zu dieser Zeit inzwischen vergeben“. Bisher stand dort nach kurzer Zeit nur „Die Zahlung wurde nicht abgeschlossen“.
+
 ## 2026.12.13
 
 ### Verbessert

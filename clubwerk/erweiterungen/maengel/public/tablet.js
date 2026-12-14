@@ -39,7 +39,7 @@
       similar: b => call('x/maengel/aehnlich', { token, ...b }),
       create: b => call('x/maengel/melden', { token, ...b }),
       photo: (id, ph) => call('x/maengel/foto', { token, report_id: id, ...ph }),
-      confirm: id => call('x/maengel/auch', { token, report_id: id }),
+      confirm: (id, b) => call('x/maengel/auch', { ...(b || {}), token, report_id: id }),
       thumbSrc: pid => `src="../../api/tablet/x/maengel/foto/${pid}"`,
     };
     let last = Date.now();

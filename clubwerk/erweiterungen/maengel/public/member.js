@@ -116,7 +116,7 @@
       $('mgFresh').onclick = () => submit($('mgFresh'), err);
       sh.querySelectorAll('[data-yes]').forEach(b => { b.onclick = async () => {
         b.disabled = true;
-        try { await io.confirm(+b.dataset.yes); close(); o.toast('Danke! Bei der Meldung ist vermerkt, dass du es auch gesehen hast – du bekommst Bescheid, wenn sich etwas tut.'); o.done(); }
+        try { await io.confirm(+b.dataset.yes, body()); close(); o.toast('Danke! Bei der Meldung ist vermerkt, dass du es auch gesehen hast – du bekommst Bescheid, wenn sich etwas tut.'); o.done(); }
         catch (x) { err(x.message); b.disabled = false; }
       }; });
     }
@@ -150,7 +150,7 @@
         similar: b => ctx.api('aehnlich', 'POST', b),
         create: b => ctx.api('melden', 'POST', b),
         photo: (id, p) => ctx.api(`meldung/${id}/foto`, 'POST', p),
-        confirm: id => ctx.api(`meldung/${id}/auch`, 'POST', {}),
+        confirm: (id, b) => ctx.api(`meldung/${id}/auch`, 'POST', b || {}),
         thumbSrc: pid => `data-auth-src="api/m/maengel/foto/${pid}?t=1"`,
       };
       let closeForm = null;

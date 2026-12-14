@@ -70,8 +70,17 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
     has_key: G.has('gast_schluessel'), has_pp: G.has('gast_pp_secret') });
   const testHttp = () => process.env.CW_TEST_GAST_HTTP === '1';
   /** Adresse der Buchungsseite: nur https (Tests: http://127.0.0.1) */
-  const urlOk = u => { try { const x = new URL(u); return (x.protocol === 'https:' || (testHttp() && x.protocol === 'http:' && x.hostname === '127.0.0.1')) && !x.username && !x.password && x.pathname === '/' && !x.search; } catch (e) { return false; } };
+  const urlOk = u => { try { const x = new URL(u); return (x.protocol === 'https:' ? Boolean(ctx.require('./aussenabruf').ziel(u)) : testHttp() && x.protocol === 'http:' && x.hostname === '127.0.0.1') && !x.username && !x.password && x.pathname === '/' && !x.search; } catch (e) { return false; } };   // https: nur öffentliche Namen (kein .local, keine Adresse im eigenen Netz – aussenabruf.ziel wirft)
   const ppBasis = env => (/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.CW_TEST_PAYPAL_BASE || '') ? process.env.CW_TEST_PAYPAL_BASE : PP_BASIS[env]);
+
+  /** Antwort lesen, aber abbrechen, sobald sie größer als max wird (Angabe im Kopf und tatsächlich gelesene Menge) */
+  async function textBis(r, max) {
+    const zuGross = () => Object.assign(new Error('Antwort der Buchungsseite zu groß.'), { state: 'fehler' });
+    if (Number(r.headers.get('content-length')) > max) { try { await r.body.cancel(); } catch (e) { /* schon zu */ } throw zuGross(); }
+    const teile = []; let n = 0;
+    if (r.body) for await (const t of r.body) { n += t.length; if (n > max) throw zuGross(); teile.push(Buffer.from(t)); }   // for await bricht den Strom beim Werfen ab
+    return Buffer.concat(teile).toString('utf8');
+  }
 
   /* ---------- Zustand des Abgleichs (nur im Speicher; letzte Zeiten in den Einstellungen) ---------- */
   const lage = { busy: null, error: '', state: '', at: 0 };
@@ -262,7 +271,9 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
     if (['abgelaufen', 'abgelehnt'].includes(b.status)) {
       if (['reserviert', 'vorlaeufig', 'belegt', 'storno'].includes(lokal)) { austragen(g, 'Zahlung nicht abgeschlossen'); setz(g.id, { status: lokal === 'belegt' ? 'belegt' : b.status }); }
       else if (lokal === 'bezahlt') problem(g, 'Buchungsseite meldet „nicht bezahlt“, Clubwerk hatte die Zahlung geprüft.');
-      quitt(g, 'erledigt'); return;
+      // abgelehnt, weil der Platz vergeben war: „belegt“ bleibt der Stand – „erledigt“ ersetzte ihn auf der Buchungsseite, und der Gast las nach der Rückkehr
+      // von PayPal „Zahlung nicht abgeschlossen“ statt „Platz war inzwischen vergeben“ (abgelaufen bleibt „erledigt“: dort wurde nichts abgebucht)
+      quitt(g, lokal === 'belegt' && b.status === 'abgelehnt' ? 'belegt' : 'erledigt'); return;
     }
     if (['vorlaeufig', 'bezahlt', 'storno_angefragt', 'erstattung_laeuft', 'erstattung_fehler'].includes(b.status) && ['reserviert', 'vorlaeufig', 'belegt', 'pruefen', 'storno'].includes(lokal)) {
       const p = await pruefen(g, b);   // wirft bei Netzproblemen → nächster Abgleich
@@ -361,10 +372,13 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
         const zeit = String(Math.floor(Date.now() / 1000)), nonce = crypto.randomBytes(16).toString('hex'), pfad = '/api/v1/sync';
         const sig = hmac(key, ['cw-gb-v1', 'POST', pfad, zeit, nonce, sha(body)].join('\n'));
         let r;
+        if (/^https:/.test(c.url)) {   // die eingetragene Adresse darf auch über DNS nie ins eigene Netz zeigen
+          try { await ctx.require('./aussenabruf').oeffentlich(c.url); }
+          catch (e) { throw Object.assign(new Error(e.code === 'EPRIVAT' ? 'Die Adresse der Buchungsseite zeigt ins eigene Netz – erlaubt sind nur öffentliche Adressen.' : 'Keine Verbindung zur Buchungsseite (Internet?).'), { state: e.code === 'EPRIVAT' ? 'fehler' : 'offline' }); }
+        }
         try { r = await fetch(new URL(pfad, c.url), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Clubwerk-Zeit': zeit, 'X-Clubwerk-Nonce': nonce, 'X-Clubwerk-Signatur': sig }, body, redirect: 'error', signal: AbortSignal.timeout(20000) }); }
         catch (e) { throw Object.assign(new Error('Keine Verbindung zur Buchungsseite (Internet?).'), { state: 'offline' }); }
-        const text = await r.text();
-        if (text.length > 4 * 1024 * 1024) throw Object.assign(new Error('Antwort der Buchungsseite zu groß.'), { state: 'fehler' });
+        const text = await textBis(r, 4 * 1024 * 1024);   // vor dem Prüfen der Signatur: nie mehr als 4 MB in den Speicher
         const az = r.headers.get('x-clubwerk-zeit') || '', as = r.headers.get('x-clubwerk-signatur') || '';
         const echt = /^\d{9,11}$/.test(az) && Math.abs(Date.now() / 1000 - Number(az)) < 300 && gleich(hmac(key, ['cw-gb-v1-antwort', nonce, az, sha(text)].join('\n')), as);
         if (!echt) {
@@ -480,7 +494,8 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
   const text = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f<>]/g, '').trim().slice(0, max);
   admin.put('/gaeste/einstellungen', PG, (req, res) => {
     const b = req.body || {}, alt = cfg(), out = {};
-    if (b.url !== undefined) { const u = String(b.url || '').trim().replace(/\/?$/, '/'); if (b.url && !urlOk(u)) return bad(res, 'Adresse der Buchungsseite: bitte nur die https-Adresse, z. B. https://buchen.dein-verein.de/'); out.gast_url = b.url ? u : ''; }
+    if (b.url !== undefined) { const u = String(b.url || '').trim().replace(/\/?$/, '/'); if (b.url && /^https:/i.test(u) && !urlOk(u) && (() => { try { ctx.require('./aussenabruf').ziel(u); return false; } catch (e) { return e.code === 'EPRIVAT'; } })()) return bad(res, 'Adresse der Buchungsseite: Sie zeigt ins eigene Netz – erlaubt sind nur öffentliche Adressen.');
+    if (b.url && !urlOk(u)) return bad(res, 'Adresse der Buchungsseite: bitte nur die https-Adresse, z. B. https://buchen.dein-verein.de/'); out.gast_url = b.url ? u : ''; }
     if (b.homepage !== undefined) { const list = String(b.homepage || '').split(/[\s,]+/).filter(Boolean); for (const x of list) { try { const u = new URL(x); if (u.protocol !== 'https:') throw new Error(); } catch (e) { return bad(res, 'Homepage: bitte https-Adressen, z. B. https://www.dein-verein.de'); } } out.gast_homepage = list.map(x => new URL(x).origin).slice(0, 5).join(' '); }
     for (const k of ['impressum', 'datenschutz']) if (b[k] !== undefined) { const v = String(b[k] || '').trim(); if (v) { try { if (new URL(v).protocol !== 'https:') throw new Error(); } catch (e) { return bad(res, `${k === 'impressum' ? 'Impressum' : 'Datenschutz'}: bitte eine https-Adresse.`); } } out['gast_' + k] = v.slice(0, 300); }
     if (b.hinweis !== undefined) out.gast_hinweis = text(b.hinweis, 3000);

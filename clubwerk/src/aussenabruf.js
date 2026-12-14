@@ -77,4 +77,13 @@ async function abrufen(url, { headers = {}, timeout = 15000, max = 2 * 1024 * 10
   throw fehler('Zu viele Weiterleitungen.', 'EWEITER');
 }
 
-module.exports = { abrufen, ziel, gesperrt };
+/* Für Abrufe, die nicht über abrufen() laufen (POST mit fetch): Name auflösen und jede Adresse prüfen. Wirft EPRIVAT/EADRESSE.
+   Zwischen Prüfung und Verbindung bleibt ein kurzes Fenster – für Adressen, die nur die Verwaltung einträgt. */
+async function oeffentlich(url) {
+  const { host, test } = ziel(url);
+  if (test || net.isIP(host)) return;
+  const list = await dns.promises.lookup(host, { all: true });
+  if (!list.length || list.some(a => gesperrt(a.address))) throw fehler(NICHT_ERLAUBT, 'EPRIVAT');
+}
+
+module.exports = { abrufen, ziel, gesperrt, oeffentlich, NICHT_ERLAUBT };

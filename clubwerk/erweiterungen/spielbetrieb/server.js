@@ -305,7 +305,7 @@ function activate(ctx) {
     const caps = tids.map(id => team(id)).map(t => ({ team: t.name, captain: t.captain_id ? memberName(t.captain_id) : null }));
     return { name: e.name, club: ctx.getSetting('club_name', 'Verein'), color: ctx.getSetting('club_color', '#1f6b3a'), teams: caps, games };
   }
-  ctx.public.get('/g/:token', (req, res) => {
+  ctx.public.get('/g/:token', rateLimit('spguestg', 120, 60000), (req, res) => {   // schreibt last_seen – gebremst wie das Antworten
     const e = guestByToken(req.params.token); if (!e) return res.status(404).json({ error: 'Dieser Link gilt nicht (mehr). Bitte beim Mannschaftsführer einen neuen holen.' });
     db.prepare("UPDATE sp_extern SET last_seen = datetime('now','localtime') WHERE member_id = ?").run(e.member_id);
     res.set('Cache-Control', 'no-store').json(guestView(e));
@@ -769,7 +769,7 @@ function activate(ctx) {
   });
   M.post('/lead/extlink', (req, res) => {
     const mid = int((req.body || {}).member_id), e = extRow(mid);
-    if (!e || !db.prepare('SELECT 1 FROM sp_player p JOIN sp_team t ON t.id = p.team_id WHERE p.member_id = ? AND (t.captain_id = ? OR t.vice_id = ?)').get(mid, req.member.id, req.member.id)) return bad(res, 'Nur für Gastspieler/innen deiner Mannschaft.', 403);
+    if (!e || !db.prepare('SELECT 1 FROM sp_player p JOIN sp_team t ON t.id = p.team_id WHERE p.member_id = ? AND t.active = 1 AND (t.captain_id = ? OR t.vice_id = ?)').get(mid, req.member.id, req.member.id)) return bad(res, 'Nur für Gastspieler/innen deiner Mannschaft.', 403);
     res.json({ ok: true, name: memberName(mid), link: guestLink(mid) });
   });
   M.post('/lead/withdraw', (req, res) => {

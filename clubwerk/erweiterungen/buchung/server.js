@@ -395,7 +395,8 @@ function activate(ctx) {
     if (!dry && guests.some(g => g.name.length < 3)) throw new Error('Bitte für jeden Gast den Namen eintragen.');
     for (const p of partners) {
       if (!memberRow(p)) throw new Error('Ein Mitspieler wurde nicht gefunden.');
-      const w = await notAllowed(p); if (w) throw new Error(`${nameOf(p)}: ${w}`);
+      // ohne Namen und Grund: Mitgliedsstatus und Beitragsart anderer gehen niemanden etwas an (sonst ließen sie sich über die Preisvorschau abfragen)
+      if (await notAllowed(p)) throw new Error('Ein Mitspieler kann gerade nicht mitspielen.');
     }
     // Mitspieler-Pflicht, Gerät als Mitspieler (Ballmaschine), Allein-Training (Ballwand) – nur auf Plätzen; Vereinstermine sind ausgenommen
     let device = null, solo = false;
@@ -437,10 +438,11 @@ function activate(ctx) {
     if (outsiders.length && r.outsider_fee_cents) lines.push({ text: `Platzgebühr ${outsiders.length} × ${euro(r.outsider_fee_cents)} (nicht in der Abteilung ${deptName(r.department_id)}: ${outsiders.map(p => nameOf(p).split(' ')[0]).join(', ')})`, cents: outsiders.length * r.outsider_fee_cents });
     const fee = lines.reduce((x, l) => x + l.cents, 0);
     const max = r.kind === 'artikel' ? c.max_open_artikel : c.max_open_platz;
+    // Meldungen zu Mitspielern nennen Namen nur, wenn die Belegung Namen zeigt (show_names) – sonst ließe sich abfragen, wer wann spielt
     for (const p of club ? [] : [mid, ...(c.count_partners ? partners : [])].filter(p => !isTrainer(p))) {   // Trainer: ohne Kontingent
-      if (max && !wasIn(p, r.kind, exceptId) && openCount(p, r.kind, exceptId) >= max) throw new Error(p === mid ? `Du hast schon die höchste Zahl offener Buchungen (${max}) – erst wenn eine vorbei ist, geht die nächste.` : `${nameOf(p)} hat schon die höchste Zahl offener Buchungen (${max}).`);
+      if (max && !wasIn(p, r.kind, exceptId) && openCount(p, r.kind, exceptId) >= max) throw new Error(p === mid ? `Du hast schon die höchste Zahl offener Buchungen (${max}) – erst wenn eine vorbei ist, geht die nächste.` : (c.show_names ? `${nameOf(p)} hat schon die höchste Zahl offener Buchungen (${max}).` : 'Ein Mitspieler hat schon die höchste Zahl offener Buchungen.'));
     }
-    for (const p of [mid, ...partners]) if (personBusy(p, r.kind, date, s, e, exceptId)) throw new Error(p === mid ? 'Du hast zu dieser Zeit schon gebucht.' : `${nameOf(p)} hat zu dieser Zeit schon gebucht.`);
+    for (const p of [mid, ...partners]) if (personBusy(p, r.kind, date, s, e, exceptId)) throw new Error(p === mid ? 'Du hast zu dieser Zeit schon gebucht.' : (c.show_names ? `${nameOf(p)} hat zu dieser Zeit schon gebucht.` : 'Ein Mitspieler hat zu dieser Zeit schon gebucht.'));
     return { r, date, s, e, partners, guests, fee, lines, label, club, title: label ? txt(b.title, 80) || null : null, device, solo };
   }
 
@@ -474,8 +476,8 @@ function activate(ctx) {
       // Kontingent und Doppelbelegung der Personen noch einmal hier (check() lief vor dem await, inzwischen kann eine zweite
       // Anfrage desselben Mitglieds – Doppeltipp in der App – auf einem anderen Platz eingetragen worden sein)
       const c = cfg(), max = r.kind === 'artikel' ? c.max_open_artikel : c.max_open_platz;
-      for (const p of club ? [] : [mid, ...(c.count_partners ? partners : [])].filter(p => !isTrainer(p))) if (max && !wasIn(p, r.kind, editId) && openCount(p, r.kind, editId) >= max) throw new Error(p === mid ? `Du hast schon die höchste Zahl offener Buchungen (${max}) – erst wenn eine vorbei ist, geht die nächste.` : `${nameOf(p)} hat schon die höchste Zahl offener Buchungen (${max}).`);
-      for (const p of [mid, ...partners]) if (personBusy(p, r.kind, date, s, e, editId)) throw new Error(p === mid ? 'Du hast zu dieser Zeit schon gebucht.' : `${nameOf(p)} hat zu dieser Zeit schon gebucht.`);
+      for (const p of club ? [] : [mid, ...(c.count_partners ? partners : [])].filter(p => !isTrainer(p))) if (max && !wasIn(p, r.kind, editId) && openCount(p, r.kind, editId) >= max) throw new Error(p === mid ? `Du hast schon die höchste Zahl offener Buchungen (${max}) – erst wenn eine vorbei ist, geht die nächste.` : (c.show_names ? `${nameOf(p)} hat schon die höchste Zahl offener Buchungen (${max}).` : 'Ein Mitspieler hat schon die höchste Zahl offener Buchungen.'));
+      for (const p of [mid, ...partners]) if (personBusy(p, r.kind, date, s, e, editId)) throw new Error(p === mid ? 'Du hast zu dieser Zeit schon gebucht.' : (c.show_names ? `${nameOf(p)} hat zu dieser Zeit schon gebucht.` : 'Ein Mitspieler hat zu dieser Zeit schon gebucht.'));
       // Gerät als Mitspieler: eigene Buchung auf dem Gerät im selben Zeitfenster, verknüpft über partner_device_id
       const devOld = old ? deviceOf(old) : null;
       let devId = null;

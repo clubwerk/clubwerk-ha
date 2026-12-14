@@ -43,16 +43,7 @@ const obenLesbar = (art, top) => Math.min(kontrast(SCHRIFT[art].ink, top), kontr
 function masse(b, typ) {
   try {
     if (typ === 'png') return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
-    if (typ === 'jpg') {
-      for (let i = 2; i + 9 < b.length;) {
-        if (b[i] !== 0xff) { i++; continue; }
-        const m = b[i + 1];
-        if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
-        if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
-        i += 2 + b.readUInt16BE(i + 2);
-      }
-      return null;
-    }
+    if (typ === 'jpg') return require('./util').jpegMasse(b);
     if (typ === 'webp') {
       const f = b.subarray(12, 16).toString('latin1');
       if (f === 'VP8 ') return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };

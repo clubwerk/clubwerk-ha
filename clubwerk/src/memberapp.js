@@ -719,7 +719,7 @@ function apiKoppeln({ api, dev, who, rateLimit, rateLimitKey }) {
   });
   const trFails = require('./security').limiter({ per: 10, baseMs: 15 * 60000 });
   api.post('/transfer/redeem', rateLimit('apptrr', 10, 60000), async (req, res) => {
-    const ip = req.ip || '';
+    const ip = require('./security').senderKey(req);
     const wait = trFails.blocked(ip);
     if (wait) return res.status(429).json({ error: `Zu viele Versuche – bitte in ${wait} Min. erneut versuchen.` });
     const b = req.body || {};
@@ -739,7 +739,7 @@ function apiKoppeln({ api, dev, who, rateLimit, rateLimitKey }) {
   });
   api.post('/handover/redeem', rateLimit('apphor', 10, 60000), async (req, res) => {
     if (awayReq(req)) return res.status(403).json({ error: 'Die lokale Adresse lässt sich nur im Vereins-WLAN einlösen.' });
-    const ip = req.ip || '';
+    const ip = require('./security').senderKey(req);
     const wait = trFails.blocked(ip);
     if (wait) return res.status(429).json({ error: `Zu viele Versuche – bitte in ${wait} Min. erneut versuchen.` });
     const b = req.body || {};
