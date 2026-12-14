@@ -314,8 +314,8 @@ async function checkJetzt(scope, deviceToken, pin, row, opts) {
     return { error: lock ? `PIN ${LOCK_STREAK}-mal falsch – ${lock} Minuten gesperrt. Nach ${BLOCK_AFTER} Fehlversuchen wird das Handy ganz gesperrt.` : 'Falsche PIN', status: lock ? 429 : 401, pin: true };
   }
   if (auth.pinUmstellen(d.pin_hash)) db.prepare('UPDATE member_devices SET pin_hash = ? WHERE id = ? AND pin_hash = ?').run(await auth.hashPin(String(pin)), d.id, d.pin_hash);   // alte PIN auf Pfeffer umstellen
-  if (opts.shared) db.prepare('UPDATE member_devices SET last_used = ? WHERE id = ?').run(now(), d.id);
-  else db.prepare('UPDATE member_devices SET failed = 0, failed_total = 0, locked_until = NULL, last_used = ? WHERE id = ?').run(now(), d.id);
+  // PIN am gemeinsamen Tablet zählt nicht als Nutzung des Handys – sonst bliebe ein verlorenes Handy gekoppelt, solange das Mitglied am Tablet bucht (expireIdle)
+  if (!opts.shared) db.prepare('UPDATE member_devices SET failed = 0, failed_total = 0, locked_until = NULL, last_used = ? WHERE id = ?').run(now(), d.id);
   if (scope === 'app' && !d.pin_synced && !opts.shared) {   // vor 3.24 getrennt vergeben: die App-PIN gilt ab jetzt auch im Verkauf
     const m = db.prepare('SELECT pin_hash, kind FROM members WHERE id = ?').get(d.member_id);
     if (m && (m.kind === 'mitglied' || m.kind === 'nichtmitglied') && (!m.pin_hash || !(await auth.verifySecret(String(pin), m.pin_hash)))) { setMemberPin(d.member_id, db.prepare('SELECT pin_hash FROM member_devices WHERE id = ?').get(d.id).pin_hash, 'Mitglieder-App'); audit(null, 'PIN aus der Mitglieder-App in den Verkauf übernommen', w.name); }
@@ -369,6 +369,22 @@ function revoke(scope, memberId) {
   return db.prepare('DELETE FROM member_devices WHERE scope = ? AND member_id = ?').run(scope, memberId).changes > 0;
 }
 
+/* Gekoppelte Handys laufen ab: wer ein Handy 12 Monate nicht benutzt hat (whoIs hält „zuletzt benutzt“ fest; nie benutzt: seit der
+   Kopplung), wird entkoppelt – wie „Handy entfernen“ in der Verwaltung, samt Push und Kalender-Abo. Ein verlorenes Handy bleibt so
+   nicht für immer gekoppelt. Feste Frist ohne Einstellung; läuft im täglichen Löschlauf (src/datenschutz.js). → Anzahl */
+const IDLE_MONTHS = 12;
+function expireIdle() {
+  const { addMonths, today } = require('./util'), cut = addMonths(today(), -IDLE_MONTHS);
+  const rows = db.prepare(`SELECT d.scope, d.member_id, d.device, COALESCE(d.last_used, d.paired_at, d.created_at) AS seen, m.name FROM member_devices d JOIN members m ON m.id = d.member_id
+    WHERE (d.token_hash IS NOT NULL OR d.token2_hash IS NOT NULL) AND COALESCE(d.last_used, d.paired_at, d.created_at) < ?`).all(cut);
+  for (const r of rows) {
+    revoke(r.scope, r.member_id);
+    if (r.scope === 'app') { try { require('./push').removeMember(r.member_id); } catch (e) { console.error('Push: Mitglied nicht abgemeldet:', e.message); } }
+    audit(null, `Mitglieder-App: Handy nach ${IDLE_MONTHS} Monaten entkoppelt`, `${r.name} · ${r.device || 'Gerät'} · ohne Nutzung seit ${String(r.seen).slice(0, 10).split('-').reverse().join('.')}`);
+  }
+  return rows.length;
+}
+
 /** QR-Code als SVG */
 async function qrSvg(text) {
   const QR = require('qrcode');
@@ -378,4 +394,4 @@ async function qrSvg(text) {
 /* einmalig mit 3.24: bisher getrennte PINs zusammenführen (nicht bei jedem Start – sonst käme nach „PIN zurücksetzen“ die alte zurück) */
 try { once('pin_sync_324', syncPinsOnce); } catch (e) { console.error('PIN-Abgleich:', e.message); }
 
-module.exports = { pinToApp, inviteHours, INVITE_HOURS, mailDays, MAIL_DAYS, otpCreate, otpCheck, trust, markAlerted, BLOCK_AFTER, create, peek, redeem, whoIs, check, changePin, unpair, checkMember, revoke, issuerCovers, createTransfer, redeemTransfer, createHandover, redeemHandover, qrSvg };
+module.exports = { pinToApp, inviteHours, INVITE_HOURS, mailDays, MAIL_DAYS, otpCreate, otpCheck, trust, markAlerted, BLOCK_AFTER, create, peek, redeem, whoIs, check, changePin, unpair, checkMember, revoke, expireIdle, IDLE_MONTHS, issuerCovers, createTransfer, redeemTransfer, createHandover, redeemHandover, qrSvg };

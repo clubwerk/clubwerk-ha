@@ -2,7 +2,7 @@
 /* Mitglieder-App: ein QR-Code, eine PIN, alle freigeschalteten Bereiche (Zugang, Beregnung …).
    Bereiche melden sich mit VA.registerSection({ id, render(el, ctx) }) aus /m/<id>/member.js an. */
 (() => {
-  const APP_VER = '2026.12.18';   // muss zur Version in config.yaml passen (pack.sh prüft das) – eine veraltete Home-Bildschirm-App lädt sich damit einmal neu
+  const APP_VER = '2026.12.19';   // muss zur Version in config.yaml passen (pack.sh prüft das) – eine veraltete Home-Bildschirm-App lädt sich damit einmal neu
   const $ = id => document.getElementById(id);
   /* Inlay-Modus: die öffentliche App bettet im Vereinsheim die lokale Adresse ein und zeigt dort nur einen Bereich
      (?embed=<bereich>) – ohne Kopf, Reiter und Fußzeile; Größe und Zustand gehen per postMessage an die einbettende Seite */
@@ -184,7 +184,7 @@
     try { sec.render(el, ctx); } catch (e) { el.innerHTML = `<div class="vh-empty">Fehler: ${esc(e.message)}</div>`; }
   }
 
-  /* ---------- „Für mich“: Neuigkeiten, nächste eigene Termine, was zu tun ist, Mein Konto – aus allen freigeschalteten Bereichen (eine Abfrage, Server fragt die Module gleichzeitig) ---------- */
+  /* ---------- „Für mich“: Neuigkeiten, Termine, Aufgaben, Mein Konto – eine Abfrage für alle Bereiche ---------- */
   const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
   const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const CHEV = '<svg class="vh-fm-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
@@ -454,13 +454,15 @@
     if (!openNachricht()) show(me.sections.some(s => s.id === me.start && s.ok) ? me.start : FM);
     probeInBackground();
   }
-  /* Push „Neue Nachricht“ öffnet die App mit #n=<Nr.>: die Nachricht direkt zeigen (Bereich kann neu sein – dann erst /me neu laden) */
+  /* Push: #n=<Nr.> (Nachricht) oder #<Bereich>/<Eintrag> (ctx.focus); neuer Bereich: /me neu laden */
   function openNachricht() {
-    const m = location.hash.match(/[#&]n=(\d{1,9})/);
+    const n = location.hash.match(/[#&]n=(\d{1,9})/), b = /^#([a-z][\w-]{1,40})(?:\/([\w-]{1,40}))?$/.exec(location.hash);
+    const m = n ? ['nachrichten', n[1]] : b && [b[1], b[2] || ''];
     if (!m || !me || !me.member) return false;
     history.replaceState(null, '', location.pathname + location.search);
-    const go = () => { if (!me.sections.some(s => s.id === 'nachrichten' && s.ok)) return false; wlanTries = 0; show('nachrichten', m[1]); return true; };
+    const go = () => { if (!me.sections.some(s => s.id === m[0] && s.ok)) return false; wlanTries = 0; show(m[0], m[1]); return true; };
     if (go()) return true;
+    if (!n) return false;   // nur eine neue Nachricht braucht /me neu
     call('me').then(x => { me = x; return renderTabs(); }).then(go).catch(() => {});
     return false;
   }
@@ -534,7 +536,7 @@
   }
   /* ---------- „Mehr“-Blatt: übrige Bereiche (ab 6 Bereichen) und Mein Konto – auch hinter dem Profilbild oben ---------- */
   let openPhoto = null, openLang = null, langName = '', avaHtml = '';
-  /* „Mehr“: nur die Bereiche und eine Zeile „Mein Konto ›“; „Mein Konto“ ist ein eigener Inhalt im selben Blatt (Zurück führt zu „Mehr“, wenn man von dort kam) */
+  /* „Mehr“: Bereiche und „Mein Konto ›“ (eigener Inhalt im selben Blatt, Zurück führt zu „Mehr“) */
   function moreSheet() {
     const sh = sheetEl('accSheet', 'vh-sheet');
     const rest = barSecs().length > 4 ? barSecs().slice(3) : [];

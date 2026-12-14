@@ -691,7 +691,7 @@ Wie im Reiter „Einstellungen“ unter „Mitglieder“: die Einstellungen als 
 - **Die Datenauskunft** anfordern: Sie kommt als PDF per E-Mail.
 - **Eine Mitgliedsbescheinigung** anfordern (Karte „Bescheinigung für die Krankenkasse“): Jahr wählen (laufendes oder voriges, soweit man da Mitglied war) und auf Wunsch einen Hinweis schreiben, etwa den Namen der Krankenkasse. Das Familienoberhaupt kann sie auch für die Familienmitglieder anfordern. Die Karte zeigt, ob sie beim Vorstand liegt, fertig ist (mit „Ansehen“) oder abgelehnt wurde (mit Grund). Ist sie fertig, kommt eine Push-Nachricht, wenn der Verein das freigegeben hat.
 - **Überweisen:** Wer per Rechnung oder bar zahlt oder eine Mahnung bekommen hat, findet unter „Zahlungen“ den Knopf „Überweisen“. Er zeigt einen QR-Code für die Banking-App und Empfänger, IBAN, Betrag und Verwendungszweck zum Kopieren. Offene Posten ohne Rechnungsnummer bekommen dabei eine, damit der Kontoauszug die Zahlung erkennt. Wer per Lastschrift zahlt, sieht den Knopf nicht.
-- **Kündigen**, wenn das erlaubt ist. Die App nennt den frühesten Austrittstermin; Familien wählen, wer mit kündigt.
+- **Kündigen**, wenn das erlaubt ist. Die App nennt den frühesten Austrittstermin; Kündigen kann ein Mitglied nur sich selbst; als Oberhaupt auch seine Familienmitglieder und Kinder, für die es zahlt. Erwachsene, für die es nur „zahlt für“ ist, kündigen selbst (Clubwerk lehnt das auch dann ab, wenn eine Anfrage es versucht).
 
 Unterschriften, Kündigung und Änderungen, die Geld oder E-Mail betreffen, verlangen die PIN des Mitglieds.
 

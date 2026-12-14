@@ -691,7 +691,7 @@ As on the “Settings” tab under “Members”: save the settings as a file or
 - **Request the data access:** it arrives as a PDF by email.
 - **Request a membership certificate** (card “Certificate for the health insurer”): choose the year (current or previous, as far as they were a member then) and add a note if they like, e.g. the name of the health insurer. The head of family can also request it for family members. The card shows whether it is with the board, ready (with “View”) or was declined (with the reason). When it is ready, a push notification arrives if the club has enabled it.
 - **Pay by bank transfer:** Anyone who pays by invoice or cash, or has received a reminder, finds the button “Pay by transfer” under “Payments”. It shows a QR code for the banking app and the payee, IBAN, amount and payment reference to copy. Open items without an invoice number get one, so the bank statement recognises the payment. Members paying by direct debit do not see the button.
-- **Cancel**, if allowed. The app names the earliest leaving date; families choose who cancels too.
+- **Cancel**, if allowed. The app names the earliest leaving date; Members can only cancel for themselves; as head of family also for their family members and for children they pay for. Adults they merely “pay for” cancel themselves (Clubwerk refuses it even if a request tries).
 
 Signatures, cancellation and changes that concern money or email require the member's PIN.
 

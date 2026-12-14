@@ -93,6 +93,15 @@ function register(sh) {
       } });
 
   /* ================================================================ Mitglieder-App */
+  /** Wen darf ein Mitglied in der App kündigen? Sich selbst, als Oberhaupt die eigene Familienmitgliedschaft und Kinder, für die es zahlt –
+      nie Erwachsene, für die es nur „zahlt für“ ist (die kündigen selbst; der Vorstand bestätigt, die Eingangsmail ginge nur an den Zahler) */
+  function quitIds(id) {
+    const ids = new Set([id]), dabei = m => { const p = personRow(m); return p && !store.isExited(p) ? p : null; };
+    if (store.familyHead(id) === id) for (const f of store.familyMembers(id)) if (dabei(f.id)) ids.add(f.id);
+    const fam = store.payerGroup(id);
+    if (fam.head === id) for (const m of fam.members) { const p = dabei(m); if (p && p.birth_date && !store.isAdult(p.birth_date)) ids.add(m); }
+    return [...ids];
+  }
   function me(id) {
     const p = personRow(id);
     if (!p) return null;
@@ -125,7 +134,8 @@ function register(sh) {
       person: { first_name: p.first_name, last_name: p.last_name, member_no: p.member_no, birth_date: V.geburt ? p.birth_date : null,
         ...(V.anschrift ? { street: p.street, zip: p.zip, city: p.city, address_extra: p.address_extra } : {}), ...(V.kontakt ? { phone: p.phone, mobile: p.mobile, email: p.email } : {}), entry_date: p.entry_date, exit_date: p.exit_date, notice_date: p.notice_date, status: store.STATUS[p.status] || p.status, payment: store.PAYMENT[p.payment] || p.payment },
       departments: V.abteilungen ? db.prepare(`SELECT d.name, md.entry_date, md.status FROM mv_member_department md JOIN mv_department d ON d.id = md.department_id WHERE md.member_id = ? AND (md.exit_date IS NULL OR md.exit_date >= ?) ORDER BY d.sort, d.name`).all(id, day) : [],
-      fees: V.beitraege ? feeRows : [], family: V.familie ? family : [], familyMembership: V.familie ? familyMembership : [], familyHeadName: famHead && famHead !== id && V.familie ? lastFirst((personRow(famHead) || {}).name, 'mitglied') : null, isHead, payerName: payer !== id && V.familie ? lastFirst((personRow(payer) || {}).name, 'mitglied') : null,
+      fees: V.beitraege ? feeRows : [], family: V.familie ? family : [], quitFor: V.familie ? (q => (q.length > 1 ? db.prepare(`SELECT id, name FROM members WHERE id IN (${q.map(() => '?').join(',')})`).all(...q)
+        .map(r => ({ id: r.id, name: lastFirst(r.name, 'mitglied'), me: r.id === id })).sort((a, b) => a.name.localeCompare(b.name, 'de')) : []))(quitIds(id)) : [], familyMembership: V.familie ? familyMembership : [], familyHeadName: famHead && famHead !== id && V.familie ? lastFirst((personRow(famHead) || {}).name, 'mitglied') : null, isHead, payerName: payer !== id && V.familie ? lastFirst((personRow(payer) || {}).name, 'mitglied') : null,
       open_cents: V.posten ? charges.filter(c => c.status === 'offen').reduce((s, c) => s + c.cents, 0) : 0, charges: V.posten ? charges : [], transfer: Boolean(isHead && V.posten && transferList(id, p)),
       bank: b && V.bank ? { iban: sepa.maskIban(b.iban), holder: b.holder, mandate_ref: b.mandate_ref, mandate_date: b.mandate_date, ok: mandateState(b).ok } : null,
       consents: !V.einwilligungen ? [] : consentList().map(c => ({ key: c.key, short: c.short, text: c.text, required: Boolean(c.required), given: Boolean(consents[c.key]), date: consents[c.key] || null })),
@@ -297,9 +307,8 @@ function register(sh) {
     if (p.exit_date) return bad(res, `Dein Austritt ist schon zum ${deD(p.exit_date)} eingetragen.`);
     if (openOf(id, 'kuendigung')) return bad(res, 'Deine Kündigung liegt dem Vorstand schon vor.');
     if (!b.confirm) return bad(res, 'Bitte bestätige die Kündigung.');
-    const fam = store.payerGroup(id);
-    const who = Array.isArray(b.members) ? b.members.map(Number).filter(m => fam.head === id ? fam.members.includes(m) : m === id) : [id];
-    if (!who.length) who.push(id);
+    const darf = quitIds(id), who = Array.isArray(b.members) && b.members.length ? [...new Set(b.members.map(Number))] : [id];
+    if (who.some(m => !darf.includes(m))) return bad(res, 'In der App kannst du nur dich selbst, deine Familienmitglieder und Kinder kündigen, für die du zahlst. Andere Erwachsene kündigen bitte selbst.', 403);
     const date = noticeDate();
     const names = who.map(m => (personRow(m) || {}).name).filter(Boolean);
     db.prepare("INSERT INTO mv_change(member_id, kind, data) VALUES (?, 'kuendigung', ?)").run(id, JSON.stringify({ members: who, names, exit_date: date, reason: txt(b.reason, 300) || null, received: today() }));

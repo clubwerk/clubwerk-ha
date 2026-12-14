@@ -16408,6 +16408,26 @@
   "Alle Spieler mit überfälligen Spielen erinnern (Push, mit Mitgliederverwaltung auch E-Mail)?": "Remind all players with overdue matches (push, and email with the member administration)?",
   "Mit „Vorschau“ siehst du vorher die E-Mails.": "“Preview” shows you the emails first.",
   "Unter Termine › Antworten › „Ohne Antwort erinnern“ (nach Vorschau und „Erinnern“) und am Tag der Antwortfrist – an Eingeladene ohne Antwort mit E-Mail-Adresse (zusätzlich Push).": "Under Dates › Replies › “Remind those without a reply” (after the preview and “Remind”) and on the day of the reply deadline – to invited people without a reply who have an email address (plus push).",
-  "Für diesen Termin läuft gerade schon eine Erinnerung.": "A reminder for this date is already being sent."
+  "Für diesen Termin läuft gerade schon eine Erinnerung.": "A reminder for this date is already being sent.",
+  "{0} {1} {2}–{3}, gebucht von {4} – ausgetragen: {5}": "{0} {1} {2}–{3}, booked by {4} – removed: {5}",
+  "{0} hat dich eingetragen und bekommt Bescheid. Die Buchung bleibt bestehen.": "{0} added you and will be notified. The booking stays in place.",
+  "{0} hat sich aus deiner Buchung ausgetragen:": "{0} has taken themselves off your booking:",
+  "{0} spielt nicht mit: {1}": "{0} is not playing: {1}",
+  "Aus der Buchung austragen?": "Take yourself off this booking?",
+  "Austragen geht nur bis {0} Minuten vor Beginn.": "You can only take yourself off up to {0} minutes before the start.",
+  "Die Buchung bleibt bestehen.": "The booking stays in place.",
+  "Die Buchung bleibt bestehen. Mitspieler kannst du in der Mitglieder-App unter „Plätze“ ändern.": "The booking stays in place. You can change the partners in the member app under “Courts”.",
+  "Die Buchung wurde inzwischen geändert – bitte neu laden.": "The booking has changed in the meantime – please reload.",
+  "Diese Buchung gibt es nicht mehr oder du bist nicht mehr eingetragen.": "This booking no longer exists or you are no longer on it.",
+  "Ein Mitspieler hat sich aus deiner Buchung ausgetragen.": "A partner has taken themselves off your booking.",
+  "Ganze Buchung stornieren": "Cancel the whole booking",
+  "Hier bist du nicht als Mitspieler eingetragen.": "You are not listed as a partner on this booking.",
+  "In der App kannst du nur dich selbst, deine Familienmitglieder und Kinder kündigen, für die du zahlst. Andere Erwachsene kündigen bitte selbst.": "In the app you can only cancel the membership of yourself, your family members and children you pay for. Other adults please cancel themselves.",
+  "Mitspieler ausgetragen": "Partner taken off",
+  "Plätze: Mitspieler ausgetragen (App)": "Courts: partner taken off (app)",
+  "Wenn sich ein Mitspieler in der App selbst aus einer Buchung austrägt (Einstellung „Mitspieler bekommen eine E-Mail“).": "When a partner takes themselves off a booking in the app (setting “Partners get an email”).",
+  "Mitglieder-App: Handy nach {0} Monaten entkoppelt": "Member app: phone unpaired after {0} months",
+  "{0} · {1} · ohne Nutzung seit": "{0} · {1} · not used since",
+  "{0} · {1} · ohne Nutzung seit {2}": "{0} · {1} · not used since {2}"
  }
 }

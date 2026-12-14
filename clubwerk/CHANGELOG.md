@@ -1,5 +1,18 @@
 # Änderungen
 
+## 2026.12.19
+
+### Neu
+- Plätze (Mitglieder-App): Wer von einem anderen Mitglied als Mitspieler eingetragen wurde, kann sich selbst austragen – unter „Meine Buchungen“ oder direkt aus dem Push-Hinweis. Die Buchung bleibt bestehen, der Buchende bekommt Bescheid (Push „Mitspieler ausgetragen“ und E-Mail).
+- Mitglieder-App: Gekoppelte Handys, die 12 Monate nicht benutzt wurden, werden automatisch entkoppelt (wie „Handy entfernen“, mit Eintrag im Protokoll). Ein verlorenes Handy bleibt so nicht dauerhaft gekoppelt.
+
+### Verbessert
+- Mitglieder-App: Push-Hinweise öffnen den passenden Bereich, bei Plätzen direkt die betroffene Buchung.
+- Mitglieder-App: Die PIN am Tablet zählt nicht mehr als Nutzung des Handys („Zuletzt benutzt“).
+
+### Behoben
+- Sicherheit: In der App kann ein Mitglied nur sich selbst, seine Familienmitglieder und Kinder kündigen, für die es zahlt – nicht mehr Erwachsene, für die es nur zahlt. Der Server prüft das.
+
 ## 2026.12.17
 
 ### Behoben

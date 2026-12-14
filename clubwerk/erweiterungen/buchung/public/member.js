@@ -85,7 +85,7 @@
       .bkm-form .bkm-chips:empty { display: none; }
       .bkm-form .bkm-sum { margin: 4px 0 6px; }
       .bkm-form .vh-link { color: var(--brand-ink); }
-      .bkm-form .bkm-storno { display: block; width: 100%; min-height: 48px; margin: 8px 0 0; border: 0; background: transparent; color: var(--red); font: inherit; font-size: 15px; font-weight: 700; }
+      .bkm-form .bkm-storno, .bkm-leave .bkm-storno { display: block; width: 100%; min-height: 48px; margin: 8px 0 0; border: 0; background: transparent; color: var(--red); font: inherit; font-size: 15px; font-weight: 700; }
       /* „Freie Zeiten“: Zeile je Uhrzeit, je Platz ein Kästchen */
       .bkm-gh { margin: 14px 4px 8px; font-size: 13px; font-weight: 800; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; } .bkm-gh small { font-weight: 600; font-size: 12.5px; color: var(--faint); }
       .bkm-list .bkm-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 56px; padding: 6px 16px; border-top: 1px solid var(--line); box-sizing: border-box; }
@@ -220,7 +220,7 @@
           ${rs.length && (view === 'plan' || view === 'wide') ? planHtml(rs, p, nowM) : rs.length ? listHtml(rs, p, nowM, d.today)
             : '<div class="vh-card"><p class="vh-none">Hier ist noch nichts buchbar.</p></div>'}
           <div class="vh-card"><h3>Meine Buchungen</h3><div class="vh-rows">${d.mine.length ? d.mine.map(b => `<div><span><strong>${esc(b.resource)} · <span class="num bkm-t">${b.start}–${b.end}</span></strong><small>${esc(wd(b.date).replace('.', ''))}, ${deD(b.date).slice(0, b.date.slice(0, 4) === d.today.slice(0, 4) ? 6 : 10)}${b.who && b.who.length > 1 ? ' · mit ' + esc(b.who.filter(w => w !== ctx.member).map(first).join(', ')) : ''}${b.partner_device_name ? ` + ${esc(b.partner_device_name)}` : ''}${b.solo_label ? ` · ${esc(b.solo_label)}` : ''}${b.fee_cents ? ` · Gebühr ${euro(b.fee_cents)}` : ''}${b.for_name ? ` · für ${esc(b.for_name)}` : b.own ? (b.booked_by ? ` · gebucht von ${esc(b.booked_by)}` : '') : ' · eingetragen als Mitspieler'}</small></span>
-              <span class="bkm-acts"><a class="bkm-ical" href="${esc(b.ics)}" aria-label="In den Kalender" title="In den Kalender"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M12 13v5M9.5 15.5h5"/></svg></a>${b.canEdit ? `<button class="bkm-ical" data-e="${b.id}" aria-label="Ändern" title="Ändern"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg></button>` : ''}${b.canCancel ? `<button class="bkm-ical bkm-del" data-c="${b.id}" aria-label="Stornieren" title="Stornieren"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5h6V7"/></svg></button>` : ''}</span></div>`).join('') : '<p class="vh-none">Keine offenen Buchungen.</p>'}</div>
+              <span class="bkm-acts"><a class="bkm-ical" href="${esc(b.ics)}" aria-label="In den Kalender" title="In den Kalender"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M12 13v5M9.5 15.5h5"/></svg></a>${b.canEdit ? `<button class="bkm-ical" data-e="${b.id}" aria-label="Ändern" title="Ändern"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg></button>` : ''}${b.canCancel || b.canLeave ? `<button class="bkm-ical bkm-del" data-c="${b.id}" aria-label="${b.canLeave ? 'Austragen' : 'Stornieren'}" title="${b.canLeave ? 'Austragen' : 'Stornieren'}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5h6V7"/></svg></button>` : ''}</span></div>`).join('') : '<p class="vh-none">Keine offenen Buchungen.</p>'}</div>
             ${d.series && d.series.length ? `<h3 style="margin-top:14px">Meine Serien</h3><div class="vh-rows">${d.series.map(x => `<div><span><strong>${esc(x.title)}</strong><small>${esc(x.resources.join(', '))} · ${esc(x.rule_text || x.weekdays.split('').map(n => ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][+n]).join(', '))} ${x.start}–${x.end} · bis ${deD(x.to_date)} · ${x.count} Termine</small></span><button class="vh-btn sm sec" data-se="${x.id}">Beenden</button></div>`).join('')}</div>` : ''}
             ${pcRows(d) ? `<h3 style="margin-top:14px">Platzcodes fürs Tor</h3><div class="vh-rows">${pcRows(d)}</div>` : ''}
             ${d.waits.length ? `<h3 style="margin-top:14px">Warteliste</h3><div class="vh-rows">${d.waits.map(w => `<div><span><strong>${esc(w.resource)} · ${w.start} Uhr</strong><small>${deD(w.date)}${w.notified_at ? ' · frei geworden – schnell buchen!' : ''}</small></span><button class="vh-btn sm sec" data-w="${w.id}">Entfernen</button></div>`).join('')}</div>` : ''}</div>`;
@@ -699,7 +699,19 @@
         const free = (data.plan.resources || []).filter(r => r.kind === 'platz' && r.open_today).find(r => slots(r, data.plan, day, tm(data.now), data.today).some(x => x.s === msPick.start && x.state.split(' ')[0] === 'free'));
         if (free) { area = free.area; draw(); bookSheet(free, msPick.start); } else ctx.toast(T('Um {0} Uhr ist kein Platz frei – bitte eine andere Zeit oder einen anderen Platz wählen.', [q.start]), true);
       }
-      function cancelSheet(b) {
+      /* Als Mitspieler eingetragen: zuerst „Austragen“ (die Buchung bleibt), ganz stornieren nur über den Knopf darunter */
+      function leaveSheet(b) {
+        const sh = sheet();
+        sh.innerHTML = `<div class="vh-box bkm-leave"><h2>Aus der Buchung austragen?</h2><p>${esc(b.resource)} · ${esc(wd(b.date, { weekday: 'long' }))}, ${deD(b.date)} · ${b.start}–${b.end} Uhr</p>
+          <p>${b.booker ? esc(T('{0} hat dich eingetragen und bekommt Bescheid. Die Buchung bleibt bestehen.', [b.booker])) : 'Die Buchung bleibt bestehen.'}</p>
+          <div class="vh-err" id="bkmE"></div><div class="vh-row"><button class="no" id="bkmNo">Behalten</button><button class="ok" id="bkmOk" style="background:var(--red)">Austragen</button></div>${b.canCancel ? '<button type="button" class="bkm-storno" id="bkmCx">Ganze Buchung stornieren</button>' : ''}</div>`;
+        sh.classList.add('show');
+        sh.querySelector('#bkmNo').onclick = close;
+        sh.querySelector('#bkmOk').onclick = async () => { try { await ctx.api('leave', 'POST', { id: b.id }); close(); ctx.toast('Ausgetragen.'); load(); } catch (e) { sh.querySelector('#bkmE').textContent = e.message; } };
+        if (b.canCancel) sh.querySelector('#bkmCx').onclick = () => cancelSheet(b, true);
+      }
+      function cancelSheet(b, ganz = false) {
+        if (b.canLeave && !ganz) return leaveSheet(b);
         const sh = sheet();
         sh.innerHTML = `<div class="vh-box"><h2>Buchung stornieren?</h2><p>${esc(b.resource)} · ${esc(wd(b.date, { weekday: 'long' }))}, ${deD(b.date)} · ${b.start}–${b.end} Uhr${b.fee_cents ? `<br>Die Gebühr (${euro(b.fee_cents)}) entfällt.` : ''}</p>
           ${b.canCancel ? (b.partner && b.booker ? `<p>Die Buchung von ${esc(b.booker)} wird für alle storniert.</p>` : '') : `<p>${esc(b.cancelNote || 'Diese Buchung kannst du nicht mehr stornieren.')}</p>`}
@@ -723,10 +735,12 @@
       }
       load().then(async () => {
         if (/^ms\d+$/.test(String(ctx.focus || '')) && data && data.ms) { tab = 'ms'; draw(); return; }
-        const f = /^b(\d+)$/.exec(String(ctx.focus || '')), m = f && data && data.mine.find(x => x.id === +f[1]);
-        if (!m) return;
+        // b<Nr.>: zur Buchung springen; a<Nr.>: aus dem Push „… hat dich eingetragen“ – dazu gleich das Fenster „Austragen“
+        const f = /^([ab])(\d+)$/.exec(String(ctx.focus || '')), m = f && data && data.mine.find(x => x.id === +f[2]);
+        if (!m) { if (f && f[1] === 'a') ctx.toast('Diese Buchung gibt es nicht mehr oder du bist nicht mehr eingetragen.'); return; }
         if (m.date !== day) { day = m.date; await load(); }
         jumpTo(m);
+        if (f[1] === 'a' && m.canLeave) leaveSheet(m);
       });
     },
   });

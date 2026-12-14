@@ -45,6 +45,7 @@ function run(user = null) {
     if (typeof x.purge !== 'function') continue;
     try { const n = x.purge(cutOf(x)) || 0; if (n) parts.push(`${x.label}: ${n} (älter als ${fristText(x)})`); } catch (e) { console.error(`Löschfrist ${x.key}:`, e.message); }
   }
+  try { require('./invites').expireIdle(); } catch (e) { console.error('Handys entkoppeln:', e.message); }   // Handys 12 Monate ohne Nutzung (eigene Protokollzeile je Handy)
   setSetting('ds_last_run', nowTs());
   setSetting('ds_last_result', parts.join(' · '));
   if (parts.length) audit(user, RUN_ACTION, parts.join(' · '));

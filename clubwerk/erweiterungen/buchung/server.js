@@ -262,13 +262,13 @@ function activate(ctx) {
      geht die Aktion normal weiter, nur ohne Mail. Aktionen der Verwaltung (budget = null) zählen nicht. */
   const mailBudget = ctx.require('./security').budget({ max: 20, windowMs: 3600000 });
   /** Mitspieler (und ggf. Bucher) informieren – Buchung, Änderung oder Storno. budget: Mitglieds-ID, auf deren Kontingent die Mails gehen */
-  function mailPlayers(b, kind, { by = null, reason = '', toBooker = false, old = null, budget = null } = {}) {
+  function mailPlayers(b, kind, { by = null, reason = '', toBooker = false, old = null, budget = null, selbst = false } = {}) {   // selbst: selbst zugesagt (Mitspielersuche) – Push ohne Fenster „Austragen“
     const ids = [...new Set([...(toBooker && b.member_id ? [b.member_id] : []), ...J(b.partners, [])])].filter(id => id !== by);
     if (!ids.length) return;
     const pushEv = kind === 'storno' ? 'storno' : kind === 'aenderung' ? 'aenderung' : 'einladung';
     { // Push (kurz, unabhängig von der E-Mail-Einstellung „Mitspieler informieren“)
       const r0 = resource(b.resource_id) || { name: 'Platz' };
-      ctx.push.send(ids, pushEv, { title: kind === 'storno' ? `Storniert: ${r0.name} ${deD(b.date)}` : kind === 'aenderung' ? `Geändert: ${r0.name} ${deD(b.date)}` : `${nameOf(b.member_id)} hat dich eingetragen`, body: `${r0.name} am ${WD[isoDow(b.date)]} ${deD(b.date)} um ${b.start} Uhr${kind === 'storno' && reason ? ' – ' + reason : ''}`, url: './#buchung', tag: `buchung-${pushEv}-${b.id}` }).catch(() => {});
+      ctx.push.send(ids, pushEv, { title: kind === 'storno' ? `Storniert: ${r0.name} ${deD(b.date)}` : kind === 'aenderung' ? `Geändert: ${r0.name} ${deD(b.date)}` : `${nameOf(b.member_id)} hat dich eingetragen`, body: `${r0.name} am ${WD[isoDow(b.date)]} ${deD(b.date)} um ${b.start} Uhr${kind === 'storno' && reason ? ' – ' + reason : ''}`, url: `./#buchung/${pushEv === 'einladung' && !selbst ? 'a' : 'b'}${b.id}`, tag: `buchung-${pushEv}-${b.id}` }).catch(() => {});
     }
     if (!cfg().notify_partners || (budget != null && !mailBudget.take('m' + budget, ids.length))) return;   // keine Mail (abgeschaltet oder Tageslimit)
     notify(ids, ...playersParts(b, kind, { by, reason, old })).catch(() => {});
@@ -294,6 +294,8 @@ function activate(ctx) {
       return [head, [intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', outro], null, { heading: kind === 'storno' ? 'Buchung storniert' : kind === 'aenderung' ? 'Buchung geändert' : 'Du bist als Mitspieler eingetragen', intro, title: when, rows, outro,
         calendar }, kind === 'storno' ? 'buchung.storno' : kind === 'aenderung' ? 'buchung.aenderung' : 'buchung.mitspieler'];
     },
+    ausgetragen: (when, name, rows) => { const intro = `${name} hat sich aus deiner Buchung ausgetragen:`, outro = 'Die Buchung bleibt bestehen. Mitspieler kannst du in der Mitglieder-App unter „Plätze“ ändern.';
+      return [`${name} spielt nicht mit: ${when}`, [intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', outro], null, { heading: 'Mitspieler ausgetragen', intro, title: when, rows, outro }, 'buchung.ausgetragen']; },
     sperre: (rn, wd, date, start, end, grund) => [`Buchung storniert: ${rn} ${deD(date)}`, [`Deine Buchung ${rn} am ${deD(date)} um ${start} Uhr musste leider storniert werden.`, `Grund: ${grund}`], 'storno',
       { intro: 'Deine Buchung musste leider storniert werden:', title: `${rn} · ${wd} ${deD(date)}`, rows: [['Platz', rn], ['Wann', `${wd}, ${deD(date)} · ${start}–${end} Uhr`], ['Grund', grund]], outro: '' }, 'buchung.sperre'],
     platzcode: (when, rows, calendar) => { const intro = 'Du hast am Tablet gebucht. Mit diesem Code öffnest du das Tor:';
@@ -525,7 +527,7 @@ function activate(ctx) {
   function mailChange(old, now, { by = null, toBooker = false, budget = null, quiet = false } = {}) {   // Mail-Einstellung prüft mailPlayers (Push kommt immer)
     const a = J(old.partners, []), b = J(now.partners, []);
     const added = b.filter(x => !a.includes(x)), removed = a.filter(x => !b.includes(x)), kept = b.filter(x => a.includes(x));
-    if (added.length) mailPlayers({ ...now, partners: JSON.stringify(added) }, 'buchung', { budget });
+    if (added.length) mailPlayers({ ...now, partners: JSON.stringify(added) }, 'buchung', { budget, selbst: quiet });
     if (removed.length) mailPlayers({ ...old, partners: JSON.stringify(removed) }, 'storno', { by, budget });
     if (quiet) return;   // nur Mitspieler ein-/ausgetragen (Mitspielersuche): keine Änderungs-Mail an alle übrigen
     const moved = old.date !== now.date || old.start !== now.start || old.end !== now.end || old.resource_id !== now.resource_id;
@@ -681,7 +683,7 @@ function activate(ctx) {
       AND b.id NOT IN (SELECT partner_device_id FROM bk_booking WHERE partner_device_id IS NOT NULL AND status = 'aktiv') ORDER BY b.date, b.start`).all(d, d, n)
       .filter(b => b.member_id === mid || J(b.partners, []).includes(mid) || (b.booked_by_id === mid && fo)).map(b => { const dev = lk.dev(b), own = b.member_id === mid, forOther = !own && b.booked_by_id === mid && fo;
         return { ...bview(b, { me: mid, full: false, lk }), who: bview(b, { me: b.member_id, full: false, lk }).who, list: bview(b, { me: b.member_id, full: false, lk }).list, others: playerList(b, lk).filter(x => x !== lastFirst(lk.name(mid))), resource: b.rname, kind: b.kind, fee_cents: own ? b.fee_cents : 0, own, for_name: forOther ? lk.name(b.member_id) : null, booked_by: own && b.booked_by_id ? lk.name(b.booked_by_id) : null,
-        ...(cc => ({ canCancel: Boolean(cc.ok), cancelNote: cc.ok ? null : cc.why, partner: cc.partner, booker: cc.partner ? lk.name(b.member_id) : null }))(cancelCheck(b, mid, { lim, fo })), canEdit: (own || forOther) && !isTu(b) && canCancelNow(b, lim), ics: icsUrl(b.id, key), platzcode: pc.view(b),
+        ...(cc => ({ canCancel: Boolean(cc.ok), cancelNote: cc.ok ? null : cc.why, partner: cc.partner, booker: cc.partner ? lk.name(b.member_id) : null }))(cancelCheck(b, mid, { lim, fo })), canLeave: Boolean(leaveCheck(b, mid, lim).ok), canEdit: (own || forOther) && !isTu(b) && canCancelNow(b, lim), ics: icsUrl(b.id, key), platzcode: pc.view(b),
         ...((own || forOther) && !isTu(b) ? { edit: { for_member: forOther ? b.member_id : null, resource_id: b.resource_id, partners: J(b.partners, []), guests: normGuests(J(b.guests, [])), label_id: b.label_id || null, title: b.label_id ? b.title || '' : '', partner_device: dev ? dev.booking.resource_id : null, solo: Boolean(b.solo) } } : {}) }; });
   };
   const isTu = b => /^tu:/.test(b.ext_key || '');   // Spiel aus dem Modul „Turniere“ – verlegen und absagen nur dort
@@ -696,6 +698,48 @@ function activate(ctx) {
     if (!own && !partner && !forOther) return { ...r, why: b.member_id && cfg().show_names ? `Gebucht hat ${nameOf(b.member_id)} – nur er/sie oder ein Mitspieler kann stornieren.` : 'Nur wer gebucht hat oder mitspielt, kann stornieren.' };
     if (!canCancelNow(b, lim)) return { ...r, why: lim ? `Stornieren geht nur bis ${lim} Minuten vor Beginn.` : 'Die Buchung hat schon begonnen.' };
     return { ...r, ok: true };
+  }
+  /** Darf Mitglied me sich selbst aus dieser Buchung austragen? Nur eingetragene Mitspieler (nicht die Buchenden), mit derselben Frist wie Stornieren */
+  function leaveCheck(b, me, lim = cfg().cancel_before_min) {
+    if (!b || b.status !== 'aktiv' || b.type !== 'buchung' || b.member_id === me || !J(b.partners, []).includes(me)) return { why: 'Hier bist du nicht als Mitspieler eingetragen.' };
+    if (isTu(b)) return { why: 'Dieser Termin gehört zu einem Turnierspiel – bitte unter „Turniere“ verlegen oder absagen.' };
+    if (!canCancelNow(b, lim)) return { why: lim ? `Austragen geht nur bis ${lim} Minuten vor Beginn.` : 'Die Buchung hat schon begonnen.' };
+    return { ok: true };
+  }
+  /** Mitspieler trägt sich selbst aus (App, auch aus dem Push „… hat dich eingetragen“). Die Buchung bleibt; die Gebühr wird ohne ihn neu
+      berechnet (z. B. Platzgebühr eines Nicht-Abteilungsmitglieds), solange sie nicht eingezogen ist; der Platzcode wird neu vergeben;
+      die Buchenden bekommen Bescheid (Push „Mitspieler ausgetragen“ und E-Mail). */
+  async function partnerLeave(b, me) {
+    const rest = J(b.partners, []).filter(x => x !== me);
+    let fee = b.fee_cents, lines = null;
+    try {   // Gebühr ohne diese Person (wie die Preisvorschau); greifen die Regeln nicht mehr (z. B. Mitspieler-Pflicht), bleibt sie
+      const dev = deviceOf(b);
+      const q = await check(b.member_id, { resource_id: b.resource_id, date: b.date, start: b.start, minutes: tm(b.end) - tm(b.start), partners: rest, guests: J(b.guests, []), label_id: b.label_id || null, title: b.title || '',
+        partner_device: dev ? dev.booking.resource_id : null, solo: Boolean(b.solo) }, { dry: true, exceptId: b.id });
+      fee = q.fee; lines = q.lines;
+    } catch (e) { /* Regeln greifen ohne diese Person nicht mehr – Gebühr bleibt unverändert */ }
+    // nur sinken (in der Verwaltung erlassene Gebühren bleiben erlassen); schon eingezogen/bezahlt: Geld klärt der Vorstand
+    if (fee > b.fee_cents || chargeLocked(b.charge_id)) fee = b.fee_cents;
+    const u = db.prepare("UPDATE bk_booking SET partners = ?, fee_cents = ? WHERE id = ? AND status = 'aktiv' AND partners = ?").run(JSON.stringify(rest), fee, b.id, b.partners);
+    if (!u.changes) throw new Error('Die Buchung wurde inzwischen geändert – bitte neu laden.');
+    if (fee !== b.fee_cents) {
+      if (b.charge_id) await dropCharge(b.charge_id, 'Mitspieler ausgetragen', nameOf(me));
+      let cid = null;
+      if (fee && b.member_id) cid = await hook('createCharge', { member_id: b.member_id, text: `${(resource(b.resource_id) || { name: 'Platz' }).name} ${deD(b.date)} ${b.start}: ${(lines || []).filter(l => l.cents).map(l => l.text.replace(/ \(.*\)$/, '')).join(', ')}`, cents: fee, due_date: b.date, kind: 'sonstiges', ext_key: `bk-${b.id}-${Date.now()}`, by: nameOf(me) });
+      db.prepare('UPDATE bk_booking SET charge_id = ? WHERE id = ?').run(cid || null, b.id);
+    }
+    const now = db.prepare('SELECT * FROM bk_booking WHERE id = ?').get(b.id);
+    codeAfterEdit(b, now);   // wer raus ist, kennt den alten Platzcode
+    if (ms) ms.partnerLeft(b.id, me);
+    ctx.audit({ username: 'app', name: nameOf(me) }, 'Plätze: Mitspieler ausgetragen (App)', `${(resource(b.resource_id) || { name: 'Platz' }).name} ${deD(b.date)} ${b.start}–${b.end}, gebucht von ${b.member_id ? nameOf(b.member_id) : 'Verein'} – ausgetragen: ${nameOf(me)}`);
+    const an = [...new Set([b.member_id, b.booked_by_id].filter(Boolean))];   // Buchende und wer für sie gebucht hat
+    if (an.length) {
+      const r = resource(b.resource_id) || { name: 'Platz' }, when = `${r.name} am ${WD[isoDow(b.date)]} ${deD(b.date)} um ${b.start} Uhr`, code = pc.mailRow(now);
+      const parts = TEXTE.ausgetragen(when, nameOf(me), [...summaryRows(now), ...(code ? [code] : [])]);
+      if (ctx.push) ctx.push.send(an, 'ausgetragen', { title: parts[0], body: when, url: `./#buchung/b${b.id}`, tag: `buchung-ausgetragen-${b.id}` }).catch(() => {});
+      if (cfg().notify_partners && mailBudget.take('m' + me, an.length)) notify(an, parts[0], parts[1], null, parts[3], parts[4]).catch(() => {});
+    }
+    if (rest.length && pc.mailRow(now)) mailPlayers(now, 'aenderung', { by: me, budget: me, old: b });   // übrige Mitspieler: neuer Platzcode
   }
   /** Storno durch ein Mitglied (App oder Tablet): Gebühr und Gerät wie beim Buchenden; als Mitspieler mit Vermerk, Benachrichtigung an Buchende und übrige Mitspieler */
   async function memberCancel(b, me, c, where) {
@@ -818,6 +862,13 @@ function activate(ctx) {
   M.post('/book', rateLimit('bkapp', 60, 60000), perMember, ar(async (req, res) => {
     const a = actingFor(req.member.id, req.body || {}); if (a.error) return bad(res, a.error, 403);
     try { const r = await memberBook(a.target, req.body || {}, 'app', { by: a.by }); if (!a.by && !int((req.body || {}).id) && int((req.body || {}).ms)) ms.booked(a.target, int(req.body.ms), r.id); res.json({ ok: true, ...r, ics: icsUrl(r.id), for_name: a.by ? nameOf(a.target) : null }); } catch (e) { bad(res, e.message); }
+  }));
+  M.post('/leave', rateLimit('bkapp', 60, 60000), perMember, ar(async (req, res) => {   // als Mitspieler austragen (die Buchung bleibt)
+    const b = db.prepare('SELECT * FROM bk_booking WHERE id = ?').get(int((req.body || {}).id));
+    const c = leaveCheck(b, req.member.id); if (!c.ok) return bad(res, c.why);
+    if (editing.has(b.id)) return bad(res, 'Diese Buchung wird gerade geändert – bitte kurz warten und neu laden.');
+    editing.add(b.id);   // wie memberBook: Austragen und Ändern derselben Buchung nicht gleichzeitig (sonst doppelte Gebühr)
+    try { await partnerLeave(b, req.member.id); res.json({ ok: true }); } catch (e) { bad(res, e.message); } finally { editing.delete(b.id); }
   }));
   M.post('/cancel', rateLimit('bkapp', 60, 60000), perMember, ar(async (req, res) => {
     const b = db.prepare("SELECT * FROM bk_booking WHERE id = ? AND status = 'aktiv'").get(int((req.body || {}).id));
@@ -1843,6 +1894,8 @@ function activate(ctx) {
         for (const id of new Set([...(b.member_id ? [b.member_id] : []), ...J(b.partners, [])])) { const a = await hook('memberAddress', id).catch(() => null); if (a && a.email) out.push(notifyMail(a, parts[0], parts[1], parts[3], parts[4])); }
         return out;
       } },
+    { id: 'ausgetragen', name: 'Mitspieler ausgetragen', anlass: 'Wenn sich ein Mitspieler in der App selbst aus einer Buchung austrägt (Einstellung „Mitspieler bekommen eine E-Mail“).', empfaenger: 'Bucher', auto: true,
+      muster: () => asMail(TEXTE.ausgetragen(mWhen(), 'Erika Beispiel', mRows())) },
     { id: 'sperre', name: 'Buchung wegen Sperre storniert', anlass: 'Wenn eine Platzsperre, ein Mannschaftsspiel oder eine Serie eine Buchung verdrängt.', empfaenger: 'Bucher', auto: true,
       muster: () => asMail(TEXTE.sperre(mPlatz(), mWd(), mDay(), '18:00', '19:00', 'Platzpflege')) },
     { id: 'platzcode', name: 'Platzcode nach Buchung am Tablet', anlass: 'Nach einer Buchung am Tablet, wenn der Platz Tore mit Code hat.', empfaenger: 'Bucher', auto: true,
@@ -1858,6 +1911,7 @@ function activate(ctx) {
     { id: 'einladung', label: 'Als Mitspieler eingetragen', desc: 'Jemand hat dich bei einer Buchung als Mitspieler eingetragen.', default: true },
     { id: 'aenderung', label: 'Buchung geändert', desc: 'Eine Buchung, bei der du dabei bist, wurde verschoben oder geändert.', default: true },
     { id: 'storno', label: 'Buchung storniert', desc: 'Eine Buchung, bei der du dabei bist, wurde storniert – auch durch den Verein (Platzsperre).', default: true },
+    { id: 'ausgetragen', label: 'Mitspieler ausgetragen', desc: 'Ein Mitspieler hat sich aus deiner Buchung ausgetragen.', default: true },
     { id: 'warteliste', label: 'Platz frei geworden', desc: 'Ein Termin von deiner Warteliste ist frei geworden.', default: true },
     { id: 'erinnerung', label: 'Erinnerung vor dem Spiel', desc: 'Kurz vor deiner Buchung – an Buchende und Mitspieler.', default: true, lead: { default: 120, label: 'Vorlauf' } },
     ...ms.pushEvents(),

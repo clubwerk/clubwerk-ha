@@ -327,6 +327,13 @@ function activate(ctx, x) {
     db.prepare("UPDATE bk_ms_request SET status = 'zurueckgezogen', updated_at = ? WHERE booking_id = ? AND status IN ('offen','voll')").run(nowTs(), id);
   }
 
+  /** Mitspieler hat sich selbst aus der Buchung ausgetragen (Plätze): eine Zusage im Gesuch zu dieser Buchung gilt als zurückgezogen */
+  function partnerLeft(bookingId, who) {
+    for (const q of db.prepare("SELECT * FROM bk_ms_request WHERE booking_id = ? AND status IN ('offen','voll','erledigt')").all(bookingId)) {
+      if (db.prepare("UPDATE bk_ms_reply SET status = 'zurueckgezogen' WHERE request_id = ? AND member_id = ? AND status = 'zugesagt'").run(q.id, who).changes) settle(q);
+    }
+  }
+
   /* ================================================================= Verwaltung (Plätze › Mitspielersuche) */
   admin.get('/ms', P, (req, res) => {
     expire();
@@ -433,7 +440,7 @@ function activate(ctx, x) {
   ];
   /** Einstellungen für die Funktionsdatei (wirksame Werte, auch ohne gespeicherte Einstellung) */
   const settingsOut = () => { const c = msCfg(); return { ms_on: c.on ? '1' : '0', ms_kinds: JSON.stringify(c.kinds), ms_levels: c.levels.join('\n'), ms_max_open: String(c.max_open), ms_max_day: String(c.max_day), ms_keep_days: String(RET()) }; };
-  return { settingsOut, booked, bookingCancelled, reportedCount, todo, retention, privacy, memberData, memberRemoved, pushEvents, on: () => msCfg().on };
+  return { settingsOut, booked, bookingCancelled, partnerLeft, reportedCount, todo, retention, privacy, memberData, memberRemoved, pushEvents, on: () => msCfg().on };
 }
 
 module.exports = { activate, tables };
