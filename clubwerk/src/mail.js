@@ -84,7 +84,7 @@ function build(o) {
   return message({ ...s, from: s.from || 'postfach@verein.invalid' }, rest);
 }
 /* Jede Versandstelle nennt ihre Mailart (mail.send({ mailart: '<modul>.<art>', … }), angemeldet in src/mailarten.js bzw. hooks.mailArten).
-   Fehlt sie, geht die Mail trotzdem raus – nur ein Hinweis im Log (die Testreihe „mailart“ findet solche Stellen schon vorher). */
+   Fehlt sie, geht die Mail trotzdem raus – nur ein Hinweis im Log. */
 const warned = new Set();
 function checkArt(o) {
   const k = o && o.mailart;

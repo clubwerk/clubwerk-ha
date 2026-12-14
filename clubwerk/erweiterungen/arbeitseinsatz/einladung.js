@@ -53,7 +53,8 @@ function activate(ctx, sh) {
   const asyncMv = async (name, ...a) => { const x = (await ctx.callHooks(name, ...a)).find(y => y.id === 'mitglieder'); return x ? x.result : null; };
 
   /* ---------------------------------------------------------------- Eingeladen */
-  const spec = e => { try { const s = e && e.invite ? JSON.parse(e.invite) : null; return s && (s.depts || []).length + (s.members || []).length ? { depts: s.depts || [], members: s.members || [] } : null; } catch (x) { return null; } };
+  /* leere Auswahl (alle einzeln Eingeladenen gelöscht) bleibt „niemand“ – nie „alle Mitglieder“; anlegen lässt sie sich nicht (specInput) */
+  const spec = e => { try { const s = e && e.invite ? JSON.parse(e.invite) : null; return s && (Array.isArray(s.depts) || Array.isArray(s.members)) ? { depts: s.depts || [], members: s.members || [] } : null; } catch (x) { return null; } };
   const activeIds = () => db.prepare(`SELECT m.id FROM members m WHERE ${ACTIVE}`).all().map(r => r.id);
   const deptList = () => (mv() ? (fromMv('departments') || []).filter(d => d.active) : []);
   /** Zwischenspeicher für eine Anfrage: Abteilungs-Mitglieder und aktive Mitglieder nur einmal laden */
@@ -76,18 +77,23 @@ function activate(ctx, sh) {
   /** alle Eingeladenen (aktive Mitglieder), auch bei „alle“ */
   const targets = (e, c = cache()) => [...(invitedSet(e, c) || c.active())];
   /** Auswahl aus der Anfrage: 'alle' | null | { depts, members } → { v: JSON oder null } | { error } */
-  function specInput(x) {
+  function specInput(x, cur) {   // cur: gespeicherte Auswahl (JSON) – ist sie leer (Eingeladene gelöscht) und kommt sie leer zurück, bleibt sie
     if (x === undefined) return { keep: true };
     if (!x || x === 'alle' || x.all) return { v: null };
     const ds = new Set(deptList().map(d => d.id)), act = new Set(activeIds());
     const depts = [...new Set((Array.isArray(x.depts) ? x.depts : []).map(Number))].filter(d => ds.has(d)).slice(0, 50);
     const members = [...new Set((Array.isArray(x.members) ? x.members : []).map(Number))].filter(id => act.has(id)).slice(0, 2000);
-    if (!depts.length && !members.length) return { error: 'Bitte Abteilungen oder Personen wählen – oder „Alle Mitglieder“.' };
+    if (!depts.length && !members.length) {
+      const was = typeof cur === 'string' ? spec({ invite: cur }) : null, leer = v => !Array.isArray(v) || !v.length;
+      if (was && !was.depts.length && !was.members.length && leer(x.depts) && leer(x.members)) return { v: cur };
+      return { error: 'Bitte Abteilungen oder Personen wählen – oder „Alle Mitglieder“.' };
+    }
     return { v: JSON.stringify({ depts, members }) };
   }
   /** fürs Protokoll und die Liste: „alle Mitglieder“ bzw. [„Abteilung Tennis“, „Adler, Felix“ …] */
   function specLabel(json) {
     const s = spec({ invite: json }); if (!s) return ['alle Mitglieder'];
+    if (!s.depts.length && !s.members.length) return ['niemand (die eingeladenen Personen wurden gelöscht)'];
     const dn = new Map(deptList().map(d => [d.id, d.name])), lf = ctx.require('./db').lastFirst;
     const names = s.members.length ? db.prepare('SELECT id, name FROM members WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(s.members)).map(r => lf(r.name)).sort((a, b) => a.localeCompare(b, 'de')) : [];
     const gone = s.depts.filter(d => !dn.has(d)).length;   // Mitgliederverwaltung aus oder Abteilung gelöscht: sichtbar machen statt still leer
@@ -118,7 +124,7 @@ function activate(ctx, sh) {
   /** Mitglieder mit eigener, gültiger E-Mail-Adresse (Mitgliederverwaltung) → [{ id, name, first, email }] – jede Person einzeln, auch in Familien */
   async function mailTargets(ids) {
     const infos = mv() && ids.length ? (await asyncMv('memberInfos', ids)) || new Map() : new Map();
-    const okMail = a => Boolean(a) && ctx.mail.mailOk(a) && !/@clubwerk\.invalid$/i.test(a);
+    const okMail = a => Boolean(a) && ctx.mail.mailOk(a);   // Tresor gesperrt: Platzhalter-Adresse (gesperrt-<id>@clubwerk.invalid) zählt – die Mail wartet und geht nach dem Entsperren an die echte Adresse
     // ohne eigene Adresse: die des Familienoberhaupts, sonst die des Zahlers (wie beim Austritt in der Mitgliederverwaltung) – die Antwort bleibt je Person
     const need = [...new Set([...infos.values()].filter(m => m && !okMail(m.email)).flatMap(m => [m.family_of, m.payer]).filter(x => x && !infos.has(x)))];
     const more = need.length ? (await asyncMv('memberInfos', need)) || new Map() : new Map();

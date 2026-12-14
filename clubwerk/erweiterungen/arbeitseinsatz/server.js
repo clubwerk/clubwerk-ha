@@ -227,7 +227,7 @@ function activate(ctx) {
       plan_id: b.plan_id ? int(b.plan_id) : null, counts: b.counts === undefined ? 1 : (b.counts ? 1 : 0), deadline: isDate(b.deadline) ? b.deadline : null,
       show_count: b.show_count === undefined || b.show_count === null ? 1 : (b.show_count && b.show_count !== '0' ? 1 : 0) };
     if (o.kind === 'termin') { o.counts = 0; o.plan_id = null; } else { o.deadline = null; o.show_count = 1; }
-    { const iv = inv.specInput(b.invite_to); if (iv.error) return { error: iv.error }; o.invite = o.kind !== 'termin' ? null : iv.keep ? (b.invite === undefined || typeof b.invite === 'string' || b.invite === null ? b.invite || null : null) : iv.v; }   // invite_to aus der Anfrage, sonst bleibt der gespeicherte Stand   // ein Termin zählt nie zu den Arbeitsstunden und gehört zu keinem Dienstplan
+    { const iv = inv.specInput(b.invite_to, b.invite); if (iv.error) return { error: iv.error }; o.invite = o.kind !== 'termin' ? null : iv.keep ? (b.invite === undefined || typeof b.invite === 'string' || b.invite === null ? b.invite || null : null) : iv.v; }   // invite_to aus der Anfrage, sonst bleibt der gespeicherte Stand   // ein Termin zählt nie zu den Arbeitsstunden und gehört zu keinem Dienstplan
     if (o.plan_id) { const pl = db.prepare('SELECT * FROM aw_plan WHERE id = ?').get(o.plan_id); if (!pl) return { error: 'Dienstplan nicht gefunden.' }; if (o.date < pl.from_date || o.date > pl.to_date) return { error: `Der Tag muss zwischen ${deD(pl.from_date)} und ${deD(pl.to_date)} liegen.` }; if (!KIND[b.kind]) o.kind = 'dienst'; }
     if (o.title.length < 2) return { error: 'Bitte eintragen, was zu tun ist (z. B. „Theke“).' };
     if (!isDate(o.date)) return { error: 'Bitte ein Datum angeben.' };
@@ -700,7 +700,8 @@ function activate(ctx) {
     /* letzter Tag (Dienstplan): geändert nur, wenn die Homepage die Dauer ändert – wird alles verschoben, wandert der eigene letzte Tag mit (auch wenn der Plan länger ist) */
     const differs = k => (k === 'end_date' ? seen.days == null || dayDiff(now.date, now.end_date) !== seen.days : now[k] !== String(seen[k] == null ? '' : seen[k]));
     const changes = CAL_KEYS[typ].filter(k => differs(k) && now[k] !== own[k]).map(k => ({ k, now: now[k], was: own[k] }));
-    return { state: changes.length ? 'geaendert' : 'ok', title: r.title, changes };
+    /* Dauer geändert, letzter Tag aber gleich (nur der erste Tag verschoben): beim Übernehmen gilt der letzte Tag der Homepage, er wandert nicht mit */
+    return { state: changes.length ? 'geaendert' : 'ok', title: r.title, changes, ...(typ === 'plan' && differs('end_date') ? { lenChanged: true } : {}) };
   }
   /** Vorschlag für einen unverknüpften Termin, Einsatz oder Dienstplan: freier Kalendereintrag am (ersten) Tag mit ähnlichem Titel */
   function calHint(typ, o, ix) {
@@ -748,11 +749,11 @@ function activate(ctx) {
     if (act === 'behalten') { calSet(typ, o.id, r); calLog(req, 'keep', typ, o); return res.json({ ok: true }); }
     if (act !== 'uebernehmen') return bad(res, 'Unbekannte Aktion.');
     /* nur die Felder, die der Hinweis als geändert zeigt – was die Verwaltung selbst eingetragen hat und die Homepage nicht geändert hat, bleibt */
-    const ch = new Set((calState(typ, o, ix) || { changes: [] }).changes.map(c => c.k)), now = calRow(r);
+    const cs = calState(typ, o, ix) || { changes: [] }, ch = new Set(cs.changes.map(c => c.k)), now = calRow(r);
     const place = ch.has('place') ? txt(now.place, 80) || null : o.place;
     const hasHours = id => db.prepare(typ === 'plan' ? 'SELECT 1 FROM aw_entry e JOIN aw_event v ON v.id = e.event_id WHERE v.plan_id = ?' : 'SELECT 1 FROM aw_entry WHERE event_id = ?').get(id);
     if (typ === 'plan') {   // Dienstplan: Tage und Ort; die Schichten wandern mit dem ersten Tag mit
-      const from = ch.has('date') ? now.date : o.from_date, to = ch.has('end_date') ? now.end_date : addDays(o.to_date, dayDiff(o.from_date, from)), off = dayDiff(o.from_date, from);
+      const from = ch.has('date') ? now.date : o.from_date, to = ch.has('end_date') || cs.lenChanged ? now.end_date : addDays(o.to_date, dayDiff(o.from_date, from)), off = dayDiff(o.from_date, from);
       if (to < from) return bad(res, 'Der letzte Tag liegt vor dem ersten.');
       if (dayDiff(from, to) > 31) return bad(res, 'Ein Dienstplan umfasst höchstens 31 Tage.');
       if (off && hasHours(o.id)) return bad(res, 'Zu diesem Dienstplan gibt es schon Stunden – bitte die Tage im Dienstplan selbst ändern.');
@@ -1128,7 +1129,7 @@ function activate(ctx) {
         if (S('nachlade_tag') !== today()) { SET('nachlade_tag', today()); await inv.nachladen(today()); }   // einmal täglich: Neue bei Terminen mit Haken einladen
         for (const e of db.prepare("SELECT * FROM aw_event WHERE kind = 'termin' AND cancelled = 0 AND asked = 0 AND COALESCE(deadline, date) BETWEEN ? AND ?").all(today(), tm)) {
           db.prepare('UPDATE aw_event SET asked = 1 WHERE id = ?').run(e.id);
-          if (isOpen(e)) await inv.remind(e, null).catch(x => console.error('Termin: Erinnerung', e.id, x.message));
+          if (isOpen(e)) await inv.remind(e, null).catch(x => console.error('Termin: Erinnerung', e.id, x.message));   // läuft gerade eine Erinnerung von Hand, ersetzt sie die automatische (keine zweite am selben Tag)
         }
       }
       if (mailOk && c.hours && c.remind_date && today().slice(5) === c.remind_date && S('reminded_year') !== today().slice(0, 4)) {

@@ -1,7 +1,7 @@
 'use strict';
 /* Gemeinsame Dateien für die eigenen Ports (Mitglieder-App mit den öffentlichen Seiten /p/…, Beregnungs-Webapp): Stile, Schriften, Symbole,
    theme-init.js, Vereinsfarbe (theme.css) und Sprachdatei (i18n.js) – direkt aus diesem Prozess, nicht per HTTP über den Hauptserver.
-   Anlass: Unter Last gab das Relais nach 5 s auf; fehlte theme-init.js, brachen Seiten mit „CW is not defined“ ab (Zug 2026.12.3, Antwortseite englisch).
+   Anlass: Unter Last gab das Relais nach 5 s auf; fehlte theme-init.js, brachen Seiten mit „CW is not defined“ ab (z. B. blieb die Antwortseite deutsch).
    teilen(app, { cache }) – cache(req, datei) → Cache-Control (Standard: Schriften/Symbole eine Woche, sonst no-cache mit ETag). */
 const path = require('path');
 const PUB = path.join(__dirname, '..', 'public');

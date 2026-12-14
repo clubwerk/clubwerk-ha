@@ -1,5 +1,14 @@
 # Änderungen
 
+## 2026.12.16
+
+### Behoben
+- Dienste & Termine: Wurden alle einzeln zu einem Termin eingeladenen Personen gelöscht, galt der Termin danach für alle Mitglieder. Jetzt ist niemand mehr eingeladen, und die Liste nennt den Grund.
+- Dienste & Termine: Einladungen und Erinnerungen per E-Mail, die nach einem Neustart vor der ersten Anmeldung (Tresor gesperrt) verschickt wurden, entfielen still. Sie warten jetzt und gehen nach dem Entsperren raus.
+- Dienste & Termine: Verschob die Homepage bei einem verknüpften Dienstplan nur den ersten Tag, setzte „Übernehmen“ den letzten Tag einen Tag zu spät. Jetzt gilt der letzte Tag der Homepage.
+- Briefe, Rechnungen, Bescheinigungen und die App-Anleitung: Ein Vereinslogo oder Stempel als PNG mit wenigen Farben (z. B. nach Bildoptimierung), mit 16 Bit oder verschachtelt fehlte im PDF bzw. wurde beim Hochladen als beschädigt abgelehnt. Solche Bilder erscheinen jetzt wieder.
+- Verwaltung, Übersicht: Bildschirmleser lasen Name, Hinweis und Zahl einer Modul-Kachel ohne Pause zusammen (z. B. „Bestätigung.87“). Jetzt sind sie getrennt.
+
 ## 2026.12.15
 
 ### Verbessert

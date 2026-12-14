@@ -95,7 +95,7 @@ const sigOk = s => {
   if (typeof s !== 'string' || s.length >= 280000 || !/^data:image\/png;base64,[A-Za-z0-9+/=]{400,}$/.test(s)) return false;
   return pngHeil(Buffer.from(s.slice(22), 'base64'), 1200);
 };
-/** PNG ganz prüfen, so wie es der PDF-Bau liest (pdfkit → png-js): Blöcke mit Prüfsumme, Bildkopf (8 Bit, nicht verschachtelt,
+/** PNG ganz prüfen, so wie es der PDF-Bau liest (pdfkit → png-js): Blöcke mit Prüfsumme, Bildkopf (Bittiefe nach PNG-Norm, verschachtelt nur ab 8 Bit,
  *  höchstens max × max), Bilddaten vollständig entpackbar (mit Größengrenze) und genau so lang wie der Kopf verspricht, jede Zeile mit
  *  gültigem Filter. png-js entpackt asynchron und wirft Fehler im Rückruf – kein try/catch fängt sie, Clubwerk beendet sich
  *  (uncaughtException). Deshalb darf nur ein Bild in einen PDF-Bau, das hier ohne Fehler durchläuft. */
@@ -114,11 +114,15 @@ function jpegMasse(b) {
   return null;
 }
 const PNG_KOPF = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+/* erlaubte Bittiefen je Farbtyp (PNG-Norm): Grau 1–16, RGB 8/16, Palette 1–8, Grau+Alpha 8/16, RGBA 8/16 */
+const PNG_TIEFE = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+/* Adam7: Startspalte, Startzeile, Abstand x, Abstand y je Durchgang */
+const ADAM7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
 function pngHeil(buf, max = 1200) {
   try {
     if (!Buffer.isBuffer(buf) || buf.length < 45 || !buf.subarray(0, 8).equals(PNG_KOPF)) return false;
     const zlib = require('zlib'), idat = [];
-    let p = 8, w = 0, h = 0, ch = 0, plte = false, ende = false;
+    let p = 8, w = 0, h = 0, ch = 0, bd = 0, il = 0, plte = false, ende = false;
     while (p + 12 <= buf.length) {
       const len = buf.readUInt32BE(p), typ = buf.toString('latin1', p + 4, p + 8);
       if (len > buf.length - p - 12) return false;
@@ -126,18 +130,26 @@ function pngHeil(buf, max = 1200) {
       const d = buf.subarray(p + 8, p + 8 + len);
       if (p === 8) {
         if (typ !== 'IHDR' || len !== 13) return false;
-        w = d.readUInt32BE(0); h = d.readUInt32BE(4); ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[d[9]] || 0;
-        if (!(w > 0 && h > 0 && w <= max && h <= max) || d[8] !== 8 || !ch || d[10] !== 0 || d[11] !== 0 || d[12] !== 0) return false;
+        w = d.readUInt32BE(0); h = d.readUInt32BE(4); bd = d[8]; il = d[12]; ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[d[9]] || 0;
+        if (!(w > 0 && h > 0 && w <= max && h <= max) || !ch || !PNG_TIEFE[d[9]].includes(bd) || d[10] !== 0 || d[11] !== 0 || il > 1) return false;
+        if (il && bd < 8) return false;   // verschachtelt mit weniger als 8 Bit: png-js rechnet dann mit Bruchteilen von Bytes
         if (d[9] === 3) plte = null;   // Palettenbild: braucht PLTE vor den Bilddaten
       } else if (typ === 'PLTE') plte = true;
+      else if (typ === 'tRNS' && bd !== 8) return false;   // Transparenz liest png-js nur bei 8 Bit richtig (sonst Pixelmüll bzw. falsche Maske im PDF)
       else if (typ === 'IDAT') { if (plte === null) return false; idat.push(d); }
       else if (typ === 'IEND') { ende = true; break; }
       p += 12 + len;
     }
     if (!ende || !idat.length) return false;
-    const zeile = 1 + w * ch, roh = zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: zeile * h + 1 });
-    if (roh.length !== zeile * h) return false;
-    for (let y = 0; y < h; y++) if (roh[y * zeile] > 4) return false;
+    // Zeilen (je Durchgang bei Adam7): 1 Filterbyte + Bytes der Pixel, aufgerundet
+    const zeilen = [];
+    for (const [x0, y0, dx, dy] of il ? ADAM7 : [[0, 0, 1, 1]]) {
+      const pw = Math.ceil((w - x0) / dx), ph = Math.ceil((h - y0) / dy);
+      if (pw > 0 && ph > 0) for (let y = 0; y < ph; y++) zeilen.push(1 + Math.ceil(pw * ch * bd / 8));
+    }
+    const soll = zeilen.reduce((a, b) => a + b, 0), roh = zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: soll + 1 });
+    if (roh.length !== soll) return false;
+    for (let i = 0, q = 0; i < zeilen.length; q += zeilen[i++]) if (roh[q] > 4) return false;
     return true;
   } catch (e) { return false; }   // kaputte oder zu große Bilddaten
 }

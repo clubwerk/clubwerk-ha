@@ -2,7 +2,7 @@
 /* Mailarten: jede E-Mail, die Clubwerk verschickt, gehört zu einer angemeldeten Art – mit Name, Anlass und einem Muster.
    - Kern: CORE unten. Module melden ihre Arten über hooks.mailArten = () => [{ id, name, anlass, empfaenger, recht, muster, vorschau }] an
      (Schlüssel „<modul>.<id>“; nur aktive Module erscheinen – jedes Modul bleibt einzeln nutzbar).
-   - Versand: mail.send({ mailart: '<modul>.<id>', … }). Die Testreihe „mailart“ prüft, dass jede Versandstelle eine angemeldete Art nennt.
+   - Versand: mail.send({ mailart: '<modul>.<id>', … }). Jede Versandstelle nennt eine angemeldete Art.
    - muster() → dieselbe Mail-Beschreibung wie beim Versand ({ to, subject, text, card, attachments … }), gefüllt mit erfundenen Beispielwerten.
    - vorschau(params, req) → die echten Mails, die die Verwaltung gleich auslöst: [o, …] oder { total, item(i) } (nur erzeugen, nichts verändern,
      keine neuen Codes/Links anlegen). Darf werfen (Fehlermeldung mit status 403/404).

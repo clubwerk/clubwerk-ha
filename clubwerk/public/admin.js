@@ -1601,11 +1601,11 @@
   const kpiNote = k => k.note || `${k.l}: ${String(k.v).replace(/ (?=\d)/g, '\u00a0')}`;   // k.note: fertiger Satz des Moduls („1 Rechnung offen“)
   /** Grund statt „Hinweis“: der wichtigste Hinweis des Moduls (rote zuerst) im Klartext, bei mehreren „(+2 weitere)“ (planung/ui-review.md Punkt 1) */
   const reasonNote = al => { const a = al.find(x => x.level === 'r') || al[0]; return { text: a.text, more: al.length - 1 }; };   // Text bleibt deutsch – die Oberfläche übersetzt ihn wie die Zeilen in „Zu erledigen“
-  function modCell({ ic, name, state, note, val, go: g }) {
+  function modCell({ ic, name, state, note, val, go: g }) {   // Leerzeichen zwischen Name, Grund und Zahl: der zugängliche Name klebt sonst („Bestätigung.87“); im Raster ohne Wirkung
     const v = val == null ? '' : String(val).replace(/ /g, '\u00a0');   // Kennzahl bricht nie um: „129 von 155 h“ bleibt eine Zeile, die Einheit nie allein (Fund 09.11.2026)
     const um = /^(\d[\d.,]*)\u00a0([A-Za-zÄÖÜäöüß][^\d]*)$/.exec(v);   // „4 Plätze“ → Zahl groß, Einheit klein; „129 von 155 h“ bleibt ganz
     const vh = um ? `${esc(um[1])}<span class="vu">${esc(um[2])}</span>` : esc(v);
-    const inner = `<span class="mi">${icon(ic)}</span><span class="mt"><b title="${esc(name)}">${esc(name)}</b><small><i class="stdot ${state}" aria-hidden="true"></i>${note && note.text ? `${esc(note.text)}${note.more ? `<span class="mehr">${esc(T('(+{0} weitere)', [note.more]))}</span>` : ''}` : esc(note || STATE[state])}</small></span><span class="v num${!um && v.length > 7 ? ' lang' : ''}">${vh}</span>`;
+    const inner = `<span class="mi">${icon(ic)}</span><span class="mt"><b title="${esc(name)}">${esc(name)}</b> <small><i class="stdot ${state}" aria-hidden="true"></i>${note && note.text ? `${esc(note.text)}${note.more ? `<span class="mehr">${esc(T('(+{0} weitere)', [note.more]))}</span>` : ''}` : esc(note || STATE[state])}</small></span> <span class="v num${!um && v.length > 7 ? ' lang' : ''}">${vh}</span>`;
     return g ? `<a class="mo" href="#${g}" data-go="${g}">${inner}</a>` : `<div class="mo">${inner}</div>`;
   }
   RENDER.uebersicht = async () => {

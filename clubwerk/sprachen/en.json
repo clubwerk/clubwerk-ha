@@ -10988,6 +10988,7 @@
   "alle Felder als CSV exportieren und die Datei hier wählen. Abteilungen, Beitragsarten, „gebucht bis“, Bankverbindungen mit Mandat, abweichende Zahler und Familien werden übernommen. Vorhandene Personen (z. B. aus den Verkaufskonten) werden über Nummer oder Namen erkannt und ergänzt – PINs bleiben erhalten.": "export all fields as CSV and choose the file here. Departments, fee types, “booked until”, bank details with mandate, different payers and families are imported. Existing people (e.g. from the sales accounts) are recognised by number or name and completed – PINs are kept.",
   "alle Lastschriften": "all direct debits",
   "alle Mitglieder": "all members",
+  "niemand (die eingeladenen Personen wurden gelöscht)": "nobody (the invited people have been deleted)",
   "alle Mitglieder (auch in der App)": "all members (also in the app)",
   "alle Mitglieder in der App": "all members in the app",
   "alle Posten": "all items",
