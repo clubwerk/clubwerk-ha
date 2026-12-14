@@ -40,7 +40,7 @@ INSERT INTO "aw_invite"(id, event_id, member_id, via, token_h, sent_at) VALUES(5
 INSERT INTO "aw_bring"(id, event_id, label, need, sort) VALUES(1,3,'Salat',5,0);
 INSERT INTO "aw_bring"(id, event_id, label, need, sort) VALUES(2,3,'Nachtisch',3,1);
 INSERT INTO "aw_bring"(id, event_id, label, need, sort) VALUES(3,3,'Kuchen',2,2);
-INSERT INTO "aw_bring"(id, event_id, label, need, sort) VALUES(4,3,'Fingerfood für den Sektempfang (bitte mundgerecht)',2,3);
+INSERT INTO "aw_bring"(id, event_id, label, need, sort) VALUES(4,3,'Fingerfood für den Sektempfang (bitte mundgerecht)',3,3);
 INSERT INTO "aw_entry"(id, member_id, event_id, date, minutes, text, in_at, out_at, status, source, by_user, reviewed_by, reviewed_at, reason, created_at) VALUES(1,3,5,'2026-04-04',240,'Frühjahrsputz Anlage',NULL,NULL,'bestaetigt','verwaltung','Adminkonto','Adminkonto','2026-04-04 13:25:33',NULL,'2026-04-04 13:25:32');
 INSERT INTO "aw_entry"(id, member_id, event_id, date, minutes, text, in_at, out_at, status, source, by_user, reviewed_by, reviewed_at, reason, created_at) VALUES(2,10,5,'2026-04-04',240,'Frühjahrsputz Anlage',NULL,NULL,'bestaetigt','verwaltung','Adminkonto','Adminkonto','2026-04-04 13:25:33',NULL,'2026-04-04 13:25:32');
 INSERT INTO "aw_entry"(id, member_id, event_id, date, minutes, text, in_at, out_at, status, source, by_user, reviewed_by, reviewed_at, reason, created_at) VALUES(3,12,5,'2026-04-04',240,'Frühjahrsputz Anlage',NULL,NULL,'bestaetigt','verwaltung','Adminkonto','Adminkonto','2026-04-04 13:25:33',NULL,'2026-04-04 13:25:32');
@@ -202,6 +202,10 @@ INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, p
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(83,3,29,0,'2026-10-20 20:10:13','ja',1,NULL,4,'Mini-Frikadellen, Käsespieße und Blätterteig mit Spinat');
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(84,3,33,0,'2026-10-20 20:10:13','ja',2,NULL,1,'Nudelsalat');
 INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(85,3,40,0,'2026-10-20 20:10:13','nein',0,NULL);
+-- Felix Adler (das Mitglied, mit dem der Design-Prüfstand die Mitglieder-App öffnet): Zusage mit 3 Personen und langem Mitbringtext bei der Weihnachtsfeier, Absage beim Fußball-Jahresabschluss –
+-- die App-Karte zeigt „Du kommst mit 3 Personen · bringst … mit“ samt „Zusage ändern“ bzw. die Absage mit „Doch kommen“.
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note, bring_id, bring_text) VALUES(86,3,3,0,'2026-10-21 18:42:10','ja',3,NULL,4,'Mini-Quiches, Gemüsesticks mit drei verschiedenen Dips, Käsewürfel und Weintrauben am Spieß – alles mundgerecht und ohne Nüsse');
+INSERT INTO "aw_signup"(id, event_id, member_id, reminded, created_at, answer, persons, note) VALUES(87,22,3,0,'2026-10-21 18:50:31','nein',0,NULL);
 INSERT INTO "aw_target"(member_id, year, minutes, note) VALUES(24,2026,0,'Jugendtrainer – über das Training abgegolten');
 INSERT INTO "aw_target"(member_id, year, minutes, note) VALUES(16,2026,4365,'Platzpflege übernommen – feste Stundenzahl');   -- Kommastunden und vierstelliger Betrag in der Handy-Liste (hängt nicht vom Datumsverschieben ab)
 INSERT INTO "settings"(key, value) VALUES('ext_arbeitseinsatz_seed_theke','1');

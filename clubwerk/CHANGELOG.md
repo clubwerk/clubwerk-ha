@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2026.12.15
+
+### Verbessert
+- Beispieldaten: Der Demo-Termin Weihnachtsfeier enthält eine Zusage mit Personen und Mitbringliste, ein zweiter Termin eine Absage.
+
 ## 2026.12.14
 
 ### Behoben
