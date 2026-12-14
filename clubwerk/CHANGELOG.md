@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2026.12.17
+
+### Behoben
+- Verkauf am Tablet: Die Unterzeile der Artikelkacheln (Größe und Preis) ist auf der Buchungsseite immer mindestens 13 Punkt groß, auch bei mittleren Tablet-Breiten. Der Hinweis „Freier Betrag“ lautet kürzer „z. B. Essen“ und wird nicht mehr abgeschnitten.
+
 ## 2026.12.16
 
 ### Behoben

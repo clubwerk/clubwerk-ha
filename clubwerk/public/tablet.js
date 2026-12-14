@@ -536,7 +536,7 @@
       </div></div>`).join('') +
       (free ? `<div class="cat" data-n="1"><h3>Sonstiges</h3><div class="arts">
         <button data-custom="1" class="custom"><span class="ti" style="--ib:transparent;--if:var(--muted)">${window.ArtIcons ? ArtIcons.svg('muenze', 28) : '€'}</span>
-        <span class="tx"><b>Freier Betrag</b><span class="sub">Essen, Startgeld …</span></span></button></div></div>` : '') + '</div>';
+        <span class="tx"><b>Freier Betrag</b><span class="sub">z. B. Essen</span></span></button></div></div>` : '') + '</div>';
     if (html !== catsHtml || !$('cats').firstChild) {
       $('cats').innerHTML = html; catsHtml = html;
       // schon geladene und entpackte Bilder (preloadImages) selbst einsetzen: erscheinen im ersten Bild statt nach und nach
