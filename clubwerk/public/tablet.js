@@ -126,7 +126,7 @@
   // („Gerade oft hier“, „Alle Mitglieder“ ohne Kacheln, „Ich bin neu“), bis die Daten vom Server kamen (2026.11)
   const STATE_KEY = 'cw.tablet.verkauf';
 
-  const initials = n => { const w = String(n || '').replace(/[()„“"]/g, '').trim().split(/\s+/).filter(Boolean); return esc(((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : (w[0] || '').slice(1, 2))).toLocaleUpperCase('de')); };
+  const initials = n => esc(CWNames.initials(n));
   /* „Bier alkoholfrei 0,33“ → Name „Bier alkoholfrei“ + Größe „0,33 l“ (für die zweite Zeile der Kachel) */
   const splitSize = n => { const m = String(n).match(/^(.+?)\s+(\d+[,.]\d+)\s*(l|ml|cl)?$/i); return m ? { name: m[1], size: m[2].replace('.', ',') + ' ' + (m[3] || 'l') } : { name: String(n), size: '' }; };
   const card = (m, cls = '') => {

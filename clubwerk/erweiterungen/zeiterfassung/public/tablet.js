@@ -27,7 +27,7 @@
     render();
   }
 
-  const initials = n => String(n || '').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  const initials = n => CWNames.initials(n);
   function render() {
     // Kachel wie im Verkauf: Initialen · Name + Tätigkeit/Zeit · Marke rechts (da / nicht da / vergessen)
     $('staff').innerHTML = state.staff.map(s => {

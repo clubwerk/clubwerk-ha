@@ -38,7 +38,7 @@
   const deD = s => (s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '');
   const SVG = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const OK = SVG('<circle cx="12" cy="12" r="9.5"/><path d="m7.5 12.5 3 3 6-6.5"/>'), NO = SVG('<circle cx="12" cy="12" r="9.5"/><path d="m8.5 8.5 7 7M15.5 8.5l-7 7"/>'), WARN = SVG('<path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5M12 17.5v.01"/>');
-  const ini = n => { const p = String(n || '').split(','); const w = `${p[1] || ''} ${p[0] || ''}`.trim().split(/\s+/); return ((w[0] || '?')[0] + ((w.length > 1 && w[w.length - 1][0]) || '')).toUpperCase(); };
+  const ini = n => { const p = String(n || '').replace(/\([^)]*\)/g, '').split(','); /* Zusatz „(Gast)“ nie als Buchstabe */ const w = `${p[1] || ''} ${p[0] || ''}`.trim().split(/\s+/); return ((w[0] || '?')[0] + ((w.length > 1 && w[w.length - 1][0]) || '')).toUpperCase(); };
 
   /** Ergebnis als HTML (nur angezeigte Felder kommen vom Server) */
   function result(r) {

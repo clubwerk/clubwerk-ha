@@ -44,7 +44,7 @@
   const pill = ([c, t]) => `<span class="pill ${c}">${esc(t)}</span>`;
   const opt = (v, l, sel) => `<option value="${esc(v)}" ${String(v) === String(sel ?? '') ? 'selected' : ''}>${esc(l)}</option>`;
   const val = id => ($(id) ? $(id).value.trim() : undefined);
-  const ini = n => esc(String(n || '?').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase());
+  const ini = n => esc(CWNames.initials(n));
   const fmtIban = v => String(v || '').replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
   const money = c => (c ? euro(c) : '<span class="muted s">–</span>');
   /** Altersgrenzen überall gleich: „ab 19“, „bis einschl. 18“, „12 bis einschl. 18“ (u = Einheit, z. B. ' Jahre' oder ' J.') – wie lib/fees.js ageLimText */

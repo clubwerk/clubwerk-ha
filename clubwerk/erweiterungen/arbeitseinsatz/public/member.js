@@ -25,7 +25,7 @@
   const WDS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], WDL = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
   const wd = (d, long) => T((long ? WDL : WDS)[new Date(d + 'T12:00:00').getDay()]);   // Wochentage über die Übersetzung (Mo → Mon)
   const when = e => (e.start ? (e.end ? `${e.start}–${e.end}` : `ab ${e.start}`) : 'ganztags');
-  const short = n => { const w = String(n || '').trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0]; };
+  const short = n => CWNames.shortName(n);
 
   window.VA.registerSection({
     id: 'arbeitseinsatz',

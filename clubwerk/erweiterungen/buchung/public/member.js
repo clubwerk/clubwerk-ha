@@ -146,7 +146,7 @@
   const dur = m => (m % 60 ? (m > 60 ? `${Math.floor(m / 60)} Std. ${m % 60} Min.` : `${m} Min.`) : `${m / 60} Std.`);
   const first = n => String(n || '').split(/[ ,]+/)[0];
   /** „Max Mustermann“ → „Max M.“ – passt auch in schmale Platz-Spalten */
-  const shortName = n => { const t = String(n || '').trim(); if (t.includes(',')) { const [l, f] = t.split(',').map(x => x.trim()); return f ? `${f.split(/\s+/)[0]} ${l[0]}.` : l; } const w = t.split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : t; };
+  const shortName = n => CWNames.shortName(n);
 
   const PH = 56;   // Pixel je Stunde in der Übersicht (kompakt)
   const PHW = 80;  // ausführlich: höher, damit die ganzen Namen in die Blöcke passen
@@ -292,7 +292,7 @@
           const time = `${hm(b.start)}–${hm(b.end)}`;
           let ln = head ? [[head, 'b'], ...names.map(x => [x, '']), ...(!names.length && b.title && b.title !== head ? [[b.title, '']] : [])] : names.length ? names.map(x => [x, 'b']) : [[b.mine ? 'Meine Buchung' : 'belegt', 'b']];
           // Kompakt: nur Kürzel („DG · SH“) und Zeit – ganze Namen und Buchungsart stehen beim Antippen und in „Ausführlich“ (planung/ui-review.md Punkt 9)
-          if (!wide) { const ini = x => String(x).split(/[ ,.]+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase(); ln = b.type === 'sperre' ? [['gesperrt', 'b']] : names.length ? [[names.map(ini).join(' · '), 'b']] : b.label ? [] : [[b.mine ? 'Ich' : 'belegt', 'b']]; }
+          if (!wide) { const ini = x => CWNames.initials(x); ln = b.type === 'sperre' ? [['gesperrt', 'b']] : names.length ? [[names.map(ini).join(' · '), 'b']] : b.label ? [] : [[b.mine ? 'Ich' : 'belegt', 'b']]; }
           if (ln.length < n) ln.push([time, 'tm']);
           else if (ln.length > n) { const rest = ln.length - n + 1; ln = n === 1 ? [[ln.map(x => x[0]).join(' · '), 'b']] : [...ln.slice(0, n - 1), [`+${rest} weitere`, 'tm']]; }
           // Buchungsart (z. B. Medenspiel) behält immer ihre Farbe – auch bei eigenen Buchungen; „meine“ zeigt dann ein Rahmen in Vereinsfarbe
@@ -587,7 +587,7 @@
         try { msData = await ctx.api('ms'); } catch (e) { const box = $id('bkmMs'); if (box) box.innerHTML = `<div class="vh-empty">${esc(e.message)}</div>`; return; }
         msDraw();
       }
-      const ini = n => String(n || '').split(',').map(x => x.trim()[0] || '').join('').slice(0, 2).toUpperCase();   // Initialen in der angezeigten Reihenfolge: „Albers, Bernd“ → „AB“
+      const ini = n => CWNames.initials(n);   // Initialen in der angezeigten Reihenfolge: „Albers, Bernd“ → „AB“
       const av = p => `<span class="bkm-av" aria-hidden="true">${p.ph ? `<img data-auth-src="api/photo/of/${p.id}?u=buchung&v=${esc(p.ph)}" alt="">` : esc(ini(p.name))}</span>`;
       const msWhen = q => `${wd(q.date)} ${deD(q.date).slice(0, 6)} · ${q.start}–${q.end} Uhr`;
       const msPlace = q => (q.place ? T('{0} gebucht', [q.place]) : T('noch kein Platz'));

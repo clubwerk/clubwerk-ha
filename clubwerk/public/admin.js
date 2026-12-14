@@ -795,7 +795,7 @@
   const DRINKS = () => [...GPAGES('getraenke'), ...GPAGES('lager')];   // alle Seiten des Moduls Verkauf (auch „Lager“)
   const groupOf = p => { const x = PAGES.find(y => y[0] === p); return x && MODG[x[3]] ? x[3] : null; };
   const GROUP_LABEL = new Proxy({ module: 'Module', verein: 'Verein', konto: 'Mein Konto' }, { get: (o, k) => (MODG[k] ? MODG[k].label : o[k]) });
-  const initials = n => String(n || '?').split(/[\s,]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const initials = (n, o) => CWNames.initials(n, o);
   const sget = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
   const sset = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { /* egal */ } };
   const theme = () => (window.CWTheme ? CWTheme.choice() : 'auto');   // 'auto' | 'light' | 'dark' | 'hc' (theme-init.js)
@@ -837,7 +837,7 @@
   function showShell() {
     $('app').innerHTML = `<a class="skiplink" href="#main" id="skipMain">Zum Inhalt springen</a><div class="shell">
       <nav class="side glass" id="side">
-        <div class="brandbox"><div class="mark">${brand.logo ? `<img src="${esc(brand.logo)}" alt="" data-logo>` : `<span id="clubIni">${esc(initials(brand.clubName || ''))}</span>`}</div>
+        <div class="brandbox"><div class="mark">${brand.logo ? `<img src="${esc(brand.logo)}" alt="" data-logo>` : `<span id="clubIni">${esc(initials(brand.clubName || '', { erste: true }))}</span>`}</div>
           <div><b id="clubName" translate="no">${esc(String(brand.clubName || 'Verein').replace(/\be\.\s+V\./g, 'e.\u00a0V.'))}</b><small>Verwaltung</small></div>
           <button class="menutoggle" id="menuT" aria-label="Menü">${icon('menue', 16)}<span id="menuCur">Menü</span></button></div>
         <div class="navbody">
@@ -862,7 +862,7 @@
     $('skipMain').onclick = e => { e.preventDefault(); const m = $('main'); m.focus({ preventScroll: true }); m.scrollIntoView(); };   // Sprunglink: die Adresse (#…) ist die Seitenwahl, darum von Hand
     $('logout').onclick = async e => { e.preventDefault(); await api('logout', 'POST', {}).catch(() => {}); showLogin(); };
     bindSearch();
-    (startSettings ? Promise.resolve(startSettings) : api('settings')).then(s => { startSettings = null; cache.settings = s; $('clubName').textContent = String(s.clubName).replace(/\be\.\s+V\./g, 'e.\u00a0V.');   /* „e. V.“ nie auf zwei Zeilen */ document.title = `${s.clubName} – ${T('Verwaltung')}`; if ($('clubIni')) $('clubIni').textContent = initials(s.clubName); }).catch(() => {});
+    (startSettings ? Promise.resolve(startSettings) : api('settings')).then(s => { startSettings = null; cache.settings = s; $('clubName').textContent = String(s.clubName).replace(/\be\.\s+V\./g, 'e.\u00a0V.');   /* „e. V.“ nie auf zwei Zeilen */ document.title = `${s.clubName} – ${T('Verwaltung')}`; if ($('clubIni')) $('clubIni').textContent = initials(s.clubName, { erste: true }); }).catch(() => {});
     refreshBadges();
     go(page);
   }
@@ -2945,7 +2945,7 @@
       alle: m => m.active, mitglied: m => m.active && m.kind === 'mitglied', nichtmitglied: m => m.active && m.kind === 'nichtmitglied', mannschaft: m => m.active && m.kind === 'mannschaft',
       sonder: m => m.active && (m.kind === 'verein' || m.kind === 'gast'), offen: m => (m.balance_cents || 0) > 0, aus: m => !m.active,
     };
-    const ini = m => esc(initials(isPerson(m.kind) ? m.name : m.name.replace(/[()]/g, '')));
+    const ini = m => esc(initials(m.name));
     const pinPill = m => m.hasPin ? `<span class="pill g">${m.kind === 'mannschaft' ? 'vom Vorstand' : 'gesetzt'}</span>${m.pinLocked ? ' <span class="pill r">gesperrt</span>' : ''}${m.offen ? ' <span class="pill a" title="Andere dürfen für dieses Mitglied ohne PIN buchen">Buchen ohne PIN erlaubt</span>' : ''}` : m.kind === 'mannschaft' ? '<span class="pill r">fehlt</span>' : '<span class="muted s">ohne</span>';
     klebend($('mDetail'));
     // Detailkarte rechts neben der Liste; bei schmalen Fenstern (≤ 1100 px) als Dialog, damit die Liste nicht springt

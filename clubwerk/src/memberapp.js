@@ -468,13 +468,18 @@ function startPort({ rateLimit, rateLimitKey, memberBalance }) {
       id: './', related_applications: [{ platform: 'webapp', url: `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}${req.baseUrl}/manifest.json` }], icons: [{ src: 'icon.png', sizes: '192x192 512x512', type: 'image/png', purpose: 'any' },   /* Vereinsbild für beide Größen (Whitelabel), Installierbarkeit verlangt 192 und 512 */
         { src: 'icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] });   /* Android: rund zugeschnitten, Logo in der Sicherheitszone */
   });
+  let namesJs = null;
   // Seiten der Module (public/member.js, weitere Skripte; .min.js = unveränderte Fremddatei wie jsQR beim Mitgliedsausweis)
   app.get('/m/:id/:file', (req, res) => {
     const m = modules.get(req.params.id);
     if (!m || !m.isActive() || !m.dir || !/^[a-z0-9_-]+(\.min)?\.js$/.test(req.params.file) || ['admin.js'].includes(req.params.file)) return res.status(404).end();
     const f = path.join(m.publicDir || path.join(m.dir, 'public'), req.params.file);
     if (!fs.existsSync(f)) return res.status(404).end();
-    res.type('application/javascript').set('Cache-Control', versioned(req) ? IMMUTABLE : 'no-cache').sendFile(f);
+    res.type('application/javascript').set('Cache-Control', versioned(req) ? IMMUTABLE : 'no-cache');
+    if (req.params.file !== 'member.js') return res.sendFile(f);
+    /* Bereichsseiten brauchen CWNames (Kürzel, Kurznamen): vorn in dieselbe Datei gelegt statt als eigene Anfrage (die App-Datei selbst bleibt klein, Testreihe apptempo) */
+    namesJs = namesJs || fs.readFileSync(path.join(__dirname, '..', 'public', 'names.js'), 'utf8');   // erste Zeile = strikter Modus: gilt dann auch für die Bereichsseite dahinter
+    res.send(`${namesJs}\n${fs.readFileSync(f, 'utf8')}`);
   });
 
   const api = express.Router();

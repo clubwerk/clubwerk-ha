@@ -55,7 +55,7 @@
         const p = d.person;
         // Name und Initialen: aus Vor-/Nachname, sonst aus dem Kontonamen („Muster, Max“) – nie eine leere Karte
         const full = [p.first_name, p.last_name].filter(Boolean).join(' ') || String(ctx.member || '').split(',').map(x => x.trim()).reverse().join(' ');
-        const ini = full.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+        const ini = CWNames.initials(full);
         const open = d.charges.filter(c => c.status === 'offen' || c.status === 'eingezogen');
         const V = (d.perms && d.perms.view) || {}, E = (d.perms && d.perms.edit) || {};
         const nameOk = E.name !== false && !d.pending.some(x => x.kind === 'name');   // Namensänderung melden (Hochzeit, Scheidung) – nicht, solange eine offen ist

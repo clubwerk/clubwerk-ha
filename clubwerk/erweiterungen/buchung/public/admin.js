@@ -678,7 +678,7 @@
   }
 
   /* ---------------------------------------------------------------- Buchungsprotokoll */
-  const avatar = p => { const parts = String(p.name).split(',').map(x => x.trim()); const ini = ((parts[1] || '')[0] || '') + ((parts[0] || '')[0] || '');
+  const avatar = p => { const parts = String(p.name).split(',').map(x => x.trim()); const ini = parts[1] ? CWNames.initials(`${parts[1]} ${parts[0]}`) : CWNames.initials(p.name);
     return p.ph ? `<span class="bk-av"><img src="api/admin/photo/${p.id}?v=${esc(p.ph)}" alt="" loading="lazy"></span>` : `<span class="bk-av">${esc(ini.toUpperCase() || '?')}</span>`; };
   const ago = ts => { const d = (Date.now() - Date.parse(String(ts).replace(' ', 'T'))) / 1000; if (d < 3600) return `vor ${Math.max(1, Math.round(d / 60))} Min.`; if (d < 86400) return `vor ${Math.round(d / 3600)} Std.`; if (d < 86400 * 45) return `vor ${Math.round(d / 86400)} Tagen`; if (d < 86400 * 365) return `vor ${Math.round(d / 86400 / 30)} Monaten`; return `vor ${(d / 86400 / 365).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Jahren`; };
   async function showLog(el) {

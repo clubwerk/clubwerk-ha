@@ -39,7 +39,7 @@
   var today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   /** nur eigene SVG des Servers (qrcode): path/rect, keine Skripte – sicherheitshalber alles andere verwerfen */
   var qrOk = function (svg) { return /^<svg[\s>]/.test(String(svg || '')) && !/<(script|foreignObject|iframe|image)\b|\son\w+=|href=/i.test(svg); };
-  var ini = function (name) { var p = String(name || '').split(','); var w = ((p[1] || '') + ' ' + (p[0] || '')).trim().split(/\s+/); return ((w[0] || '?')[0] + ((w.length > 1 && w[w.length - 1][0]) || '')).toUpperCase(); };
+  var ini = function (name) { var p = String(name || '').replace(/\([^)]*\)/g, '').split(',');   /* Zusatz „(Gast)“ nie als Buchstabe */ var w = ((p[1] || '') + ' ' + (p[0] || '')).trim().split(/\s+/); return ((w[0] || '?')[0] + ((w.length > 1 && w[w.length - 1][0]) || '')).toUpperCase(); };
 
   /** Karte als HTML. t = Übersetzung (App: Texte übersetzt die Seite selbst; Hinweisseite: eigene kleine Liste) */
   function html(c, t) {

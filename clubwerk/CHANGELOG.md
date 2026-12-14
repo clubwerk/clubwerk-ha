@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2026.12.20
+
+### Behoben
+- Initialen in Avataren und Belegungsblöcken bestehen nur noch aus Buchstaben. Ein Name mit Zusatz wie „Lukas (Gast)“ zeigte im Platzkalender der Mitglieder-App „L(“; jetzt „LU“. Das gilt überall, wo Kürzel aus Namen entstehen (Verwaltung, Tablet, Mitglieder-App).
+
 ## 2026.12.19
 
 ### Neu
@@ -13,14 +18,15 @@
 ### Behoben
 - Sicherheit: In der App kann ein Mitglied nur sich selbst, seine Familienmitglieder und Kinder kündigen, für die es zahlt – nicht mehr Erwachsene, für die es nur zahlt. Der Server prüft das.
 
-## 2026.12.17
-
-### Behoben
-- Verkauf am Tablet: Die Unterzeile der Artikelkacheln (Größe und Preis) ist auf der Buchungsseite immer mindestens 13 Punkt groß, auch bei mittleren Tablet-Breiten. Der Hinweis „Freier Betrag“ lautet kürzer „z. B. Essen“ und wird nicht mehr abgeschnitten.
 ## 2026.12.18
 
 ### Verbessert
 - Abhängigkeit aktualisiert: Eine Hilfsbibliothek der Excel- und ZIP-Erzeugung wurde auf eine Version mit Sicherheitskorrektur angehoben.
+
+## 2026.12.17
+
+### Behoben
+- Verkauf am Tablet: Die Unterzeile der Artikelkacheln (Größe und Preis) ist auf der Buchungsseite immer mindestens 13 Punkt groß, auch bei mittleren Tablet-Breiten. Der Hinweis „Freier Betrag“ lautet kürzer „z. B. Essen“ und wird nicht mehr abgeschnitten.
 
 ## 2026.12.16
 
@@ -164,6 +170,7 @@
 
 ### Behoben
 - Vereinslogo: Ein SVG-Logo ohne feste Größe erschien in E-Mails und PDFs (Rechnungen, Beitrittserklärung) nur als Ausschnitt, oft als halber Ring. Das Logo wird jetzt vollständig und ohne leere Ränder gezeichnet; das App-Symbol nutzt dieselbe Zeichnung.
+
 ## 2026.12.1
 
 ### Verbessert

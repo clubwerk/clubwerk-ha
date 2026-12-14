@@ -229,7 +229,7 @@ function ladegeruest(req, text) {
   if (!auth.adminConfigured() || !auth.currentUser(req)) return text;
   const { esc } = require('./util'), b = branding();
   const name = String(b.clubName || '').replace(/\be\.\s+V\./g, 'e.\u00a0V.');
-  const ini = String(b.clubName || '?').split(/[\s,]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const ini = String(b.clubName || '?').replace(/\([^)]*\)?/g, ' ').split(/[\s,.]+/).map(w => w.replace(/^[^\p{L}]+/u, '')).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
   // Ersatz als Funktion: im Ersatztext stünden „$'“ und „$`“ (z. B. im Vereinsnamen) für Teile der Seite
   return text.replace('<html lang="de">', '<html lang="de" class="cw-an">')
     .replace('<!--cw:logo-->', () => (b.logo ? `<img src="${esc(b.logo)}" alt="">` : `<span>${esc(ini)}</span>`)).replace('<!--cw:verein-->', () => esc(name));
