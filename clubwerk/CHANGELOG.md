@@ -1,5 +1,12 @@
 # Änderungen
 
+## 2026.12.21
+
+### Behoben
+- Sonderdesigns: Die Bildvorgaben sind berichtigt. Motive gehören zwischen 65 und 83 % der Bildhöhe, darunter nur glatter Boden – bisher konnte die Leiste der App sie unten anschneiden.
+- Sonderdesigns: Beim Hochladen wird unten der ganze Bereich geprüft, in dem die Leiste der App liegen kann; schwer lesbare Beschriftungen fallen jetzt auf.
+- Sonderdesigns: Die Vorschau zeigt die Leiste so hoch wie am iPhone, damit man das Anschneiden schon vor dem Speichern sieht.
+
 ## 2026.12.20
 
 ### Behoben

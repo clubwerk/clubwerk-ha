@@ -3558,28 +3558,36 @@
     let b = null;
     for (const q of [0.8, 0.7, 0.6]) { b = await blobOf('image/webp', q); if (!b || b.type !== 'image/webp') { b = await blobOf('image/jpeg', q + 0.02); } if (b && b.size <= 400 * 1024) break; }
     if (!b || b.size > 1024 * 1024) throw new Error(T('Das Bild ist auch verkleinert noch zu groß (höchstens 1 MB).'));
-    // Messen auf einer kleinen Kopie: Mittelwert und Streuung der oberen und unteren 12 %
+    // Messen auf einer kleinen Kopie: Mittelwert und Streuung der oberen 12 %; unten alles ab 84 % (dort kann die Leiste liegen)
     const mw = 60, mh = Math.round(60 * h / w), m = document.createElement('canvas'); m.width = mw; m.height = mh;
     const mc = m.getContext('2d', { willReadFrequently: true }); mc.drawImage(img, 0, 0, mw, mh);
-    const band = (y0, y1) => { const d = mc.getImageData(0, y0, mw, Math.max(1, y1 - y0)).data, s = [0, 0, 0], L = []; for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; L.push(sdLum([d[i], d[i + 1], d[i + 2]])); } const n = L.length, mean = L.reduce((a, x) => a + x, 0) / n; return { c: s.map(x => x / n), sd: Math.sqrt(L.reduce((a, x) => a + (x - mean) ** 2, 0) / n) }; };
-    const o = band(0, Math.round(mh * 0.12)), u = band(mh - Math.round(mh * 0.12), mh), S = SD_SCHRIFT[art];
+    const band = (y0, y1, x0 = 0, bw = mw) => { const d = mc.getImageData(x0, y0, bw, Math.max(1, y1 - y0)).data, s = [0, 0, 0], L = []; for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; L.push(sdLum([d[i], d[i + 1], d[i + 2]])); } const n = L.length, mean = L.reduce((a, x) => a + x, 0) / n; return { c: s.map(x => x / n), sd: Math.sqrt(L.reduce((a, x) => a + (x - mean) ** 2, 0) / n) }; };
+    const o = band(0, Math.round(mh * 0.12)), S = SD_SCHRIFT[art];
     if (Math.min(sdKon(sdRgb(S.ink), o.c), sdKon(sdRgb(S.muted), o.c)) < 4.5) throw new Error(art === 'hell' ? T('Oben ist das Bild zu dunkel für die Schrift im hellen Design.') : T('Oben ist das Bild zu hell für die Schrift im dunklen Design.'));
-    const g = SD_GLAS[art], leiste = [0, 1, 2].map(i => g[i] * g[3] + u.c[i] * (1 - g[3])), mi = sdRgb(S.muted), ik = sdRgb(S.ink), schrift = [0, 1, 2].map(i => mi[i] * 0.8 + ik[i] * 0.2);
-    if (sdKon(schrift, leiste) < 4.5) throw new Error(art === 'hell' ? T('Unten ist das Bild zu dunkel für die Leiste im hellen Design.') : T('Unten ist das Bild zu hell für die Leiste im dunklen Design.'));
+    const g = SD_GLAS[art], mi = sdRgb(S.muted), ik = sdRgb(S.ink), schrift = [0, 1, 2].map(i => mi[i] * 0.8 + ik[i] * 0.2);
+    // je Feld (ein Fünftel der Breite = ein Knopf, 3 % der Höhe ≈ Unschärfe des Glases): ein Motiv unter nur einer Beschriftung mittelt sich sonst weg
+    const hoch = Math.max(1, Math.round(mh * 0.03)), breit = mw / 5;
+    let lesbar = true;
+    for (let y = Math.round(mh * 0.84); lesbar && y <= mh - hoch; y++) for (let k = 0; lesbar && k < 5; k++) {
+      const u = band(y, y + hoch, k * breit, breit);
+      lesbar = sdKon(schrift, [0, 1, 2].map(i => g[i] * g[3] + u.c[i] * (1 - g[3]))) >= 4.5;
+    }
+    if (!lesbar) throw new Error(art === 'hell' ? T('Unten ist das Bild zu dunkel für die Leiste im hellen Design.') : T('Unten ist das Bild zu hell für die Leiste im dunklen Design.'));
     const hints = [];
     if (w < 1170) hints.push(T('Das Bild ist klein und wirkt am Handy unscharf (am besten 1290 Pixel breit).'));
     if (o.sd > 0.06) hints.push(T('Oben ist das Bild unruhig – dort steht die Schrift direkt auf dem Bild. Ein ruhiger Himmel oder eine glatte Fläche ist besser.'));
     const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(b); });
     return { data, top: sdHex(o.c), url: URL.createObjectURL(b), hints };
   }
-  /** Vorschau: die echten Bausteine der App (style.css, theme.css, kit.css) in einem kleinen Rahmen – statische Nachbildung von „Für mich“, ohne Mitgliederdaten */
+  /** Vorschau: die echten Bausteine der App (style.css, theme.css, kit.css) in einem kleinen Rahmen – statische Nachbildung von „Für mich“, ohne Mitgliederdaten.
+      Die Leiste sitzt wie in der installierten App am iPhone: 34 px (unterer sicherer Bereich) höher als im Browser (bottom: 12 + 34 px). */
   function sdVorschau(art, x) {
     const bild = x[art] && x[art].url, top = x[art] && x[art].top;
     const sv = bild ? [' data-sonder-', art, ' style="--sonder-top-', art, ':', top, ';--sonder-bild-', art, ':url(&quot;', esc(bild), '&quot;)"'].join('') : '';   // Attribute wie in der App (app.js)
     const row = (d, wd, t, sub) => `<div class="vh-fm"><span class="vh-date"><b>${d}</b><span>${esc(T(wd))}</span></span><span class="vh-tx"><strong>${esc(T(t))}</strong><small>${esc(T(sub))}</small></span></div>`;
     const g = x.gruss && x.gruss.titel ? `<div class="vh-card vh-gruss"><div class="vh-hhead"><h3>${esc(x.gruss.titel)}</h3><button type="button" class="vh-hx" tabindex="-1">✕</button></div>${x.gruss.text ? `<p>${esc(x.gruss.text)}</p>` : ''}</div>` : '';
     const doc = `<!DOCTYPE html><html lang="de" data-theme="${art === 'dunkel' ? 'dark' : 'light'}"${sv}><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="kit.css">
-      <style>html,body{overflow:hidden} body{pointer-events:none} .sd-leiste{background:var(--glass-solid);border:1px solid var(--glass-edge)}</style></head><body class="vh-page"><header class="vh-top"><h1>${esc(x.club || '')}</h1><p>${esc(T('Für mich'))}</p></header>
+      <style>html,body{overflow:hidden} body{pointer-events:none} .sd-leiste{background:var(--glass-solid);border:1px solid var(--glass-edge);bottom:46px}</style></head><body class="vh-page"><header class="vh-top"><h1>${esc(x.club || '')}</h1><p>${esc(T('Für mich'))}</p></header>
       <main class="vh-main"><div class="vh-sec">${g}<div class="vh-card"><h3>${esc(T('Als Nächstes'))}</h3><div class="vh-rows">${row('12.12.', 'Sa', 'Weihnachtsfeier', '18:00 Uhr · Vereinsheim')}${row('14.12.', 'Mo', 'Platz 2 gebucht', '18:00–19:00')}</div></div>
       <div class="vh-card"><h3>${esc(T('Zu erledigen'))}</h3><div class="vh-rows">${row('20.12.', 'So', 'Arbeitsdienst', 'noch 2 Stunden offen')}</div></div></div>
       <div class="vh-tabs sd-leiste">${['Für mich', 'Plätze', 'Dienste', 'Mehr'].map((t, i) => `<button type="button" class="${i ? '' : 'on'}"><span>${esc(T(t))}</span></button>`).join('')}</div></main></body></html>`;
@@ -3633,7 +3641,7 @@
         <li>${esc(T('Hochformat 1290 × 2796 Pixel, ohne Text, Logos und erkennbare Personen; nur eigene oder frei nutzbare Bilder.'))}</li>
         <li>${esc(T('Oben (bis 15 %) ruhig: dort steht der Vereinsname direkt auf dem Bild – für hell eine helle, für dunkel eine dunkle Fläche.'))}</li>
         <li>${esc(T('Mitte (15–65 %) ruhig mit weichen Lichtern, ohne Motive – dort liegen die Karten.'))}</li>
-        <li>${esc(T('Motive im unteren Teil (65–90 %), mindestens 10 % vom Rand; ganz unten (90–100 %) nur Boden für die Leiste.'))}</li></ul></details>
+        <li>${esc(T('Motive zwischen 65 und 83 %, mit vollständigem Fuß, mindestens 10 % vom Rand; darunter (83–100 %) nur glatter Boden – dort liegt die Leiste.'))}</li></ul></details>
       <h3 class="mt12">Gruß in „Für mich“</h3>
       <div class="frm"><label class="f wall">Überschrift<input id="sdTitel" maxlength="40" value="${esc(x.gruss.titel)}" placeholder="${esc(T('z. B. Frohe Weihnachten'))}"></label>
         <label class="f wall">Text<textarea id="sdText" maxlength="200" rows="3">${esc(x.gruss.text)}</textarea></label></div>
