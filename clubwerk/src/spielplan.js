@@ -126,14 +126,14 @@ function fromIcs(text) {
 }
 
 /** Excel (.xlsx) → Zeilen (erstes Blatt, Zellen als Text) */
-async function xlsxRows(buf, ExcelJS) {
-  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+async function xlsxRows(buf) {
+  const wb = await require('./util').excelLaden(buf);
   const ws = wb.worksheets[0]; if (!ws) return [];
   const rows = [];
   ws.eachRow({ includeEmpty: false }, row => {
     const cells = [];
     row.eachCell({ includeEmpty: true }, (c, n) => {
-      let v = c.value;
+      /** @type {any} */ let v = c.value;
       if (v instanceof Date) { const d = v; v = `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}${d.getUTCHours() || d.getUTCMinutes() ? ` ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` : ''}`; }
       else if (v && typeof v === 'object') v = v.text || v.result || (v.richText ? v.richText.map(x => x.text).join('') : '');
       cells[n - 1] = clean(v);
@@ -192,7 +192,7 @@ async function parse({ file, name, text }) {
     if (file) {
       const buf = Buffer.from(String(file), 'base64');
       if (buf.length > 3 * 1024 * 1024) throw Object.assign(new Error('Die Datei ist zu groß (höchstens 3 MB).'), { fertig: true });
-      if (/\.xlsx$/i.test(String(name || ''))) parsed = fromRows(await xlsxRows(buf, require('exceljs')));
+      if (/\.xlsx$/i.test(String(name || ''))) parsed = fromRows(await xlsxRows(buf));
       else { const t = buf.toString('utf8'); parsed = /BEGIN:VCALENDAR/i.test(t) ? fromIcs(t) : fromRows(splitRows(t)); }
     } else {
       const t = String(text || '').slice(0, 500000);

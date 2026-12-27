@@ -34,8 +34,8 @@
   .wizfoot .sp{flex:1}
   @media (max-width:700px){.wizfoot{display:grid;grid-template-columns:1fr 1fr}.wizfoot .sp{display:none}.wizfoot .btn{width:100%;justify-content:center}
     .wizfoot [data-wz="end"]{order:3;grid-column:1/-1}.wizfoot.solo [data-wz="next"],.wizfoot [data-wz="done"]{grid-column:1/-1}}
-  #main.wiz>:not(.wiz-path):not(.wiz-card):not(.wizhead):not(.wizfoot),#main.wiz .wiz-path>:not(.wiz-path):not(.wiz-card){display:none!important}
-  #main.wizall>h2.page,#main.wizall>.leadbox,#main.wizall>p.lead,#main.wizall .tabrow>.tabs,#main.wizall .tabs:has(+ .tabbody),#main.wizall .tabs:has(+ .secbody){display:none!important}
+  #main.wiz>:not(.wiz-path):not(.wiz-card):not(.wizhead):not(.wizfoot):not(.wiz-tools),#main.wiz .wiz-path>:not(.wiz-path):not(.wiz-card):not(.wiz-tools){display:none!important}
+  #main.wizall>h2.page,#main.wizall>.leadbox,#main.wizall>p.lead,#main.wizall>.tabrow>.tabs,#main.wizall>:not(.wizhead) .tabrow>.tabs,#main.wiz .wiz-tools>.tabs,#main.wizall .tabs:has(+ .tabbody),#main.wizall .tabs:has(+ .secbody){display:none!important}
   #main.wiz .wiz-card{margin-top:0}
   .wizbar{height:8px;border-radius:999px;background:color-mix(in srgb,var(--ink) 8%,transparent);overflow:hidden}
   .wizbar>i{display:block;height:100%;border-radius:999px;background:var(--brand)}
@@ -254,6 +254,8 @@
       m.querySelectorAll('.wiz-card, .wiz-path').forEach(x => { if (!found.includes(x)) x.classList.remove('wiz-card', 'wiz-path'); });
       found.forEach(c => { c.classList.add('wiz-card'); c.classList.remove('hidden'); for (let p = c.parentElement; p && p !== m; p = p.parentElement) { p.classList.add('wiz-path'); p.classList.remove('hidden'); } });
     }
+    // Steht der Knopf zum Anlegen („+ Platz“, „+ Beitragsart“) oben in der Reiterzeile der Seite, bleibt er sichtbar – sonst lässt sich der Schritt nicht erledigen
+    [...m.querySelectorAll('.tabrow,.toolbar')].filter(z => z.parentElement.matches('.wiz-path') || z.parentElement === m && z.matches('.tabrow')).forEach(z => z.classList.toggle('wiz-tools', !whole && [...z.querySelectorAll('.tabtools .btn,:scope>.btn')].some(b => /^\+/.test(b.textContent.trim()))));
     // „Weiter“ ist nur dann der Hauptknopf, wenn der Schritt selbst keinen hat (sonst ist „Speichern“ in der Karte das Wichtigste)
     const nx = m.querySelector(':scope > .wizfoot [data-wz="next"], :scope > .wizfoot [data-wz="done"]');
     if (nx) nx.classList.toggle('primary', ![...m.querySelectorAll('.btn.primary')].some(x => x !== nx && x.offsetParent && !x.closest('.wizfoot')));
@@ -284,6 +286,7 @@
     e.preventDefault();
     const id = cur();
     GK.busy(b, async () => {
+      if (id === 'module' && b.dataset.wz === 'next') GK.clean();   // „Weiter“ speichert die Modulauswahl
       if (!(await leave())) return;
       try {
         if (b.dataset.wz === 'end' || b.dataset.wz === 'done') { stop(); return GK.go(b.dataset.wz === 'done' ? 'uebersicht' : 'einrichtung'); }
@@ -313,6 +316,7 @@
           ${!tabletOn && x.tablet && !x.app ? `<span class="wh">${esc(T('Wird am Tablet bedient – ohne Tablet nur in der Verwaltung nutzbar.'))}</span>` : ''}</span></label>`).join('')}</div>
         <p class="muted s" style="margin:12px 0 0">Mit „Weiter“ werden die gewählten Module eingeschaltet. Ausgeschaltete Module behalten ihre Daten.</p></div>`;
       m.querySelectorAll('[data-wm]').forEach(c => { c.onchange = () => { modPick[c.dataset.wm] = c.checked; }; });
+      GK.watch(m.querySelector('.wmods'));   // Auswahl übernimmt erst „Weiter“ – wer übers Menü weggeht, wird gefragt
     },
     /** „Weiter“: geänderte Module schalten – danach lädt die Verwaltung neu (Menü und Seiten der Module) */
     async before() {
@@ -336,7 +340,7 @@
     async render(m) {
       const open = visible().filter(x => !x.done);
       m.innerHTML = `<div class="card wiz-card"><h3>${open.length ? 'Fast geschafft' : 'Geschafft'}</h3>${bar(data.percent)}
-        <p class="muted" style="margin:0 0 8px">${open.length ? esc(T('Diese Punkte sind noch offen. Sie bleiben auf der Übersicht und unter Verein › Einrichtung, bis sie erledigt oder ausgeblendet sind.')) : esc(T('Alle Punkte sind erledigt. Alles bleibt unter Einstellungen änderbar.'))}</p>
+        <p class="muted" style="margin:0 0 8px">${open.length ? esc(T('Diese Punkte sind noch offen. Sie bleiben auf der Übersicht und unter Verein › System › Einrichtung, bis sie erledigt oder ausgeblendet sind.')) : esc(T('Alle Punkte sind erledigt. Alles bleibt unter Einstellungen änderbar.'))}</p>
         ${open.length ? `<div class="wlist">${open.map(rowHtml).join('')}</div>` : ''}</div>
         ${await tabletQr()}
         <div class="card wiz-card"><h3>Anleitung</h3><p class="muted" style="margin:0">Die ausführliche Anleitung steht in Home Assistant unter Einstellungen › Add-ons › Clubwerk › Dokumentation. In der Verwaltung findet die Suche (Strg/⌘ K) jede Einstellung.</p></div>`;

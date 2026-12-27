@@ -101,7 +101,6 @@ function listRows(q = {}) {
       (SELECT COUNT(*) FROM mv_person c WHERE c.payer_id = m.id AND c.member_id != m.id AND (c.exit_date IS NULL OR c.exit_date >= ?)) AS dependents,   -- „zahlt für …“: nur wer noch dabei ist
       (SELECT name FROM members WHERE id = p.family_of) AS family_head_name,
       (SELECT COUNT(*) FROM mv_person c WHERE c.family_of = m.id AND c.member_id != m.id) AS family_count,
-      (SELECT COALESCE(SUM(cents),0) FROM mv_charge c WHERE c.member_id = m.id AND c.status = 'offen') AS open_cents,
       (SELECT COUNT(*) FROM mv_age_notice a WHERE a.member_id = m.id AND a.status = 'offen' AND a.kind != 'alone') AS age_open,
       (SELECT COUNT(*) FROM mv_age_notice a WHERE a.member_id = m.id AND a.status = 'offen' AND a.kind = 'alone') AS alone_open,
       (SELECT group_concat(kind) FROM mv_change x WHERE x.member_id = m.id AND x.status = 'offen' AND x.kind IN ('eintritt','austritt','rueckkehr')) AS pend,
@@ -118,7 +117,7 @@ function listRows(q = {}) {
       status: r.anonymized_at ? 'anonym' : exited ? 'ausgetreten' : r.status || 'aktiv', entry_date: r.entry_date, exit_date: r.exit_date, leaving: Boolean(r.exit_date && !exited),
       depts: r.depts || '', dept_ids: r.dept_ids ? r.dept_ids.split(',').map(Number) : [], fees: r.fees || '', fee_ids: r.fee_ids ? r.fee_ids.split(',').map(Number) : [],
       payer_id: r.payer_id, payer_name: r.payer_name, dependents: r.dependents, family_of: r.family_of, family_head_name: r.family_head_name, family_count: r.family_count, payment: r.payment || 'lastschrift', email: r.email, mobile: r.mobile || r.phone, city: r.city,
-      complete: Boolean(r.complete), pending: Boolean(r.pending), open_cents: r.open_cents, former: r.former ? formerList(r.id, r, JSON.parse(r.former).sort((a, b) => String(b.until).localeCompare(String(a.until)) || b.id - a.id)) : [],
+      complete: Boolean(r.complete), pending: Boolean(r.pending), former: r.former ? formerList(r.id, r, JSON.parse(r.former).sort((a, b) => String(b.until).localeCompare(String(a.until)) || b.id - a.id)) : [],
       ring: ringOf.get(r.id) || null,
       issues: [ringOf.has(r.id) && 'Zahlungsweg ungültig', r.family_of && r.fee_ids && 'eigener Beitrag trotz Familienmitgliedschaft', !r.complete && 'ohne Mitgliedsdaten', r.complete && !exited && !r.anonymized_at && sepaRequired() && payNeedsSepa(r) && r.payment !== 'lastschrift' && 'Zahlart nicht Lastschrift', r.complete && !r.family_of && !r.fee_ids && !exited && r.status !== 'ehren' && 'kein Beitrag', !exited && ms && !ms.ok && ms.reason, r.complete && !r.email && !r.payer_id && !exited && 'keine E-Mail', r.age_open && !exited && 'Altersstufe prüfen', r.alone_open && !exited && 'Allein im Familienbeitrag', !exited && !r.anonymized_at && !r.birth_date && 'Geburtsdatum fehlt', ...(r.pend ? r.pend.split(',').map(k => ({ eintritt: 'Eintritt wartet auf Bestätigung', austritt: 'Austritt wartet auf Bestätigung', rueckkehr: 'Rückkehr wartet auf Bestätigung' })[k]) : [])].filter(Boolean) };
   }).filter(r => {
@@ -376,7 +375,7 @@ function exitMember(id, { exit_date, reason, notice_date, endFees = true, endDep
 function anonymize(id, user) {
   const p = C.db.prepare('SELECT * FROM mv_person WHERE member_id = ?').get(id);
   if (!p) throw new Error('Nicht gefunden.');
-  const label = `Anonym ${p.member_no || id}`;
+  const label = `Anonym ${p.member_no || id}`, name = (C.db.prepare('SELECT name FROM members WHERE id = ?').get(id) || {}).name;
   // Tresor gesperrt (z. B. erneutes Anonymisieren beim Start nach dem Zurückspielen): das Geburtsdatum ist verschlüsselt („e1:…“/„p1:…“) –
   // daraus lässt sich kein Jahr schneiden. Es bleibt bis zum Entsperren stehen und wird dann auf das Jahr gekürzt (birthYearsAfterUnlock).
   C.db.transaction(() => {
@@ -393,6 +392,9 @@ function anonymize(id, user) {
     C.db.prepare('DELETE FROM mv_change WHERE member_id = ?').run(id);
     shared.congratsForget(id);   // Gratulationen samt Notizen
     shared.cardsForget(id);   // Mitgliedsausweise (Seriennummern)
+    // Namen, die andere Stellen als Text mitführen (Gästeliste einer Veranstaltung, „gebucht von“)
+    C.db.prepare('UPDATE event_guests SET name = ? WHERE member_id = ?').run(label, id);
+    if (name) C.callHooksSync('memberAnonymized', id, name, label);
     C.db.prepare("UPDATE members SET name = ?, first_name = NULL, last_name = ?, pin_hash = NULL, active = 0 WHERE id = ?").run(label, label, id);
     C.db.prepare('DELETE FROM member_devices WHERE member_id = ?').run(id);
     C.db.prepare('DELETE FROM member_access WHERE member_id = ?').run(id);
@@ -502,14 +504,15 @@ function activate(ctx) {
     const row = (sql, x) => ctx.db.prepare(sql).get(x);
     let ok = true;
     if (hit[2] === 'm') ok = inScope(id, depts) && (!/departments$/.test(path) || depts.includes(Number(b.department_id)));
-    else if (hit[2] === 'md') { const r = row('SELECT * FROM mv_member_department WHERE id = ?', id); ok = Boolean(r && depts.includes(r.department_id)) && (req.method !== 'PUT' || (b.fee_id === undefined && b.fee_free === undefined && b.booked_until === undefined)); }
+    else if (hit[2] === 'md') { const r = row('SELECT * FROM mv_member_department WHERE id = ?', id); ok = Boolean(r && depts.includes(r.department_id) && inScope(r.member_id, depts)) && (req.method !== 'PUT' || (b.fee_id === undefined && b.fee_free === undefined && b.booked_until === undefined)); }
     else if (hit[2] === 'doc') { const r = row('SELECT member_id FROM mv_document WHERE id = ?', id); ok = Boolean(r && r.member_id && inScope(r.member_id, depts)); }
     else if (hit[2] === 'h' || hit[2] === 'f') { const r = row(`SELECT member_id FROM ${hit[2] === 'h' ? 'mv_honor' : 'mv_function'} WHERE id = ?`, id); ok = Boolean(r && inScope(r.member_id, depts)); }
     else if (hit[2] === 'a') { const a = row('SELECT * FROM mv_application WHERE id = ?', id); ok = Boolean(a && appInScope(a, depts)); }
     else if (hit[2] === 'ch') {
-      const c = row('SELECT member_id, kind FROM mv_change WHERE id = ?', id);
+      const c = row('SELECT member_id, kind, data FROM mv_change WHERE id = ?', id);
+      const mitglieder = c && c.kind === 'kuendigung' ? JSON.parse(c.data || '{}').members || [] : [];   // Kündigung für Angehörige: alle müssen zur eigenen Abteilung gehören
       const confirmKinds = ['eintritt', 'austritt', 'rueckkehr', ...(S('scope_confirm', '1') === '1' ? ['kuendigung'] : [])];
-      ok = Boolean(c && inScope(c.member_id, depts) && c.kind !== 'bank' && !(/accept$/.test(path) && confirmKinds.includes(c.kind)) && !(c.kind === 'bescheinigung' && req.method === 'POST'));   // Bescheinigungen: Abteilungsleitung sieht sie, unterschreibt nicht
+      ok = Boolean(c && inScope(c.member_id, depts) && c.kind !== 'bank' && !(/accept$/.test(path) && mitglieder.some(m => !inScope(m, depts))) && !(/accept$/.test(path) && confirmKinds.includes(c.kind)) && !(c.kind === 'bescheinigung' && req.method === 'POST'));   // Bescheinigungen: Abteilungsleitung sieht sie, unterschreibt nicht
     }
     else if (hit[2] === 'new') ok = depts.includes(Number(b.department_id)) || (depts.length === 1 && !b.department_id);
     else if (hit[2] === 'newapp') ok = appInScope({ data: JSON.stringify((b.data) || {}) }, depts);
@@ -518,7 +521,7 @@ function activate(ctx) {
     if (req.method === 'GET' && /^\/(list|applications|changes)$/.test(path)) {
       const json = res.json.bind(res);
       res.json = data => json(!Array.isArray(data) ? data : data.filter(x => path === '/list' ? (x.dept_ids || []).some(d => depts.includes(d)) && Object.assign(x, { issues: scopedIssues(x.issues) })
-        : path === '/applications' ? appInScope({ data: JSON.stringify(x.data || {}) }, depts) : inScope(x.member_id, depts)));
+        : path === '/applications' ? appInScope({ data: JSON.stringify(x.data || {}) }, depts) : x.kind !== 'bank' && inScope(x.member_id, depts)));
     }
     next();
   });
@@ -554,6 +557,11 @@ function activate(ctx) {
     try { store.fillNames(int(req.params.id)); } catch (e) { console.error('Mitglieder: Name nicht übernommen:', e.message); }
     const d = detail(int(req.params.id), req.user);
     if (!d) return bad(res, 'Mitglied nicht gefunden.', 404);
+    if (req.mvScope) {   // Abteilungsleitung: ohne „Konto & Mandat“ und ohne Beträge – auch nicht im Verlauf
+      const BANK = [...['iban', 'holder', 'bic', 'bank', 'mandate_ref', 'mandate_date', 'mandate_revoked'].map(k => LABEL[k]), 'Bankverbindung', 'SEPA-Mandat', 'Rücklastschrift'];
+      if (!req.user.perms.includes('mitglieder_bank')) { d.bank = null; d.history = d.history.filter(h => !BANK.includes(h.field)); }
+      d.drinksOpen = null;
+    }
     res.json({ ...d, ausweis: shared.cardOn() });   // Reiter „Ausweis“ (lib/ausweis.js)
   });
   /* Unterschriebene Beitrittserklärung (Papier) vorab hochladen – wird beim Anlegen dem neuen Mitglied zugeordnet.
@@ -1057,7 +1065,8 @@ function activate(ctx) {
     // Angehörige (zahlen über dieses Mitglied oder gehören zu seiner Familie): mit „Angehörige mit austreten lassen“ treten genau diese mit aus – dann keine Rückfrage
     const deps = dependentsOf(id, b.exit_date);
     if (deps.length && !b.force && !b.withDependents) return res.status(409).json({ error: `Für ${depNames(deps)} zahlt dieses Mitglied oder es ist deren Familienoberhaupt. Diese Angehörigen bitte vorher umhängen oder mit austreten lassen.`, dependents: deps.map(d => d.name) });
-    if (needConfirm(req)) {   // Abteilungsleitung: Austritt geht zur Bestätigung an die Vereinsverwaltung
+    const fremde = Boolean(req.mvScope && b.withDependents && deps.some(d => !inScope(d.id, req.mvScope)));   // Angehörige außerhalb der eigenen Abteilung: nie direkt
+    if (needConfirm(req) || fremde) {   // Abteilungsleitung: Austritt geht zur Bestätigung an die Vereinsverwaltung
       if (ctx.db.prepare("SELECT 1 FROM mv_change WHERE member_id = ? AND kind = 'austritt' AND status = 'offen'").get(id)) return bad(res, 'Für dieses Mitglied liegt schon ein Austritt zur Bestätigung vor.');
       scopeChange(req, id, 'austritt', { exit_date: b.exit_date, notice_date: isDate(b.notice_date) ? b.notice_date : null, reason: one(b.reason, 80) || null, endFees: b.endFees !== false, endDepts: b.endDepts !== false, withDependents: Boolean(b.withDependents) }, `Austritt von ${p.name} zum ${deD(b.exit_date)}`);
       return res.json({ ok: true, pending: true });
@@ -1225,6 +1234,7 @@ function activate(ctx) {
     if (name.length < 2) return bad(res, 'Bitte einen Namen eintragen.');
     if (ctx.db.prepare('SELECT 1 FROM mv_department WHERE lower(name) = lower(?) AND id != ?').get(name, d.id)) return bad(res, 'Diese Abteilung gibt es schon.');
     ctx.db.prepare('UPDATE mv_department SET name = ?, federation = ?, sort = ?, active = ? WHERE id = ?').run(name, b.federation !== undefined ? one(b.federation, 60) || null : d.federation, b.sort !== undefined ? int(b.sort) : d.sort, b.active === undefined ? d.active : (b.active ? 1 : 0), d.id);
+    { const x = ctx.auditDiff({ name: 'Name', federation: 'Verband', active: ['Aktiv', 'bool'] }, d, ctx.db.prepare('SELECT * FROM mv_department WHERE id = ?').get(d.id)); if (x) ctx.audit(req.user, 'Mitglieder: Abteilung geändert', `${d.name}: ${x}`); }
     res.json({ ok: true });
   });
   admin.delete('/departments/:id', P, (req, res) => {
@@ -1232,6 +1242,7 @@ function activate(ctx) {
     if (!d) return bad(res, 'Nicht gefunden.', 404);
     if (ctx.db.prepare('SELECT 1 FROM mv_member_department WHERE department_id = ?').get(d.id) || ctx.db.prepare('SELECT 1 FROM mv_fee WHERE department_id = ?').get(d.id)) return bad(res, 'Die Abteilung wird noch verwendet – stattdessen ausblenden.');
     ctx.db.prepare('DELETE FROM mv_department WHERE id = ?').run(d.id);
+    ctx.audit(req.user, 'Mitglieder: Abteilung gelöscht', d.name);
     res.json({ ok: true });
   });
   const feeInput = (b, cur = {}) => {
@@ -1299,6 +1310,7 @@ function activate(ctx) {
     if (!cur) return bad(res, 'Nicht gefunden.', 404);
     if (ctx.db.prepare('SELECT 1 FROM mv_member_fee WHERE fee_id = ?').get(cur.id) || ctx.db.prepare('SELECT 1 FROM mv_member_department WHERE fee_id = ?').get(cur.id)) return bad(res, 'Die Beitragsart ist Mitgliedern zugeordnet – stattdessen ausblenden.');
     ctx.db.prepare('DELETE FROM mv_fee WHERE id = ?').run(cur.id);
+    ctx.audit(req.user, 'Mitglieder: Beitragsart gelöscht', `${cur.name} ${euro(cur.cents)}`);
     res.json({ ok: true });
   });
 
@@ -1329,6 +1341,7 @@ function activate(ctx) {
       notice_months: parseInt(S('notice_months', '3'), 10) || 0, family_child_max: store.childMax(), scope_confirm: S('scope_confirm', '1') === '1', sepa_required: sepaRequired(), app_perms: store.appPerms(), app_labels: { view: store.APP_VIEW, edit: store.APP_EDIT }, ...(shared.stampInfo ? shared.stampInfo() : {}) };
     return s;
   }
+  const ZWECK_FALSCH = /\{(?!Jahr\}|Posten\}|Nr\}|Name\}|Verein\})[^}]*\}/;   // unbekannter Platzhalter im Verwendungszweck
   /** Schlüssel der Karten unter Beiträge & Zahlungen › Einstellungen */
   const FIN_KEYS = ['creditor_name', 'creditor_id', 'club_iban', 'club_bic', 'club_bank', 'sepa_account', 'mandate_prefix', 'sepa_purpose', 'prenotify_days', 'drinks_due', 'return_fee_cents', 'dunning_levels', 'dunning_deadline_days', 'invoice_text'];
   admin.put('/settings', P, (req, res) => {
@@ -1345,7 +1358,7 @@ function activate(ctx) {
     if (b.club_iban !== undefined && !/•/.test(String(b.club_iban))) { if (!req.user.perms.includes('mitglieder_finanzen')) errors.push('Die Vereins-IBAN darf nur ändern, wer das Recht „Beiträge & Einzug“ hat.'); else { const i = sepa.checkIban(b.club_iban); if (b.club_iban && !i.ok) errors.push('Vereinskonto: ' + i.error); else put('club_iban', i.iban); } }
     if (b.sepa_account !== undefined) { if (!req.user.perms.includes('mitglieder_finanzen')) errors.push('Das Konto für Lastschriften darf nur ändern, wer das Recht „Beiträge & Einzug“ hat.'); else if (b.sepa_account && !(ctx.bank.get(b.sepa_account) || {}).active) errors.push('Dieses Bankkonto gibt es nicht (mehr).'); else put('sepa_account', b.sepa_account ? int(b.sepa_account) : ''); }
     if (b.club_bic !== undefined) { const c = sepa.checkBic(b.club_bic); if (!c.ok) errors.push('Der BIC des Vereinskontos hat 8 oder 11 Zeichen.'); else put('club_bic', c.bic); }
-    if (b.sepa_purpose !== undefined) { const v = one(b.sepa_purpose, 140); if (/\{(?!Jahr\}|Posten\}|Nr\}|Name\}|Verein\})[^}]*\}/.test(v)) errors.push('Im Verwendungszweck gibt es nur die Platzhalter {Jahr}, {Posten}, {Nr}, {Name} und {Verein}.'); else put('sepa_purpose', v); }
+    if (b.sepa_purpose !== undefined) { const v = one(b.sepa_purpose, 140); if (ZWECK_FALSCH.test(v)) errors.push('Im Verwendungszweck gibt es nur die Platzhalter {Jahr}, {Posten}, {Nr}, {Name} und {Verein}.'); else put('sepa_purpose', v); }
     if (b.mandate_prefix !== undefined) put('mandate_prefix', String(b.mandate_prefix).replace(/[^A-Za-z0-9]/g, '').slice(0, 10));
     if (b.member_no_mode !== undefined) put('member_no_mode', b.member_no_mode === 'max' ? 'max' : 'start');
     if (b.member_no_start !== undefined) put('member_no_start', String(Math.max(1, int(b.member_no_start, 1))));
@@ -1556,19 +1569,39 @@ function activate(ctx) {
   ctx.hooks.drinksSettlementBilled = ({ batch, memberId }) => {
     const run = ctx.db.prepare('SELECT id FROM mv_run WHERE drinks_batch = ?').get(String(batch || ''));
     if (!run) return null;
-    const c = ctx.db.prepare("SELECT status FROM mv_charge WHERE run_id = ? AND kind = 'getraenke' AND COALESCE(for_member_id, member_id) = ? ORDER BY id DESC LIMIT 1").get(run.id, ctx.int(memberId));
-    return c ? c.status !== 'storniert' : null;
+    const c = ctx.db.prepare("SELECT status FROM mv_charge WHERE run_id = ? AND kind = 'getraenke' AND COALESCE(for_member_id, member_id) = ? ORDER BY status = 'storniert', id DESC LIMIT 1").get(run.id, ctx.int(memberId));
+    return c ? c.status !== 'storniert' : null;   // geteilt (Teilzahlung): berechnet, solange ein Teil gilt
   };
-  ctx.hooks.chargeStatus = ids => Object.fromEntries((ids || []).length ? ctx.db.prepare(`SELECT id, status, paid_at FROM mv_charge WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids).map(r => [r.id, { status: r.status, paid_at: r.paid_at }]) : []);
+  /** Reste einer Teilzahlung (auch mehrerer nacheinander), ohne stornierte */
+  const restsOf = id => ctx.db.prepare(`WITH RECURSIVE r(id) AS (SELECT id FROM mv_charge WHERE rest_of = @id UNION SELECT c.id FROM mv_charge c JOIN r ON c.rest_of = r.id)
+    SELECT c.id, c.status, c.paid_at, c.cents FROM mv_charge c JOIN r ON r.id = c.id WHERE c.status != 'storniert' ORDER BY c.id`).all({ id });
+  /** Status je Posten. Teilzahlung: solange ein Rest offen (oder im Einzug) ist, gilt dessen Status, mit teil: true und dem offenen Betrag open_cents */
+  ctx.hooks.chargeStatus = ids => {
+    if (!(ids || []).length) return {};
+    const rows = ctx.db.prepare(`SELECT id, status, paid_at, cents, EXISTS (SELECT 1 FROM mv_charge x WHERE x.rest_of = mv_charge.id) AS geteilt FROM mv_charge WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+    return Object.fromEntries(rows.map(r => {
+      if (!r.geteilt || r.status === 'offen' || r.status === 'eingezogen') return [r.id, { status: r.status, paid_at: r.paid_at }];
+      // geteilt: der erste Teil ist bezahlt oder (zurückgezahlt) storniert – was gilt, entscheiden die Teile zusammen; paid_cents = wirklich bezahlt
+      const rests = restsOf(r.id), open = rests.filter(x => x.status !== 'bezahlt'), sum = l => l.reduce((s, x) => s + x.cents, 0);
+      const paid_cents = sum(rests.filter(x => x.status === 'bezahlt')) + (r.status === 'bezahlt' ? r.cents : 0);
+      if (open.length) return [r.id, { status: open[0].status, paid_at: null, teil: true, open_cents: sum(open), paid_cents }];
+      return [r.id, { status: rests.length ? 'bezahlt' : r.status, paid_cents, paid_at: rests.reduce((d, x) => (x.paid_at > d ? x.paid_at : d), r.paid_at) }];
+    }));
+  };
   ctx.hooks.cancelCharge = (id, reason, by) => {
     const c = ctx.db.prepare('SELECT * FROM mv_charge WHERE id = ?').get(id);
     if (!c) return false;
+    // zurückgezahlter erster Teil: es geht um den Rest
+    if (c.status === 'storniert') { for (const x of restsOf(id)) ctx.hooks.cancelCharge(x.id, reason, by); return true; }
     if (c.status === 'eingezogen') throw new Error('Der Posten steckt in einer laufenden Lastschrift – erst im Einzug klären.');
     if (c.status === 'bezahlt' && c.cents > 0) throw new Error('Der Posten ist schon bezahlt – bitte in den Mitgliedern stornieren (Guthaben oder zurücküberwiesen).');
     if (c.status === 'offen' || c.status === 'bezahlt') ctx.db.prepare("UPDATE mv_charge SET status = 'storniert', note = ? WHERE id = ?").run(`storniert von ${by || '–'}: ${one(reason, 100)}`, id);
     return true;
   };
-  ctx.hooks.chargePaid = (id, date, via) => { ctx.db.prepare("UPDATE mv_charge SET status = 'bezahlt', paid_at = ?, paid_via = ? WHERE id = ? AND status = 'offen'").run(isDate(date) ? date : today(), via || 'ueberweisung', id); };
+  ctx.hooks.chargePaid = (id, date, via) => {
+    const upd = ctx.db.prepare("UPDATE mv_charge SET status = 'bezahlt', paid_at = ?, paid_via = ? WHERE id = ? AND status = 'offen'");
+    for (const x of [id, ...restsOf(id).map(r => r.id)]) upd.run(isDate(date) ? date : today(), via || 'ueberweisung', x);
+  };
   /* für den Kern: Konto wird zusammengeführt (intoId) oder gelöscht (intoId = null). Läuft synchron in der Transaktion des Kerns,
      VOR dem generischen Umhängen/Löschen aller Spalten mit Fremdschlüssel auf members(id). Hier nur, was der Kern nicht kennt:
      Verlauf und Altersstufen-Hinweise (ohne Fremdschlüssel), Beitrittserklärungen, Dokument-Dateien, Zahler-Verweise von Angehörigen. */
@@ -1578,6 +1611,7 @@ function activate(ctx) {
   /* ----- GoBD (src/gobd.js): Tabellen fürs Änderungsjournal und Zahlungseingänge je Erlösart ----- */
   const KIND_KEY = { beitrag: 'mv.beitrag', getraenke: 'mv.getraenke', arbeitsstunden: 'mv.arbeitsstunden', aufnahme: 'mv.aufnahme', ruecklastschrift: 'mv.ruecklastschrift', mahngebuehr: 'mv.mahngebuehr' };
   const chargeKey = c => {
+    if (c.rest_of && !c.ext_key) { const p = ctx.db.prepare('SELECT * FROM mv_charge WHERE id = ?').get(c.rest_of); if (p) return chargeKey(p); }   // Rest einer Teilzahlung: Erlösart wie der bezahlte Teil
     if (c.kind === 'beitrag') return c.member_dept_id ? 'mv.abteilung' : 'mv.beitrag';
     if (KIND_KEY[c.kind]) return KIND_KEY[c.kind];
     if (c.ext_key && /^bh-inv-/.test(c.ext_key)) return 'mv.rechnung';
@@ -1751,9 +1785,14 @@ function activate(ctx) {
     fees: ctx.db.prepare('SELECT f.name, f.kind, d.name AS department, f.cents, f.interval, f.prorate, f.age_min, f.age_max, f.family, f.work_minutes, f.on_form, f.sort, f.active, f.note FROM mv_fee f LEFT JOIN mv_department d ON d.id = f.department_id').all(),
     settings: Object.fromEntries(CONFIG_KEYS.map(k => [k, S(k)])) });
   /* Import: gleicher Name (ohne Groß-/Kleinschreibung) → aktualisieren, sonst neu anlegen, nie löschen */
-  ctx.hooks.importConfig = data => {
+  const zahl = (x, von, bis) => /^\d{1,6}$/.test(x) && +x >= von && +x <= bis;
+  /* gleiche Grenzen wie PUT /settings – ungültige Werte aus der Datei werden übersprungen */
+  const CONFIG_OK = { sepa_purpose: x => x.length <= 140 && !ZWECK_FALSCH.test(x), prenotify_days: x => zahl(x, 1, 30), dunning_deadline_days: x => zahl(x, 1, 60), return_fee_cents: x => zahl(x, 0, 10000), dunning_fee_cents: x => x === '' || zahl(x, 0, 10000),
+    dunning_levels: x => { try { return x === '' || !shared.cleanDunningLevels(JSON.parse(x)).error; } catch (e) { return false; } }, mandate_prefix: x => /^[A-Za-z0-9]{0,10}$/.test(x), year_start: x => /^(0[1-9]|1[0-2])-01$/.test(x),
+    drinks_due: x => x === '' || /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(x), satzung_url: x => x === '' || /^https?:\/\//i.test(x), notice_months: x => zahl(x, 0, 24), retention_years: x => zahl(x, 0, 30), member_no_start: x => zahl(x, 1, 999999) };
+  ctx.hooks.importConfig = (data, { user } = {}) => {
     if (!data || typeof data !== 'object') throw new Error('Leere Funktionsdatei.');
-    const z = konfigio.zaehler(); let ungueltig = 0;
+    const z = konfigio.zaehler(); let ungueltig = 0, ohneRecht = false;
     ctx.db.transaction(() => {
       const deps = new Map(ctx.db.prepare('SELECT * FROM mv_department').all().map(x => [x.name.toLowerCase(), x]));
       for (const x of konfigio.liste(data.depts, 100)) {
@@ -1771,9 +1810,13 @@ function activate(ctx) {
         z('Beitragsarten', konfigio.schreibe(ctx.db, 'mv_fee', fi.v, found));
         if (first) zusatzBegin(fi.v.department_id);
       }
-      if (data.settings && typeof data.settings === 'object') for (const [k, v] of Object.entries(data.settings)) if (typeof v === 'string' && CONFIG_KEYS.includes(k) && ({ member_no_mode: x => x === 'start' || x === 'max', congrats_days: x => /^\d+$/.test(x) && +x >= 1 && +x <= 60, family_child_max: x => /^\d+$/.test(x) && +x >= 1 && +x <= 30, welcome_text: x => x.length <= 6000, card_on: x => x === '0' || x === '1', card_photo: x => x === 'optional' || x === 'nie', card_valid: x => x === 'beitrag' || x === 'geschaeft', card_fields: x => { try { const f = JSON.parse(x); return !!f && typeof f === 'object' && !Array.isArray(f); } catch (e) { return false; } }, congrats_rules: x => { try { return Array.isArray(JSON.parse(x)); } catch (e) { return false; } } }[k] || (() => true))(v)) SET(k, v.slice(0, ['dunning_levels', 'congrats_rules', 'welcome_text'].includes(k) ? 6000 : 2000));
+      if (data.settings && typeof data.settings === 'object') for (const [k, v] of Object.entries(data.settings)) if (typeof v === 'string' && CONFIG_KEYS.includes(k)) {
+        if (user && (FIN_KEYS.includes(k) || k === 'dunning_fee_cents') && !user.perms.includes('mitglieder_finanzen')) { ohneRecht = ohneRecht || v !== S(k); continue; }
+        if (({ ...CONFIG_OK, member_no_mode: x => x === 'start' || x === 'max', congrats_days: x => /^\d+$/.test(x) && +x >= 1 && +x <= 60, family_child_max: x => /^\d+$/.test(x) && +x >= 1 && +x <= 30, welcome_text: x => x.length <= 6000, card_on: x => x === '0' || x === '1', card_photo: x => x === 'optional' || x === 'nie', card_valid: x => x === 'beitrag' || x === 'geschaeft', card_fields: x => { try { const f = JSON.parse(x); return !!f && typeof f === 'object' && !Array.isArray(f); } catch (e) { return false; } }, congrats_rules: x => { try { return Array.isArray(JSON.parse(x)); } catch (e) { return false; } } }[k] || (() => true))(v)) SET(k, v.slice(0, ['dunning_levels', 'congrats_rules', 'welcome_text'].includes(k) ? 6000 : 2000)); else if (v !== '' && v !== S(k)) ungueltig++;
+      }
     })();
     if (ungueltig) z.hinweis(`${ungueltig} ungültige Einträge übersprungen`);
+    if (ohneRecht) z.hinweis('Lastschrift, Rechnungen und Mahnungen nicht übernommen – dafür fehlt dir das Recht „Beiträge & Einzug“');
     z.hinweis('Gläubiger-ID und Vereinskonto bitte selbst eintragen');
     return z.text();
   };

@@ -49,10 +49,10 @@ const linkVon = async (env, req, ref) => `${basis(req)}/buchung/${ref}?t=${await
 /** Bremse je Absenderadresse: höchstens n Versuche je Fenster */
 async function bremse(env, req, art, n, ms) {
   const ip = req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || 'lokal', k = `${art}:${ip}`, t = jetzt(env);
-  const r = await db(env).eins('SELECT n, bis FROM bremse WHERE k = ?', k);
-  if (r && r.bis > t) { if (r.n >= n) return false; await db(env).los('UPDATE bremse SET n = n + 1 WHERE k = ?', k); return true; }
-  await db(env).los('INSERT INTO bremse(k, n, bis) VALUES (?, 1, ?) ON CONFLICT(k) DO UPDATE SET n = 1, bis = excluded.bis', k, t + ms);
-  return true;
+  // zählen und lesen in einer Anweisung: viele Anfragen gleichzeitig kommen nicht am Zähler vorbei
+  const r = await db(env).eins(`INSERT INTO bremse(k, n, bis) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET
+    n = CASE WHEN bis > ?3 THEN n + 1 ELSE 1 END, bis = CASE WHEN bis > ?3 THEN bis ELSE excluded.bis END RETURNING n`, k, t + ms, t);
+  return r.n <= n;
 }
 
 /** Zustand für die Seite: offline (kein Abgleich), zu (Verein nimmt keine Buchungen), sonst offen */
@@ -108,6 +108,8 @@ async function mensch(env, req, token) {
     return r.ok && d.success === true && (!d.action || d.action === 'reservieren') ? 'ok' : 'ungueltig';
   } catch (e) { return 'unerreichbar'; }
 }
+/** Wie lange eine Zeit während der Zahlung reserviert bleibt (ms) */
+const frist = regeln => Math.max(5, Math.min(30, Number((regeln || {}).halten_min) || 10)) * 60000;
 async function reservieren(env, req) {
   if (!await bremse(env, req, 'res', 8, 10 * 60000)) return fehler('Zu viele Versuche. Bitte in ein paar Minuten noch einmal.', 429);
   const b = await req.json().catch(() => ({}));
@@ -129,11 +131,11 @@ async function reservieren(env, req) {
   const z = await D.eins('SELECT z.*, p.name, p.preis FROM zeit z JOIN platz p ON p.id = z.platz WHERE z.platz = ? AND z.datum = ? AND z.beginn = ? AND z.ab > ?', platz, datum, beginn, t + 5 * 60000);
   if (!z) return fehler('Diese Zeit ist nicht mehr frei. Bitte eine andere wählen.', 409);
   const weg = b.weg === 'weiterleitung' || PP.umgebung(env).art === 'test' ? 'weiterleitung' : 'sdk';
-  const ref = neueRef(), halten = Math.max(5, Math.min(30, Number(l.regeln.halten_min) || 10));
+  const ref = neueRef(), halten = frist(l.regeln);
   // prüfen und eintragen in einer Anweisung: zwei Gäste gleichzeitig bekommen nie dieselbe Zeit
   const r = await D.los(`INSERT INTO buchung(ref, platz, platz_name, datum, beginn, ende, ab, betrag, waehrung, vorname, nachname, email, telefon, status, halten_bis, weg, erstellt)
     SELECT ?5, ?1, ?7, ?2, ?3, ?4, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 'reserviert', ?15, ?16, ?6 WHERE NOT EXISTS (${KONFLIKT})`,
-  platz, datum, z.beginn, z.ende, ref, t, z.name, z.ab, z.preis, String(l.regeln.waehrung || 'EUR'), vorname, nachname, email, telefon, t + halten * 60000, weg);
+  platz, datum, z.beginn, z.ende, ref, t, z.name, z.ab, z.preis, String(l.regeln.waehrung || 'EUR'), vorname, nachname, email, telefon, t + halten, weg);
   if (!r.changes) return fehler('Diese Zeit ist gerade reserviert oder vergeben. Bitte eine andere wählen.', 409);
   const tok = await linkToken(env, ref), base = basis(req);
   const pu = [{ reference_id: ref, custom_id: ref, invoice_id: ref, description: `${z.name}, ${SEITE.deD(datum)} ${z.beginn}–${z.ende} Uhr`.slice(0, 127),
@@ -150,7 +152,7 @@ async function reservieren(env, req) {
   }
   await D.los('UPDATE buchung SET order_id = ?, version = version + 1 WHERE ref = ?', order.id, ref);
   const weiter = ((order.links || []).find(x => x.rel === 'payer-action' || x.rel === 'approve') || {}).href || null;
-  return json({ ref, t: tok, order_id: order.id, weiter: weg === 'weiterleitung' ? weiter : null, halten_bis: t + halten * 60000 });
+  return json({ ref, t: tok, order_id: order.id, weiter: weg === 'weiterleitung' ? weiter : null, halten_bis: t + halten });
 }
 
 /* ---------------------------------------------------------------- Zahlung abschließen (Capture serverseitig) */
@@ -167,14 +169,19 @@ async function abschliessen(env, ref) {
   try { order = await PP.client(env).capture(bk.order_id, 'cap-' + ref); } catch (e) {
     if (e instanceof PP.PayPalFehler && e.issue === 'ORDER_ALREADY_CAPTURED') order = await PP.client(env).orderLesen(bk.order_id);
     else if (e instanceof PP.PayPalFehler && e.issue === 'INSTRUMENT_DECLINED') return { status: 'nochmal' };   // Käufer wählt eine andere Zahlart (SDK: actions.restart)
-    else { await D.los('UPDATE buchung SET fehler = ? WHERE ref = ?', txt(e.message, 200), ref); return { status: 'fehler' }; }
+    else {
+      // noch nicht freigegeben: die Reservierung bekommt keine Verlängerung – sonst hielte wiederholtes „Bezahlen“ den Platz ohne Zahlung beliebig lange
+      if (e instanceof PP.PayPalFehler && e.issue === 'ORDER_NOT_APPROVED') await D.los("UPDATE buchung SET halten_bis = MIN(?, erstellt + ?) WHERE ref = ? AND status = 'reserviert'", bk.halten_bis, frist((await lage(env)).regeln), ref);   // nie über die erste Frist hinaus, auch wenn eine zweite Anfrage gerade verlängert hat
+      await D.los('UPDATE buchung SET fehler = ? WHERE ref = ?', txt(e.message, 200), ref); return { status: 'fehler' };
+    }
   }
   const cap = PP.captureAus(order);
   if (!cap) return { status: 'fehler' };
   const passt = cap.custom_id === ref && cap.amount && cap.amount.currency_code === bk.waehrung && PP.cent(cap.amount.value) === bk.betrag;
   const neu = !passt ? 'erstattung_fehler' : cap.status === 'COMPLETED' ? 'bezahlt' : cap.status === 'PENDING' ? 'vorlaeufig' : 'abgelehnt';
-  await D.los('UPDATE buchung SET status = ?, capture_id = ?, bezahlt_am = ?, fehler = ?, version = version + 1 WHERE ref = ?', neu, cap.id, neu === 'bezahlt' ? t : null, passt ? null : 'Betrag oder Buchungsnummer der Zahlung passen nicht', ref);
-  return { status: neu };
+  // eine verspätete zweite Antwort überschreibt keine inzwischen begonnene Erstattung
+  const r = await D.los("UPDATE buchung SET status = ?, capture_id = ?, bezahlt_am = ?, fehler = ?, version = version + 1 WHERE ref = ? AND status NOT IN ('storno_angefragt', 'erstattung_laeuft', 'erstattet', 'erstattung_fehler')", neu, cap.id, neu === 'bezahlt' ? t : null, passt ? null : 'Betrag oder Buchungsnummer der Zahlung passen nicht', ref);
+  return { status: r.changes ? neu : (await D.eins('SELECT status FROM buchung WHERE ref = ?', ref) || {}).status };
 }
 
 /* ---------------------------------------------------------------- Erstattung (Storno durch Gast oder Verein) */

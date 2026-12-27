@@ -88,9 +88,9 @@ Ist der letzte automatische Versand des Monatsnachweises schiefgegangen, steht o
 
 ### Reiter „Personal“ {#zeit-personal}
 
-![Der Reiter „Personal“: Name, Tätigkeit, PIN, Stundensatz und Status.](bild: seite=zeit-personal)
+![Der Reiter „Personal“: Name, Tätigkeit, Stundensatz und Status.](bild: seite=zeit-personal)
 
-Hier legt ihr fest, wer am Tablet stempeln darf. Der Stundensatz ist nur hier und in der Stundenübersicht sichtbar, nie am Tablet. Die Liste hat die Spalten **Name** (Nachname, Vorname), **Tätigkeit**, **PIN** (immer „gesetzt“, die PIN selbst wird nie angezeigt), **Stundensatz** und **Status** (aktiv oder inaktiv). Inaktive Zeilen sind grau.
+Hier legt ihr fest, wer am Tablet stempeln darf. Der Stundensatz ist nur hier und in der Stundenübersicht sichtbar, nie am Tablet. Die Liste hat die Spalten **Name** (Nachname, Vorname), **Tätigkeit**, **Stundensatz** und **Status** (aktiv oder inaktiv). Inaktive Zeilen sind grau. Eine PIN hat jede Person; angezeigt wird sie nie.
 
 #### „+ Person“ und „Bearbeiten“
 

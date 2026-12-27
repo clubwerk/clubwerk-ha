@@ -866,6 +866,7 @@ function verteilerRouten({ admin, bad, P }) {
       const keys = Object.keys(f);
       const n = db.prepare(`UPDATE ${table} SET ${keys.map(k => k + ' = ?').join(', ')}, updated_by = ?, updated_at = ? WHERE id = ?`).run(...keys.map(k => f[k]), req.user.name || req.user.username, now(), parseInt(req.params.id, 10)).changes;
       if (!n) return bad(res, 'Nicht gefunden.', 404);
+      audit(req.user, `E-Mail: ${label} geändert`, f.name);
       res.json({ ok: true });
     });
     admin.delete(`/mail/${table === 'mail_list' ? 'lists' : 'templates'}/:id`, P, (req, res) => {

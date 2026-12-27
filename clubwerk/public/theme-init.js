@@ -132,7 +132,39 @@
       if (d.getAttribute('aria-labelledby') !== h.id) d.setAttribute('aria-labelledby', h.id);
     });
   };
-  var plan = 0, alle = function () { plan = 0; meldung(); reiter(); fenster(); ebenen(); };
+  /* Fokus in Fenstern von Tablet und Mitglieder-App (die Verwaltung hat #askOverlay und führt ihn selbst, admin.js): beim Öffnen ins Fenster, Tab bleibt darin,
+     Escape schließt wie „Abbrechen“/„Schließen“, danach geht es zurück an den Knopf davor. PIN-Fenster nehmen auch die Ziffern einer Tastatur. */
+  var offen = null, davor = null;
+  var fokus = function () {
+    if (document.getElementById('askOverlay')) return;
+    var l = [].filter.call(document.querySelectorAll('.overlay > .dialog, .vh-sheet > .vh-box'), vis), d = l[l.length - 1] || null, a = document.activeElement;
+    if (d && d !== offen) { if (!offen) davor = a && a !== document.body && !d.contains(a) ? a : null; offen = d; if (!d.contains(a)) { d.tabIndex = -1; d.style.outline = 'none'; d.focus({ preventScroll: true }); } return; }
+    if (d) { if (!a || a === document.body) { d.tabIndex = -1; d.focus({ preventScroll: true }); } return; }
+    if (offen) { offen = null; var z = davor; davor = null; if (z && z.isConnected && vis(z) && (!a || a === document.body || !vis(a))) z.focus({ preventScroll: true }); }
+  };
+  var ORIG = function (b) { var t = (b.textContent || '').trim(); return window.CWI18N && CWI18N.orig ? CWI18N.orig(t) : t; };
+  document.addEventListener('keydown', function (e) {
+    var d = offen; if (!d || !vis(d) || e.defaultPrevented || document.getElementById('askOverlay')) return;
+    var feld = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || '');
+    if (e.key === 'Escape') { var x = [].filter.call(d.querySelectorAll('button'), function (b) { return vis(b) && !b.disabled && /^(Abbrechen|Schließen|Zurück|Fertig|Später|Nein|Behalten|Doch behalten)$/.test(ORIG(b)); })[0]; if (x) { e.preventDefault(); x.click(); } return; }
+    if (e.key === 'Tab') {
+      var f = [].filter.call(d.querySelectorAll('button,a[href],input,select,textarea,[tabindex]:not([tabindex^="-"])'), function (b) { return vis(b) && !b.disabled; }); if (!f.length) return;
+      var i = f.indexOf(document.activeElement);
+      if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0 && !d.contains(document.activeElement)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+      return;
+    }
+    if (!feld && /^[0-9]$/.test(e.key)) { var k = d.querySelector('.pad [data-k="' + e.key + '"]'); if (k) { e.preventDefault(); k.click(); } }
+  });
+  /* Beschriftung und Feld gehören zusammen, auch wenn sie nur untereinanderstehen (<label>…</label><input>) */
+  var felder = function () {
+    document.querySelectorAll('.vh-sheet label:not([for])').forEach(function (l, i) {
+      var f = l.nextElementSibling; if (l.querySelector('input, select, textarea') || !f || !/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName) || f.hasAttribute('aria-label')) return;
+      if (!f.id) f.id = 'cwF' + i + '_' + document.querySelectorAll('[id^="cwF"]').length;
+      l.htmlFor = f.id;
+    });
+    document.querySelectorAll('.vh-err:not([role])').forEach(function (f) { f.setAttribute('role', 'alert'); });   // Fehlerzeile wird angesagt
+  };
+  var plan = 0, alle = function () { plan = 0; meldung(); reiter(); fenster(); fokus(); felder(); ebenen(); };
   var los = function () { if (!plan) plan = requestAnimationFrame(alle); };
   var start = function () { CWDom.beobachte(los, { typen: ['childList', 'attributes'] }); los(); };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);

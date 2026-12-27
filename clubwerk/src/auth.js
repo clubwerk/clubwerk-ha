@@ -115,9 +115,15 @@ function memberAllowed(user, memberId) {
   if (!user) return false;
   const dept = user.deptOnly || [];
   if (user.perms.includes('konten') || (user.perms.includes('mitglieder') && !dept.includes('mitglieder'))) return true;
-  if (!dept.includes('mitglieder') || !(user.depts || []).length) return false;
+  return dept.includes('mitglieder') && inDepts(user, memberId);
+}
+/** Gehört das Mitglied zu einer Abteilung dieses Benutzers? (Rollen „nur eigene Abteilung(en)“) */
+function inDepts(user, memberId) {
+  if (!(user.depts || []).length) return false;
   try { return require('./plugins').withHook('memberInScope').some(p => p.hooks.memberInScope(memberId, user.depts)); } catch (e) { return false; }
 }
+/** Hat der Benutzer dieses Recht für dieses Mitglied? Ein Recht nur für eigene Abteilungen gilt nur für deren Mitglieder. */
+const permFor = (user, perm, memberId) => user.perms.includes(perm) && (!(user.deptOnly || []).includes(perm) || inDepts(user, memberId));
 
 const DUMMY_HASH = (() => { const salt = crypto.randomBytes(16).toString('hex'); return `${salt}:${crypto.scryptSync(crypto.randomBytes(8).toString('hex'), salt, 32).toString('hex')}`; })();   // einmal beim Start
 
@@ -308,7 +314,7 @@ setInterval(() => {
 }, 60 * 1000).unref();
 
 module.exports = {
-  PERMS, DEPT_PERMS, hashSecret, hashPin, pinUmstellen, verifySecret, nacheinander, pinProblem, permInfo, setPermFilter, memberAllowed, deviceCookie, knownDevice,
+  PERMS, DEPT_PERMS, hashSecret, hashPin, pinUmstellen, verifySecret, nacheinander, pinProblem, permInfo, setPermFilter, memberAllowed, permFor, deviceCookie, knownDevice,
   START_PW_MSG, adminConfigured, createUser, setPassword, login, logout, dropUserSessions, parseCookies, sessionCookie, currentUser, userById, requireAdmin, need,
   issueTabletToken, checkTabletToken, checkTabletTokenBuchen, dropTabletToken,
 };

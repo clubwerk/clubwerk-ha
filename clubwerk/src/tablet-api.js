@@ -325,6 +325,14 @@ module.exports = function tabletApi(h) {
   /* Ohne PIN geöffnete Sitzungen nehmen nur zurück, was sie selbst gebucht haben (Token → Buchungsnummern), nicht die
      Buchungen des Mitglieds oder anderer – sonst ließen sich der Verlauf über Buchungsnummern abtasten und fremde Buchungen stornieren */
   const ohnePinGebucht = new Map();
+  /* Alle zuletzt am Tablet gebuchten Nummern (Nummer → Zeit): Rückgängig gilt nur für sie – nicht für das, was die Verwaltung
+     in denselben Minuten auf das Konto gebucht hat (Nachtrag, Gebühr, Gutschrift) */
+  const amTablet = new Map();
+  function merkeTablet(ids) {
+    const now = Date.now();
+    for (const [k, at] of amTablet) if (now - at > UNDO_WINDOW_MIN * 60000) amTablet.delete(k);
+    ids.forEach(id => amTablet.set(id, now));
+  }
   function merkeOhnePin(token, ids) {
     const now = Date.now();
     for (const [k, v] of ohnePinGebucht) if (now - v.at > UNDO_WINDOW_MIN * 60000) ohnePinGebucht.delete(k);
@@ -425,6 +433,7 @@ module.exports = function tabletApi(h) {
       }
     }
     if (rkey) bookReplay.set(rkey, { at: Date.now(), body: resp });
+    merkeTablet(created.map(b => b.id));
     if (eingeschraenkt) merkeOhnePin(token, created.map(b => b.id));
     res.json(resp);
   });
@@ -453,6 +462,7 @@ module.exports = function tabletApi(h) {
       if (new Date(b.created_at.replace(' ', 'T')) < limit) {
         return bad(res, `Rückgängig ist nur ${UNDO_WINDOW_MIN} Minuten lang möglich. Bitte an den Vorstand wenden.`);
       }
+      if (!amTablet.has(b.id)) return bad(res, 'Diese Buchung stammt nicht vom Tablet – bitte an den Vorstand wenden.', 403);
     }
     // settled_id IS NULL auch hier: schützt gegen eine Abrechnung zwischen Prüfung und UPDATE
     const upd = db.prepare(`UPDATE bookings SET cancelled_at = datetime('now','localtime'), cancelled_by = 'tablet'

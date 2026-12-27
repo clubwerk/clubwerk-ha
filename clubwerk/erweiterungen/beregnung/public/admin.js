@@ -1,6 +1,7 @@
 'use strict';
 /* Verwaltungsseite der Erweiterung „Beregnung“ */
 (() => {
+  const werTxt = w => (/PIN|Code|Assistant|Automat|unbekannt/i.test(w || '') ? w || '' : GK.lastFirst(w || ''));   // Personen „Nachname, Vorname“; „Vereins-PIN“, „Codetastatur“ usw. bleiben
   const GK = window.GK;
   const { $, esc, toast, fail } = GK;
   const api = (url, method, body) => GK.api('x/beregnung/' + url, method, body);
@@ -149,7 +150,7 @@
             <p class="muted s" id="bHintlogin" style="margin:10px 0 0">Anmelden können sich Benutzer der Verwaltung mit dem Recht „Beregnung bedienen“ (unter „Benutzer &amp; Rechte“ – auch Konten, die sonst nichts dürfen).</p>
             <p class="muted s" style="margin:6px 0 0">Mitglieder mit Freischaltung in der Mitglieder-App bedienen die Beregnung dort in jedem Modus.</p>
             <label class="chk" style="margin-top:12px"><input type="checkbox" id="bStopFree" ${c.stopFree ? 'checked' : ''}> Roter Stopp-Knopf funktioniert ohne PIN</label>
-            <div class="row" style="margin-top:12px"><label class="f" style="flex:1;min-width:240px">Vereins-PIN (4–8 Ziffern) · ${d.hasPin ? 'festgelegt' : '<b style="color:var(--red)">noch nicht festgelegt</b>'}<input id="bPin" data-nodirty inputmode="numeric" maxlength="8" autocomplete="off" placeholder="${d.hasPin ? 'neue PIN eintragen' : 'z. B. 4 bis 8 Ziffern'}"></label></div>
+            <div class="row" style="margin-top:12px"><label class="f" style="flex:1;min-width:240px"><span>Vereins-PIN (4–8 Ziffern) <span class="pill ${d.hasPin ? 'g' : 'r'}">${d.hasPin ? 'festgelegt' : 'noch nicht festgelegt'}</span></span><input id="bPin" data-nodirty inputmode="numeric" maxlength="8" autocomplete="off" placeholder="${d.hasPin ? 'neue PIN eintragen' : 'z. B. 4 bis 8 Ziffern'}"></label></div>
             <p class="muted s" style="margin:6px 0 0">Die Vereins-PIN gilt nur bei der Bedienung „Offen mit Vereins-PIN“.</p>
             <div class="btns"><button class="btn primary" id="bSaveM">Speichern</button></div></div>
           <div class="card" data-card="webapp"><h3>Webapp</h3>
@@ -207,7 +208,7 @@
     $('bLog').innerHTML = `<div class="row" style="margin-bottom:10px"><label class="f">Monat<select id="bMonth">${r.months.map(m => `<option value="${m}" ${m === r.month ? 'selected' : ''}>${mName(m)}</option>`).join('')}</select></label></div>
       ${r.rows.length ? `<table class="tbl kompakt"><tr><th>Zeitpunkt</th><th>Aktion</th><th>Platz</th><th class="r">Minuten</th><th>Wer</th><th>Hinweis</th></tr>
         ${r.rows.map(x => `<tr><td class="nw num">${x.at.slice(8, 10)}.${x.at.slice(5, 7)}.${x.at.slice(0, 4)}, ${x.at.slice(11, 16)}</td><td>${act[x.action] || esc(x.action)}</td><td class="nw">${esc(x.platz || '')}</td>
-          <td class="r nw num">${x.sec ? minTxt(x.sec) : ''}</td><td>${esc(x.who || '')}</td><td class="muted s" title="${esc(x.detail || '')}">${esc(x.detail || '')}</td></tr>`).join('')}</table>`
+          <td class="r nw num">${x.sec ? minTxt(x.sec) : ''}</td><td>${esc(werTxt(x.who))}</td><td class="muted s" title="${esc(x.detail || '')}">${esc(x.detail || '')}</td></tr>`).join('')}</table>`
         : '<p class="empty">In diesem Monat wurde nichts manuell beregnet.</p>'}`;
     $('bMonth').onchange = () => { st.month = $('bMonth').value; loadLog(el).catch(fail); };
   }

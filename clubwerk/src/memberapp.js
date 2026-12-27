@@ -818,15 +818,16 @@ function adminRoutes(admin, { bad, need, auth, ownPwOk }) {
     audit(req.user, 'Push-Benachrichtigungen: Testnachricht', `${m.name} – ${r.sent} gesendet${r.skipped ? ' (' + r.skipped + ')' : ''}`);
     res.json({ ok: r.sent > 0, sent: r.sent, skipped: r.skipped || null });
   });
-  admin.get('/photo/:id', need('konten', 'mitglieder'), (req, res) => require('./photos').send(res, parseInt(req.params.id, 10), null));
-  admin.delete('/photo/:id', need('konten', 'mitglieder'), (req, res) => { require('./photos').remove(parseInt(req.params.id, 10), req.user); res.json({ ok: true }); });
+  const nurErlaubte = (req, res, next) => auth.memberAllowed(req.user, parseInt(req.params.id, 10)) ? next() : bad(res, 'Als Abteilungsadmin kannst du nur Mitglieder deiner Abteilung(en) bearbeiten.', 403);
+  admin.get('/photo/:id', need('konten', 'mitglieder'), nurErlaubte, (req, res) => require('./photos').send(res, parseInt(req.params.id, 10), null));
+  admin.delete('/photo/:id', need('konten', 'mitglieder'), nurErlaubte, (req, res) => { require('./photos').remove(parseInt(req.params.id, 10), req.user); res.json({ ok: true }); });
   // Wer darf? „Mitglieder“ (konten) oder das Recht des jeweiligen Moduls
   const permsAll = () => ['konten', ...moduleInfo().filter(m => !m.open).map(m => m.perm).filter(Boolean)];
   // Freischalten für einen Bereich nur mit dem Recht DIESES Bereichs (z. B. Türen nur mit dem Recht „Zugang“) –
   // „Mitglieder“ allein reicht nur für Bereiche ohne eigenes Recht.
-  const mayModule = (req, module) => {
+  const mayModule = (req, module, memberId) => {
     const m = modules.get(module);
-    return m && m.perm ? req.user.perms.includes(m.perm) : req.user.perms.includes('konten');
+    return m && m.perm ? auth.permFor(req.user, m.perm, memberId) : req.user.perms.includes('konten');
   };
   /* Einladung/QR-Code koppelt ein Handy als dieses Mitglied (Meine Daten, Buchen, Dienste) – das darf nur, wer das Mitglied
      verwalten darf („Mitglieder anlegen“ bzw. „Mitglieder“, bei Abteilungsadmins nur in der eigenen Abteilung). Modulrechte allein reichen nicht. */
@@ -836,9 +837,13 @@ function adminRoutes(admin, { bad, need, auth, ownPwOk }) {
   /** Bereiche des Mitglieds, für die dem Admin das Recht fehlt (leer = darf).
    *  Zählen nur aktive, eigens freigeschaltete Bereiche: „für alle“-Bereiche, gesperrte Freischaltungen und
    *  Einträge abgeschalteter/entfernter Module geben keinen Zugang und blockieren deshalb nichts. */
-  const missingFor = (req, memberId) => db.prepare('SELECT module, blocked FROM member_access WHERE member_id = ?').all(memberId)
-    .filter(r => { const m = modules.get(r.module); return m && m.isActive() && !m.open && !r.blocked; })
-    .filter(r => !mayModule(req, r.module)).map(r => modules.get(r.module).label || modules.get(r.module).name);
+  const eigeneBereiche = memberId => db.prepare('SELECT module, blocked FROM member_access WHERE member_id = ?').all(memberId)
+    .filter(r => { const m = modules.get(r.module); return m && m.isActive() && !m.open && !r.blocked; });
+  const missingFor = (req, memberId) => eigeneBereiche(memberId)
+    .filter(r => !mayModule(req, r.module, memberId)).map(r => modules.get(r.module).label || modules.get(r.module).name);
+  /** Handy entfernen/ganz aus der App: wer das Mitglied verwalten darf – oder wer alle seine freigeschalteten Bereiche verwaltet */
+  const NICHT_ZUSTAENDIG = 'Dieses Mitglied darfst du nicht verwalten – bitte einen Admin mit dem Recht „Mitglieder“ fragen.';
+  const zustaendig = (req, id) => auth.memberAllowed(req.user, id) || eigeneBereiche(id).length > 0;
   missingForRef = missingFor; permsAllRef = permsAll;
   /** @type {(req: any) => any} */
   let bulkInviteInfo = () => null;   // Sammel-Einladung (adminSammelEinladung)
@@ -853,7 +858,7 @@ function adminRoutes(admin, { bad, need, auth, ownPwOk }) {
     const hooked = require('./plugins').withHook('memberAddress'), canMail = Boolean(hooked.length);   // einmal statt je Mitglied
     const owners = canMail ? mailOwners() : {}, mailShared = {};
     const all = [...rows.map(x => x.member_id), ...members.map(x => x.id)], addrs = canMail ? contactsOf(all, hooked) : null;   // Anschriften auf einmal statt je Mitglied
-    const mailIds = canMail ? all.filter(id => { if (!mailOf(id, hooked, addrs)) return false; const o = mailSharedWith(id, owners); if (o) { mailShared[id] = { name: o.ownerName, why: o.why }; return false; } return true; }) : [];
+    const mailIds = canMail ? all.filter(id => { if (!auth.memberAllowed(req.user, id) || !mailOf(id, hooked, addrs)) return false; const o = mailSharedWith(id, owners); if (o) { mailShared[id] = { name: o.ownerName, why: o.why }; return false; } return true; }) : [];
     res.json({ startSection: getSetting('app_start', ''), formeKonto: getSetting('app_forme_konto', '0') === '1', kontoOn: require('./plugins').isActive('getraenke'), mailIds: mayMembers ? mailIds : [], mailShared: mayMembers ? mailShared : {}, mayMembers, url: qrUrl(), lanUrl: getSetting('app_url', ''), lanHint: lanPortHint(), tunnel: { on: tunnelOn(), url: tunnelUrl(), lanHttps: Boolean(lanUrl()), lastReject: lastTunnelReject, lastOk: lastTunnelOk, src: getSetting('tunnel_src', ''), proxyIps: TUNNEL_IPS, directPublic: directOk(), hostNets: hostNetsCached(), wlanNets: getSetting('app_wlan_nets', ''), myIp: normIp(req.ip || req.socket.remoteAddress) }, mayExt: req.user.perms.includes('einstellungen'), name: getSetting('app_name', 'Verein'), port: parseInt(process.env.MEMBER_PORT || '5001', 10) || null, https: tls.enabled(), modules: moduleInfo(), rows: mayMembers ? rows : [], members: mayMembers ? members : [], bulkCan: mayMembers && bulkModules(req).length > 0, bulkLast: mayMembers ? bulkLastInfo(req) : null, inviteBulk: mayMembers ? bulkInviteInfo(req) : null,
       security: { inviteHours: invites.inviteHours(), inviteMailDays: invites.mailDays(), mailInvites: canMail, sms: smsInfo(), allowLink: getSetting('app_invite_link', '0') === '1', blockAfter: invites.BLOCK_AFTER, mailReady: require('./mail').ready() } });
   });
@@ -863,7 +868,8 @@ function adminRoutes(admin, { bad, need, auth, ownPwOk }) {
     const id = parseInt(req.params.id, 10);
     const m = db.prepare('SELECT id, name, kind FROM members WHERE id = ? AND deleted = 0').get(id);
     if (!m) return bad(res, 'Mitglied nicht gefunden.', 404);
-    const em = mailOf(id), sh = em ? mailSharedWith(id) : null;
+    // E-Mail-Adresse nur für Benutzer, die das Mitglied verwalten – mit einem Gerätemodul allein nicht
+    const em = auth.memberAllowed(req.user, id) ? mailOf(id) : null, sh = em ? mailSharedWith(id) : null;
     res.json({ invite: { mail: Boolean(em && !sh && require('./mail').ready()), email: em, shared: sh ? { name: sh.ownerName, why: sh.why, reason: sharedReason(sh) } : null, mailReady: require('./mail').ready(), sms: Boolean(smsPhone(id)), days: invites.mailDays(), localOnly: !(tunnelOn() && tunnelUrl()) }, member_id: id, name: m.name, kind: m.kind, url: qrUrl(), port: parseInt(process.env.MEMBER_PORT || '5001', 10) || null, https: tls.enabled(), modules: moduleInfo(), ...memberState(id) });
   });
   admin.post('/app/member/:id/invite', (req, res, next) => need(...permsAll())(req, res, next), (req, res) => {
@@ -885,6 +891,7 @@ function adminRoutes(admin, { bad, need, auth, ownPwOk }) {
   const { smsInfo } = adminSms({ admin, bad, need });
   admin.delete('/app/member/:id/device', (req, res, next) => need(...permsAll())(req, res, next), (req, res) => {
     const id = parseInt(req.params.id, 10);
+    if (!zustaendig(req, id)) return bad(res, NICHT_ZUSTAENDIG, 403);
     { const miss = missingFor(req, id); if (miss.length) return bad(res, `Zum Entfernen des Handys fehlt dir das Recht für: ${miss.join(', ')} – bitte einen Admin mit diesem Recht fragen.`, 403); }
     const m = db.prepare('SELECT name FROM members WHERE id = ?').get(id);
     invites.revoke(SCOPE, id); push.removeMember(id);
@@ -896,6 +903,7 @@ function adminRoutes(admin, { bad, need, auth, ownPwOk }) {
     const id = parseInt(req.params.id, 10);
     const m = db.prepare('SELECT name FROM members WHERE id = ?').get(id);
     if (!m) return bad(res, 'Mitglied nicht gefunden.', 404);
+    if (!zustaendig(req, id)) return bad(res, NICHT_ZUSTAENDIG, 403);
     const miss = missingFor(req, id);
     if (miss.length) return bad(res, `Zum Entfernen aus der App fehlt dir das Recht für: ${miss.join(', ')} – bitte einen Admin mit diesem Recht fragen.`, 403);
     invites.revoke(SCOPE, id); push.removeMember(id);
@@ -935,7 +943,7 @@ function adminRoutes(admin, { bad, need, auth, ownPwOk }) {
     const b = req.body || {};
     const mod = modules.get(String(b.module || ''));
     if (!mod || !mod.isActive()) return bad(res, 'Unbekannter Bereich.');
-    if (!mayModule(req, b.module)) return bad(res, 'Dafür fehlt dir die Berechtigung.', 403);
+    if (!mayModule(req, b.module, id)) return bad(res, 'Dafür fehlt dir die Berechtigung.', 403);
     const m = db.prepare("SELECT name, kind FROM members WHERE id = ? AND deleted = 0 AND kind IN ('mitglied','nichtmitglied')").get(id);
     if (!m) return bad(res, 'Mitglied nicht gefunden.', 404);
     const nm = m.kind === 'nichtmitglied';

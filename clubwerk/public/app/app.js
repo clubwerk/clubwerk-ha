@@ -2,7 +2,7 @@
 /* Mitglieder-App: ein QR-Code, eine PIN, alle freigeschalteten Bereiche (Zugang, Beregnung …).
    Bereiche melden sich mit VA.registerSection({ id, render(el, ctx) }) aus /m/<id>/member.js an. */
 (() => {
-  const APP_VER = '2026.12.21';   // muss zur Version in config.yaml passen (pack.sh prüft das) – eine veraltete Home-Bildschirm-App lädt sich damit einmal neu
+  const APP_VER = '2026.12.22';   // muss zur Version in config.yaml passen (pack.sh prüft das) – eine veraltete Home-Bildschirm-App lädt sich damit einmal neu
   const $ = id => document.getElementById(id);
   /* Inlay-Modus: die öffentliche App bettet im Vereinsheim die lokale Adresse ein und zeigt dort nur einen Bereich
      (?embed=<bereich>) – ohne Kopf, Reiter und Fußzeile; Größe und Zustand gehen per postMessage an die einbettende Seite */
@@ -502,6 +502,7 @@
   function markTab() {
     const inBar = current && $('tabs').querySelector(`button[data-t="${current}"]`);
     $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === current || (b.dataset.t === 'mehr' && Boolean(current) && !inBar && barSecs().some(x => x.id === current))));
+    $('tabs').querySelectorAll('button').forEach(b => { if (b.classList.contains('on')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
 
   /* ---------- Bilder mit Anmeldung (Profilbilder): <img data-auth-src="api/…"> – geladen mit dem Geräteschlüssel, angezeigt als data:-Adresse ---------- */
@@ -868,12 +869,12 @@
       $('pairText').textContent = p.hasPin ? `${p.sms ? 'Dann gib' : 'Gib'} deine persönliche PIN ein. Vergessen? Der Vorstand setzt sie zurück.`
         : `${p.sms ? 'Dann legst du' : 'Lege'} deine persönliche PIN fest (4–6 Ziffern). Sie gilt auch im Verkauf am Tablet.`;
       $('pair2').classList.toggle('hidden', Boolean(p.hasPin));
-      $('pair1').maxLength = p.hasPin ? 8 : 6; $('pair1').placeholder = p.hasPin ? 'Deine PIN' : 'PIN'; $('pair1').value = ''; $('pair2').value = '';
+      $('pair1').maxLength = $('pair2').maxLength = p.hasPin ? 8 : 6; $('pair1').placeholder = p.hasPin ? 'Deine PIN' : 'PIN'; $('pair1').value = ''; $('pair2').value = '';
       $('pairErr').textContent = '';
       $('pairSheet').classList.add('show');
       setTimeout(() => (p.sms ? $('pairSmsGo') : $('pair1'))?.focus(), 80);
     } catch (e) {
-      if (dev()) { toast(e.message, true, 6000); start().catch(err => toast(err.message, true)); } else lock(e.message);
+      if (dev()) { if (e.data && e.data.used) toast('Dieses Handy ist schon freigeschaltet.'); else toast(e.message, true, 6000); start().catch(err => toast(err.message, true)); } else lock(e.message);
     }
   }
   $('pairSmsGo').onclick = async () => {
@@ -908,7 +909,7 @@
       if (dev() !== r.device) { $('pairErr').textContent = 'Der Browser speichert nichts (privater Modus?) – bitte normal öffnen.'; return; }
       sess.set(a); store.set('va_pinneu', inviteInfo.hasPin ? '' : '1');   // PIN gerade vergeben → Schritt ③ sagt es
       $('pairSheet').classList.remove('show');
-      toast(r.staged ? `Freigeschaltet. ${wlanNote(r.stagedAreas)}` : /Android/.test(navigator.userAgent) ? 'Freigeschaltet – wie du die App installierst, steht jetzt unter „Für mich“.' : 'Freigeschaltet – lege die Seite jetzt auf den Home-Bildschirm.', false, 6000);
+      toast(r.staged ? `Freigeschaltet. ${wlanNote(r.stagedAreas)}` : /Android/.test(navigator.userAgent) ? 'Freigeschaltet – wie du die App installierst, steht jetzt unter „Für mich“.' : /iPhone|iPad/.test(navigator.userAgent) ? 'Freigeschaltet – lege die Seite jetzt auf den Home-Bildschirm.' : 'Freigeschaltet.', false, 6000);
       start().then(prepareTransfer).catch(e => toast(e.message, true));
     } catch (e) {
       $('pairErr').textContent = e.message;

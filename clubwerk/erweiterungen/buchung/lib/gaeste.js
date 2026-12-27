@@ -306,7 +306,13 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
       } else if (['DECLINED', 'FAILED'].includes(p.status)) { austragen(g, 'Zahlung abgelehnt'); setz(g.id, { status: 'abgelehnt' }); quitt(g, 'erledigt'); return; }
       else return;   // anderer Zwischenstand: beim nächsten Abgleich wieder
     }
-    if (b.status === 'erstattet' && ['bezahlt', 'storno', 'belegt', 'pruefen'].includes(g.status)) {
+    if (b.status === 'erstattet' && ['reserviert', 'vorlaeufig'].includes(g.status)) {   // zwischen zwei Abgleichen bezahlt und wieder storniert: Zahlung trotzdem prüfen und als Beleg festhalten
+      const p = await pruefen(g, b);
+      const st0 = g.status; g = row(b.ref); if (g.status !== st0) return;
+      if (p.problem) { austragen(g, 'Von der Buchungsseite storniert'); setz(g.id, { status: 'pruefen' }); problem(row(b.ref), p.problem); quitt(row(b.ref), 'abweichung'); return; }   // Platz frei, die Zahlung klärt der Verein
+      setz(g.id, { fee_cents: p.fee, paid_at: g.paid_at || nowTs() }); g = row(b.ref);
+    }
+    if (b.status === 'erstattet' && ['reserviert', 'vorlaeufig', 'bezahlt', 'storno', 'belegt', 'pruefen'].includes(g.status)) {
       const e = await pruefeErstattung(g, b);
       const st0 = g.status; g = row(b.ref); if (g.status !== st0) return;   // inzwischen geändert: nächster Abgleich
       if (e.problem) { problem(g, e.problem); quitt(g, 'abweichung'); return; }

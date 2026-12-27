@@ -14,7 +14,13 @@
   const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   /** Geschäftsjahr mit Startjahr y bei Beginnmonat m: „2026“ (Kalenderjahr) bzw. „2026/27“ (src/geschaeftsjahr.js label) */
   const gjLabel = (y, m) => (+m > 1 ? `${y}/${String(+y + 1).slice(2)}` : String(y));
-  const toCents = v => Math.round(Number(String(v).replace(/\./g, '').replace(',', '.')) * 100);
+  /** Eingetippter Betrag → Cent: „2,50“, „2.50“, „1.250,00“ und „1.250“ (Tausenderpunkt nur vor genau drei Ziffern), auch mit „€“. Unlesbares → NaN – so ein Betrag geht nie an den Server (betragOk). */
+  const toCents = v => {
+    let s = String(v ?? '').replace(/[\s€]/g, '');
+    if (s.includes(',') || /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    return Math.round(Number(s.replace(',', '.')) * 100);
+  };
+  const betragOk = (k, v) => { if (typeof v === 'number' && Number.isNaN(v) && /cents|gross/.test(k)) throw new Error(T('Bitte den Betrag als Zahl eintragen, z. B. 2,50.')); return v; };
   const centsToInput = c => ((c || 0) / 100).toFixed(2).replace('.', ',');
   const KIND = { mitglied: 'Mitglied', nichtmitglied: 'Kein Mitglied', mannschaft: 'Mannschaft', verein: 'Verein (kostenfrei)', gast: 'Gast (bar)' };
   const isPerson = k => k === 'mitglied' || k === 'nichtmitglied';   // Personenkonten (Vorname, PIN, Tablet)
@@ -23,7 +29,7 @@
 
   async function api(url, method = 'GET', body) {
     const opts = { method, headers: { 'X-Clubwerk': '1' } };
-    if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body, betragOk); }
     const r = await fetch('api/admin/' + url, opts);
     const data = await r.json().catch(() => ({}));
     // 401 mit pwWrong = falsches Passwort bei einer Bestätigung: angemeldet bleiben, nur die Meldung zeigen
@@ -40,7 +46,7 @@
     const t = $('toast');
     t.textContent = msg;
     t.className = 'toast' + (error ? ' error' : '');
-    clearTimeout(toast.t);
+    clearTimeout(toast.t); toast.seit = Date.now();
     toast.t = setTimeout(() => t.classList.add('hidden'), error ? 6000 : 3000);
   }
   const fail = e => toast(e.message, !e.cancelled);   // cancelled: bewusst abgebrochen (z. B. Passwortabfrage) – Hinweis, kein Fehler
@@ -80,6 +86,9 @@
       if (!box) { toast(msg, true); return; }
       box.setAttribute('role', 'alert'); box.textContent = msg; box.scrollIntoView({ block: 'nearest' }); return;
     }
+    feldFehler(t, msg, k);
+  }
+  function feldFehler(t, msg, k) {
     const c = t.closest('label.f') || t, inp = t.matches('input, select, textarea') ? t : c.querySelector('input, select, textarea');
     const m = document.createElement('span'); m.className = 'f-err'; m.setAttribute('role', 'alert'); m.textContent = msg;
     c.classList.add('f-bad'); c.append(m);
@@ -88,6 +97,14 @@
     c.addEventListener(inp ? 'input' : 'pointerdown', weg, { once: true });
     c.scrollIntoView({ block: 'center' });
     if (inp) inp.focus({ preventScroll: true });
+  }
+  /** Pflichtfelder eines Fensters vor dem Absenden prüfen: alle leeren auf einmal rot markieren, das erste bekommt den Fokus. → true, wenn alles ausgefüllt ist.
+   *  auswahl: weitere Felder, die gerade Pflicht sind (CSS-Auswahl) · voll(feld): eigene Prüfung, z. B. für Dateien */
+  function pflichtOk(auswahl = '', voll = i => i.value.trim()) {
+    const d = $('dialog'), leer = [...d.querySelectorAll('[required]' + (auswahl ? ', ' + auswahl : ''))].filter(i => { const c = i.closest('label.f'); return c && c.getClientRects().length && !voll(i); });
+    formError(null, '');
+    leer.reverse().forEach(i => feldFehler(i, T('Bitte ausfüllen.'), i.id));
+    return !leer.length;
   }
 
   /** Karte „Benachrichtigungen“ bei Störungen – ein Baustein für alle Module (Server: src/stoerung.js über ctx.stoerung.einrichten).
@@ -149,6 +166,7 @@
     d.innerHTML = html;
     markRequired(d);
     ov.classList.remove('hidden');
+    if (!alt || alt.t !== h()) dlgEingabe = false;
     if (alt && alt.t === h()) {
       alt.innen.forEach(([c, i, y]) => { const e = c && d.getElementsByClassName(c.split(' ')[0])[i]; if (e) e.scrollTop = y; });
       ov.scrollTop = alt.top;
@@ -178,12 +196,20 @@
     /* Zeilen in ausgeblendeten Bereichen (Reiter, aufklappbare Abschnitte) haben beim Aufbau keine Breite und lassen sich nicht messen: sie werden beobachtet
        und beim Sichtbarwerden neu gemessen – sonst blieb z. B. Einstellungen › Sicherheit am Handy zweispaltig mit Text am Knopfrand (14.11.2026). */
     const versteckt = new Set(), ro = new ResizeObserver(es => { let neu = false; es.forEach(e => { if (e.contentRect.width > 0 || !e.target.isConnected) { ro.unobserve(e.target); versteckt.delete(e.target); neu = neu || e.contentRect.width > 0; } }); if (neu) requestAnimationFrame(later); });   // erst im nächsten Bild messen: Layout-Änderung im Beobachter selbst gäbe „ResizeObserver loop …“
-    const fit = () => { t = 0; if (innerWidth > 700 && !document.querySelector('[data-einspaltig]')) return; versteckt.forEach(r => { if (!r.isConnected) { ro.unobserve(r); versteckt.delete(r); } }); document.querySelectorAll(':is(.row, .btns, .acts):not(.tbl *, .knopfspalte):not(:has(> :not(.btn, span:empty))):has(> .btn ~ .btn)').forEach(r => { if (!r.offsetParent && !versteckt.has(r)) { versteckt.add(r); ro.observe(r); } const soll = innerWidth <= 700 && einspaltig(r); if (soll !== r.hasAttribute('data-einspaltig')) { if (soll) r.dataset.einspaltig = ''; else delete r.dataset.einspaltig; } }); };
+    const fit = () => { t = 0; if (innerWidth > 700 && !document.querySelector('[data-einspaltig]')) return; versteckt.forEach(r => { if (!r.isConnected) { ro.unobserve(r); versteckt.delete(r); } }); document.querySelectorAll(':is(.row, .btns, .acts):not(.tbl *, .knopfspalte, :has(> .btn.ico)):not(:has(> :not(.btn, span:empty))):has(> .btn ~ .btn)').forEach(r => { if (!r.offsetParent && !versteckt.has(r)) { versteckt.add(r); ro.observe(r); } const soll = innerWidth <= 700 && einspaltig(r); if (soll !== r.hasAttribute('data-einspaltig')) { if (soll) r.dataset.einspaltig = ''; else delete r.dataset.einspaltig; } }); };
     const later = () => { if (!t) { t = 1; queueMicrotask(fit); } };   // einmal je Änderungsschub, vor dem nächsten Bild
     CWDom.beobachte(later); window.addEventListener('resize', () => { if (innerWidth !== breite) { breite = innerWidth; later(); } }); later();
     if (document.fonts) { document.fonts.ready.then(later); document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', later); }   // Webschrift geladen: Breiten neu messen (vorher misst die Ersatzschrift – „Bestellung jetzt senden“ lief in WebKit über)   // nur bei geänderter Breite (die Höhe ändert sich am Handy schon beim Scrollen)
   })();
-  function closeDialog() { $('overlay').classList.add('hidden'); $('dialog').innerHTML = ''; }
+  function closeDialog() { $('overlay').classList.add('hidden'); $('dialog').innerHTML = ''; dlgEingabe = false; }
+  /* Escape und ein Klick neben das Fenster schließen es – ist schon etwas eingetippt, erst nach Rückfrage (nur Fenster mit „Abbrechen“: die anderen speichern sofort) */
+  let dlgEingabe = false;
+  $('dialog').addEventListener('input', e => { if (e.target.matches('textarea, input:not([type=checkbox], [type=radio], [type=search], [placeholder*="uchen"])')) dlgEingabe = true; });
+  async function dialogWeg() {
+    const abbr = [...$('dialog').querySelectorAll('.btns .btn')].some(b => [T('Abbrechen'), 'Abbrechen'].includes(b.textContent.trim()));
+    if (dlgEingabe && abbr && !await ask('Eingaben verwerfen?\n\nWas du hier eingetragen hast, ist noch nicht gespeichert.', { ok: 'Verwerfen', danger: true })) return;
+    closeDialog();
+  }
 
   /* ---------- Rückfragen im eigenen Fenster (statt Browser-Dialog) ---------- */
   const nl2br = t => esc(t).replace(/\n/g, '<br>');
@@ -192,11 +218,14 @@
   const pName = m => esc(lastFirst(m.name, m.kind));
   /** Rückfrage-Fenster (#askBox) öffnen: bind(done) setzt die Knöpfe, Escape bricht überall gleich ab (→ cancel) */
   function askBoxOpen(html, cancel, bind) {
+    const vorher = document.activeElement;
     return new Promise(resolve => {
       $('askBox').innerHTML = html;
       $('askOverlay').classList.remove('hidden');
       const key = e => { if (e.key === 'Escape') done(cancel); };
-      const done = v => { $('askOverlay').classList.add('hidden'); document.removeEventListener('keydown', key); resolve(v); };
+      const done = v => { $('askOverlay').classList.add('hidden'); document.removeEventListener('keydown', key); resolve(v);
+        requestAnimationFrame(() => { const a = document.activeElement; if (vorher && vorher.isConnected && !vorher.closest('[inert]') && $('askOverlay').classList.contains('hidden') && (!a || a === document.body || a === $('dialog') || $('askBox').contains(a))) vorher.focus({ preventScroll: true }); });   // zurück an den Knopf, der gefragt hat
+      };
       document.addEventListener('keydown', key);
       bind(done);
     });
@@ -206,21 +235,22 @@
     const parts = String(text).split('\n\n');
     const title = o.title || parts.shift();
     const body = o.title ? String(text) : parts.join('\n\n');
-    const danger = o.danger ?? /löschen|entziehen|sperren|zurücknehmen|zurücksetzen|wiederherstellen|trennen|ausschalten|abmelden|neu starten|stornieren/i.test(title + body);
+    const danger = o.danger ?? (/löschen|entziehen|sperren|zurücknehmen|zurücksetzen|wiederherstellen|trennen|ausschalten|abmelden|neu starten|stornieren/i.test(title + body) || /entfernen|verwerfen/i.test(title));
     const okLabel = o.ok || (/löschen/i.test(title) ? 'Löschen' : /stornieren/i.test(title) ? 'Stornieren' : danger ? 'Ja, ausführen' : 'OK');
     return askBoxOpen(`<h2>${nl2br(title)}</h2>${body ? `<p>${nl2br(body)}</p>` : ''}
       <div class="btns">${o.okOnly ? '' : '<button class="btn ghost" id="askNo">Abbrechen</button>'}<button class="btn ${danger ? 'danger' : 'primary'}" id="askOk">${esc(okLabel)}</button></div>`, false, done => {
       if ($('askNo')) $('askNo').onclick = () => done(false);
       $('askOk').onclick = () => done(true);
-      $('askOk').focus();
+      (danger && $('askNo') ? $('askNo') : $('askOk')).focus();   // Enter löst nie versehentlich etwas Endgültiges aus
     });
   }
   /** askText(text, value, {ok}) → Promise<string|null> */
   function askText(text, value = '', o = {}) {
-    const parts = String(text).split('\n'); const title = parts.shift();
+    const parts = String(text).split(/\n+/); const title = parts.shift();
+    const danger = o.danger ?? /löschen|entfernen|stornieren|wiederherstellen|ausschalten|anonymisieren|ablehnen|beenden/i.test(title);
     return askBoxOpen(`<h2>${esc(title)}</h2>${parts.length ? `<p>${nl2br(parts.join('\n'))}</p>` : ''}
-        <label class="f"><input id="askIn" value="${esc(value)}" autocomplete="off" type="${o.password ? 'password' : 'text'}"></label>
-        <div class="btns">${o.okOnly ? '' : '<button class="btn ghost" id="askNo">Abbrechen</button>'}<button class="btn primary" id="askOk">${esc(o.ok || 'OK')}</button></div>`, null, done => {
+        <label class="f mt14">${esc(o.label || (o.password ? 'Passwort' : 'Eingabe'))}<input id="askIn" value="${esc(value)}" autocomplete="off" type="${o.password ? 'password' : 'text'}"></label>
+        <div class="btns">${o.okOnly ? '' : '<button class="btn ghost" id="askNo">Abbrechen</button>'}<button class="btn ${danger ? 'danger' : 'primary'}" id="askOk">${esc(o.ok || 'OK')}</button></div>`, null, done => {
       if ($('askNo')) $('askNo').onclick = () => done(null);
       $('askOk').onclick = () => done($('askIn').value);
       $('askIn').onkeydown = e => { if (e.key === 'Enter') done($('askIn').value); };
@@ -311,6 +341,7 @@
       const mk = (c, ch) => { const x = document.createElement('span'); x.classList.add('tabarrow', c); x.setAttribute('aria-hidden', 'true'); x.innerHTML = icon('pfeil', 14);
         x.onclick = () => bar.scrollBy({ left: (c === 'l' ? -1 : 1) * Math.max(160, bar.clientWidth * .6), behavior: 'smooth' }); return x; };
       bar.prepend(mk('l')); bar.append(mk('r'));
+      const on = [...bar.children].find(c => c.classList.contains('on')); if (on) return revealTab(on);   // die Pfeile verbreitern den Inhalt: sonst liegt der letzte Reiter halb unter dem Pfeil
     }
     if (!bar.dataset.fade) { bar.dataset.fade = '1'; bar.addEventListener('scroll', () => tabFade(bar), { passive: true }); }
   }
@@ -332,7 +363,7 @@
     tabFade(bar);
   }
   window.addEventListener('resize', () => { document.querySelectorAll('#main .tabs').forEach(tabFade); fitTools(); });
-  $('overlay').addEventListener('mousedown', e => { if (e.target === $('overlay') && !$('dialog').dataset.sticky) closeDialog(); });
+  $('overlay').addEventListener('mousedown', e => { if (e.target === $('overlay') && !$('dialog').dataset.sticky) dialogWeg(); });
   /* Fenster für Tastatur und Screenreader (WCAG 2.1.1, 2.4.3, 4.1.2; planung/leitfaeden.md): Ist ein Fenster offen, liegt der Fokus darin
      (das Fenster selbst, kein Feld – am Handy springt sonst die Tastatur auf), die Seite dahinter ist für Tab und Screenreader gesperrt (inert),
      nach dem Schließen geht der Fokus zurück an den Knopf, der es geöffnet hat. Escape schließt wie ein Klick neben das Fenster
@@ -355,7 +386,7 @@
     const mo = new MutationObserver(sync);
     [ov, ask].forEach(o => mo.observe(o, { attributes: true, attributeFilter: ['class'] }));
     [dlg, box].forEach(b => mo.observe(b, { childList: true }));
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && offen(ov) && !offen(ask) && !dlg.dataset.sticky && !e.defaultPrevented) closeDialog(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && offen(ov) && !offen(ask) && !dlg.dataset.sticky && !e.defaultPrevented) dialogWeg(); });
   })();
 
   /* Lange Tabellen: erst 150 Zeilen, der Rest auf Knopfdruck – sonst baut der Browser tausende Zeilen auf einmal auf.
@@ -397,11 +428,15 @@
     root.querySelectorAll('table.tbl').forEach(t => {
       const head = t.querySelector('tr'); if (!head || !head.querySelector('th')) return;
       const names = [...head.children].map(th => th.textContent.trim());
+      /* Zahlen (auch mit Einheit) sind am Handy ohne Spaltenüberschrift nicht zu deuten („72,75 h 0 h 72,75 h“): reine Zahlen bekommen sie immer, Werte mit Einheit, sobald zwei Spalten dieselbe Einheit haben (k-zahl) */
+      const kompakt = t.classList.contains('kompakt'), REIN = /^[+\-−–]?\s?\d[\d.]*(,\d+)?$/, WERT = /^[+\-−–]?\s?\d[\d.]*([,:]\d+)?\s?(€|h|Std\.|Min\.|%|Stück)?$/, DATUM = /^\d{1,2}\.\d{1,2}\.(\d{2,4})?$/;
+      const zahl = z => { const v = z.textContent.trim(); return !DATUM.test(v) && (WERT.test(v) || Boolean(z.querySelector('input:not([type=checkbox]):not([type=radio])'))); };
+      const EIN = z => (z.textContent.trim().match(/[^\d\s.,:+\-−–]+$/) || [''])[0], spalten = {}; if (kompakt) t.querySelectorAll('tr').forEach(tr => { if (tr !== head) [...tr.children].forEach((z, c) => { if (c && !z.classList.contains('k-weg') && zahl(z) && !REIN.test(z.textContent.trim())) (spalten[EIN(z)] = spalten[EIN(z)] || new Set()).add(c); }); });
       t.querySelectorAll('tr').forEach(tr => { if (tr === head) return; let i = 0; [...tr.children].forEach(td => {
         if (!td.hasAttribute('data-label')) td.setAttribute('data-label', td.colSpan > 1 ? '' : names[i] || '');
         if (t.classList.contains('kompakt') && td.tagName === 'TD') td.classList.toggle('k-lang', td.textContent.trim().length > 40);
         /* Liste (Handy, Tablet): eine reine Zahl (auch Datum oder Uhrzeit allein) ohne Einheit oder Wort verliert ohne Spalte ihren Sinn („24“, „0“ – Gebinde? Mindestbestand?) – sie bekommt ihre Spaltenüberschrift als kleine graue Beschriftung (k-zbl); „–“ ohne Wert fällt in der Tablet-Liste weg (k-dash) */
-        if (t.classList.contains('kompakt') && td.tagName === 'TD') { const v = td.textContent.trim(); td.classList.toggle('k-zbl', i > 0 && !td.classList.contains('k-lbl') && /^([+\-−–]?\d+([.,]\d{1,3})?|\d{1,2}\.\d{1,2}\.(\d{2,4})?|\d{1,2}:\d{2})$/.test(v) && !!(td.getAttribute('data-label') || names[i])); td.classList.toggle('k-dash', v === '–'); }   // Handy-Liste: nur lange Werte teilen sich den Rest der Zeile (dürfen mit … enden), kurze stehen ganz da
+        if (t.classList.contains('kompakt') && td.tagName === 'TD') { const v = td.textContent.trim(); td.classList.toggle('k-zbl', i > 0 && !td.classList.contains('k-lbl') && /^([+\-−–]?\d+([.,]\d{1,3})?|\d{1,2}\.\d{1,2}\.(\d{2,4})?|\d{1,2}:\d{2})$/.test(v) && !!(td.getAttribute('data-label') || names[i])); td.classList.toggle('k-dash', v === '–'); td.classList.toggle('k-zahl', i > 0 && !td.classList.contains('k-lbl') && zahl(td) && (REIN.test(v) || (spalten[EIN(td)] || '').size > 1) && !!td.getAttribute('data-label')); }   // Handy-Liste: nur lange Werte teilen sich den Rest der Zeile (dürfen mit … enden), kurze stehen ganz da
         // Wert + Zusatzzeile (z. B. „jährlich“ / „anteilig“) zusammenhalten, damit die Kartenansicht sie rechtsbündig untereinander zeigt
         if (td.tagName === 'TD' && !td.classList.contains('r') && !td.querySelector(':scope > .tcell, input, select, textarea, button')
           && [...td.childNodes].filter(n => n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim())).length > 1) {
@@ -841,7 +876,7 @@
           <div><b id="clubName" translate="no">${esc(String(brand.clubName || 'Verein').replace(/\be\.\s+V\./g, 'e.\u00a0V.'))}</b><small>Verwaltung</small></div>
           <button class="menutoggle" id="menuT" aria-label="Menü">${icon('menue', 16)}<span id="menuCur">Menü</span></button></div>
         <div class="navbody">
-          <label class="search">${icon('suche')}<input id="navSearch" placeholder="Suchen" aria-label="Seite suchen" autocomplete="off"><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Strg K'}</kbd><div class="results hidden" id="navRes"></div></label>
+          <label class="search">${icon('suche')}<input id="navSearch" placeholder="Suchen" aria-label="Seiten, Einstellungen und Mitglieder suchen" autocomplete="off"><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Strg K'}</kbd><div class="results hidden" id="navRes"></div></label>
           ${navInner()}
         </div>
         <div class="userchip"><a class="who" href="#konto" id="myAcc" title="${esc(T('Mein Konto'))} · ${esc(T(me.role === 'oberadmin' ? 'Alle Rechte' : 'Admin'))}" aria-label="Mein Konto"><div class="av">${esc(initials(me.name || me.username))}</div>
@@ -929,6 +964,7 @@
     });
   }
   /** Wie gut passt ein Eintrag zur Eingabe? 0 = gar nicht. Jedes Wort der Eingabe muss irgendwo passen (auch über Synonyme oder mit einem Tippfehler). */
+  const FUELLWORT = new Set(['aendern', 'bearbeiten', 'loeschen', 'entfernen', 'anlegen', 'erstellen', 'eintragen', 'finden', 'suchen', 'anzeigen', 'ansehen', 'machen', 'wie', 'wo', 'ein', 'eine', 'einen', 'einem', 'eines', 'der', 'die', 'das', 'den', 'von', 'fuer', 'change', 'edit', 'delete', 'remove', 'add', 'create', 'how', 'the', 'a', 'to']);
   function searchScore(e, toks) {
     let sum = 0;
     for (const t of toks) {
@@ -1009,7 +1045,9 @@
       if (!toks.length) { box.classList.add('hidden'); return; }
       idx = idx || searchIndex();
       const grp = k => (k === 'einstellung' ? 1 : k === 'aktion' ? 2 : 0);   // Gruppen: Seiten & Reiter · Einstellungen · Aktionen
-      const top = idx.map(e => ({ e, s: searchScore(e, toks) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 12);
+      const suche = t => idx.map(e => ({ e, s: searchScore(e, t) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 12);
+      let top = suche(toks); const kern = toks.filter(t => !FUELLWORT.has(t));
+      if (!top.length && kern.length && kern.length < toks.length) top = suche(kern);   // „Preis ändern“: ohne Tätigkeitswort noch einmal
       const gmax = g => Math.max(...top.filter(x => grp(x.e.kind) === g).map(x => x.s));   // Gruppe mit dem besten Treffer zuerst
       const local = top.sort((a, b) => gmax(grp(b.e.kind)) - gmax(grp(a.e.kind)) || grp(a.e.kind) - grp(b.e.kind) || b.s - a.s).map(x => ({ ...x.e, head: KIND.find(k => k[0] === x.e.kind)[1] }));
       const rd = q.length >= 2 ? recs.get(q) : null;
@@ -1190,7 +1228,7 @@
   async function go(p) {
     if (!(await leaveOk())) { setChrome(page); return; }
     unwatch();   // die neue Seite meldet ihre Formulare selbst wieder an
-    { const t = $('toast'); if (t) { clearTimeout(toast.t); t.classList.add('hidden'); } }   // Meldungen der vorigen Seite verschwinden beim Wechsel
+    { const t = $('toast'); if (t && !(Date.now() - toast.seit < 1000)) { clearTimeout(toast.t); t.classList.add('hidden'); } }   // Meldungen der vorigen Seite verschwinden beim Wechsel – außer sie gehört zu genau diesem Schritt („Gespeichert.“, danach zeichnet sich die Ansicht neu)
     // Detailansicht: Adresse #seite/art/id (Neuladen und Suche führen wieder hin)
     const [pk, dk, ...rest] = String(p).split('/'), did = decodeURIComponent(rest.join('/'));
     const dd = dk && DETAIL[dk];
@@ -1397,7 +1435,7 @@
     /** Selbst wachsendes einzeiliges Textfeld (<textarea data-grow rows="1">) nach einer Wertänderung per Skript anpassen */
     fit: growFit,
     haOptions, sortKit, $, esc, euro, deDate, deTime, today, toCents, centsToInput, api, toast, fail, dialog, closeDialog, can, canFull, RENDER, icon, T, printHtml: (...a) => printHtml(...a), copyText: t => copyText(t),
-    scheme: () => SCHEME, ask, askText, withPassword, deleteMember, watch, clean, later, every, tabs, funcBox, lastFirst, busy, formError, stoerungKarte, klebend, invite: (...a) => appInvite(...a), go: p => go(p),
+    scheme: () => SCHEME, ask, askText, withPassword, deleteMember, watch, clean, later, every, tabs, funcBox, lastFirst, busy, formError, pflichtOk, stoerungKarte, klebend, invite: (...a) => appInvite(...a), go: p => go(p),
     /** Fortschritt eines Massenversands im Fenster (src/versand.js): GK.versand(el, () => api('versand?ids=…'), { onDone }) */
     versand: (...a) => versandStand(...a),
     me: () => me,
@@ -1551,6 +1589,7 @@
     { label: 'Rollen und Rechte', page: 'benutzer', tab: ['benutzer', 'rollen'], words: 'Rolle Rechte Berechtigung', kind: 'reiter', in: 'Rollen' },
     { label: 'Änderungsprotokoll', page: 'protokoll', words: 'Protokoll Verlauf geändert wer', kind: 'reiter' },
     { label: 'Artikel anlegen', page: 'artikel', btn: '+ Neuer Artikel', words: 'Getränk Artikel Preis', kind: 'aktion' },
+    { label: 'Preis eines Artikels ändern', page: 'artikel', words: 'Preis Preise ändern Getränk Artikel erhöhen', kind: 'aktion' },
     { label: 'Artikel aus Excel importieren', page: 'artikel', btn: 'Import', words: 'Import Artikel Preise Excel', kind: 'aktion' },
     { label: 'Artikel als Excel herunterladen', page: 'artikel', btn: 'Excel', words: 'Export Artikel Preise', kind: 'aktion' },
     { label: 'Reihenfolge der Kategorien', page: 'vkeinst', card: 'Reihenfolge der Kategorien', words: 'Kategorie Sortierung Artikel Tablet', perm: 'artikel', in: 'Grundregeln' },
@@ -1564,6 +1603,7 @@
     { label: 'Bruch oder Korrektur buchen', page: 'bestand', card: 'Bruch oder Korrektur', words: 'Bruch Schwund Korrektur Bestand', kind: 'aktion' },
     { label: 'Lieferung erfassen (Beleg hochladen)', page: 'lieferungen', btn: 'Dateien wählen', words: 'Lieferung Rechnung Lieferschein Beleg', kind: 'aktion' },
     { label: 'Bestellung senden', page: 'bestellung', btn: 'Bestellung jetzt senden', words: 'Bestellung Lieferant bestellen', kind: 'aktion' },
+    { label: 'Verkaufsbuchung stornieren', page: 'buchungen', words: 'Storno stornieren falsch gebucht zurücknehmen Buchung', kind: 'aktion' },
     { label: 'Buchung nachtragen', page: 'buchungen', card: 'Nachtragen', words: 'Nachtragen Strich vergessen Buchung', kind: 'aktion' },
     { label: 'Verkauf per Lastschrift einziehen', page: 'abrechnung', btn: 'Per Lastschrift einziehen', words: 'Lastschrift SEPA Einzug Verkauf', kind: 'aktion' },
     { label: 'Betrag auf Konto buchen', page: 'abrechnung', btn: '+ Betrag auf Konto', words: 'Betrag Konto Essen buchen', kind: 'aktion' },
@@ -1653,7 +1693,7 @@
       drinksCard = modCell({ ic: 'verkauf', name: 'Verkauf', state: neg.length ? 'r' : low.length ? 'a' : 'g', note: neg.length ? `${neg.length} negativ` : low.length ? `${low.length} knapp` : 'Alles gut',   // nie „Alles gut“ neben der Warnung „negativer Bestand“
         val: bal ? euro(bal.total_cents) : String(stock.filter(x => x.active && x.track_stock).length), go: low.length && can('bestellung') ? 'bestellung' : first });
     }
-    if (clubNetsMissing) alerts.push({ level: 'a', who: 'Sicherheit', text: 'Kein Vereinsnetz eingetragen.', detail: 'Jedes private Netz (auch Gast-WLAN oder VPN) kommt an Verwaltung und Tablet. Empfohlen: unter Mitglieder-App → Verbindung → „Vereinsnetz“ euer Netz eintragen.', go: 'app', sec: ['cw_appsec', 'verbindung'], link: 'Eintragen' });
+    if (clubNetsMissing) alerts.push({ level: 'a', who: 'Sicherheit', text: 'Kein Vereinsnetz eingetragen.', detail: 'Jedes private Netz (auch Gast-WLAN oder VPN) kommt an Verwaltung und Tablet. Empfohlen: unter Mitglieder-App → Verbindung → „Vereinsnetz“ euer Netz eintragen.', go: 'app', sec: ['cw_appsec', 'verbindung'], link: 'Vereinsnetz eintragen' });
     if (tabletPwMissing && can('einstellungen')) sset('cw_setsec', 'tablet');   // „Festlegen“ öffnet gleich den richtigen Bereich
     if (tabletPwMissing) alerts.push({ level: 'r', who: 'Sicherheit', text: can('einstellungen') ? 'Für das Tablet ist noch kein Passwort vergeben – das Tablet bleibt gesperrt, bis eins festgelegt ist.' : 'Für das Tablet ist noch kein Passwort vergeben – bitte einen Admin mit Recht „Einstellungen“ bitten, eins festzulegen.', ...(can('einstellungen') ? { go: 'einstellungen', link: 'Festlegen' } : {}) });
     const pending = mem ? mem.rows.filter(m => m.pending) : [];
@@ -1714,7 +1754,7 @@
         ${list.length ? `<table class="tbl kompakt"><tr><th>Lieferdatum</th><th>Lieferant</th><th>Beleg</th><th class="r">Betrag</th><th class="r">Einzelartikel</th><th></th></tr>
         ${list.map(d => `<tr><td>${deDate(d.date)}</td><td>${esc(d.supplier)}</td>
           <td class="k-weg">${esc(DOCKIND[d.doc_kind] || '')} ${esc(d.doc_no || '')} ${d.file ? `<a href="api/admin/beleg/${encodeURIComponent(d.file)}" target="_blank">ansehen</a>` : ''}</td>
-          <td class="r">${d.total_cents == null ? '' : euro(d.total_cents)}</td><td class="r">${num(d.total)}</td>
+          <td class="r">${d.total_cents == null ? '' : euro(d.total_cents)}</td><td class="r k-weg">${num(d.total)}</td>
           <td class="r"><button class="btn small" data-show="${d.id}">Positionen</button> <button class="btn small danger abgesetzt" data-del="${d.id}">Löschen</button></td></tr>`).join('')}</table>`
           : '<p class="empty">Noch keine Lieferungen.</p>'}</div>`;
 
@@ -1736,7 +1776,7 @@
       $('x').onclick = closeDialog;
     });
     $('main').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-      if (!await ask('Diese Lieferung samt Beleg löschen? Der Bestand wird entsprechend reduziert.')) return;
+      if (!await ask('Diese Lieferung samt Beleg löschen?\n\nDer Bestand wird entsprechend reduziert.')) return;
       await api('deliveries/' + b.dataset.del, 'DELETE').catch(fail);
       toast('Lieferung gelöscht.'); RENDER.lieferungen();
     });
@@ -1976,12 +2016,12 @@
       <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h3 class="m0">Aktueller Bestand</h3>
         <div class="row"><label class="f">Inventur-Datum<input type="date" id="invDate" value="${today()}"></label><button class="btn primary" id="saveInv">Inventur speichern</button></div></div>
         <div class="scroll"><table class="tbl kompakt"><tr><th>Artikel</th><th class="k-breit">Kategorie</th><th class="r">Soll (Stück)</th><th class="r hide-md">Soll in Gebinden</th><th class="r hide-md">Mindestbestand</th><th class="r">Gezählt: Gebinde</th><th class="r">Gezählt: Stück</th></tr>
-        ${tracked.map(s => `<tr><td>${esc(s.name)} ${s.stock <= s.min_stock && s.delivered > 0 ? '<span class="pill a">nachbestellen</span>' : ''}</td><td class="muted k-breit">${esc(s.category)}</td>
-          <td class="r ${s.stock < 0 ? 'neg' : ''}">${num(s.stock)}</td>
-          <td class="r muted hide-md">${s.crate_size > 1 ? `${Math.floor(Math.max(0, s.stock) / s.crate_size)} + ${Math.max(0, s.stock) % s.crate_size}` : '–'}</td>
-          <td class="r hide-md">${num(s.min_stock)}</td>
-          <td class="r">${s.crate_size > 1 ? `<input class="n" data-c="${s.id}" inputmode="numeric">` : '<span class="muted">–</span>'}</td>
-          <td class="r"><input class="n" data-b="${s.id}" inputmode="numeric"></td></tr>`).join('')}</table></div>
+        ${tracked.map(s => `<tr><td>${esc(s.name)} ${s.stock <= s.min_stock && s.delivered > 0 ? '<span class="pill a">nachbestellen</span>' : ''}</td><td class="muted k-breit k-weg">${esc(s.category)}</td>
+          <td class="r k-oben ${s.stock < 0 ? 'neg' : ''}">${num(s.stock)}</td>
+          <td class="r muted hide-md k-weg">${s.crate_size > 1 ? `${Math.floor(Math.max(0, s.stock) / s.crate_size)} + ${Math.max(0, s.stock) % s.crate_size}` : '–'}</td>
+          <td class="r hide-md k-weg">${num(s.min_stock)}</td>
+          <td class="r k-feld">${s.crate_size > 1 ? `<input class="n" data-c="${s.id}" inputmode="numeric">` : '<span class="muted">–</span>'}</td>
+          <td class="r k-feld"><input class="n" data-b="${s.id}" inputmode="numeric"></td></tr>`).join('')}</table></div>
         <p class="muted s">Nur ausgefüllte Zeilen werden übernommen. Leere Zeilen bleiben unverändert.</p></div>
       <div class="card"><h3>Bruch oder Korrektur buchen</h3>
         <div class="frm"><label class="f">Artikel<select id="mvArt">${articleOptions(null)}</select></label>
@@ -1991,7 +2031,7 @@
           <label class="f">Notiz<input id="mvNote"></label></div>
           <div class="btns"><button class="btn" id="mvSave">Buchen</button></div></div>
       <div class="card"><h3>Letzte Bestandsänderungen</h3>${moves.length ? `<table class="tbl kompakt"><tr><th>Datum</th><th>Artikel</th><th>Grund</th><th class="r">Einzelartikel</th><th>Notiz</th></tr>
-        ${moves.map(m => `<tr><td>${deDate(m.date)}</td><td>${esc(m.name)}</td><td>${esc(m.reason)}</td><td class="r ${m.qty < 0 ? 'neg' : ''}">${num(m.qty)}</td><td class="muted k-weg">${esc(m.note || '')}</td></tr>`).join('')}</table>` : '<p class="empty">Noch keine Bestandsänderungen.</p>'}</div>
+        ${moves.map(m => `<tr><td>${deDate(m.date)}</td><td>${esc(m.name)}</td><td>${esc({ bruch: 'Bruch', korrektur: 'Korrektur', inventur: 'Inventur' }[m.reason] || m.reason)}</td><td class="r ${m.qty < 0 ? 'neg' : ''}">${num(m.qty)}</td><td class="muted k-weg">${esc(m.note || '')}</td></tr>`).join('')}</table>` : '<p class="empty">Noch keine Bestandsänderungen.</p>'}</div>
       <div class="card" id="abglCard"></div>`;
     abgleichCard($('abglCard')).catch(e => { if ($('abglCard')) $('abglCard').innerHTML = `<div class="banner r">${esc(e.message)}</div>`; });
 
@@ -2033,7 +2073,7 @@
       ${rangeBar(r.from, r.to)}
       ${r.rows.length ? `<div class="scroll"><table class="tbl kompakt"><tr><th>Artikel</th><th class="k-breit">Kategorie</th><th class="r">Geliefert</th><th class="r">Konten</th><th class="r k-mid">Verein frei</th><th class="r k-mid">Gast bar</th><th class="r k-mid">Veranstaltung</th><th class="r">Bruch/Korr.</th><th class="r">Offen</th><th class="r">Inventur-Diff.</th><th class="r">Schwund €</th></tr>
       ${r.rows.map(x => `<tr><td>${esc(x.name)}</td><td class="muted k-breit">${esc(x.category)}</td><td class="r k-lbl">${num(x.delivered)}</td><td class="r k-weg">${num(x.konto)}</td><td class="r k-weg k-mid">${num(x.verein)}</td><td class="r k-weg k-mid">${num(x.gast)}</td><td class="r k-weg k-mid">${num(x.event)}</td><td class="r k-weg">${num(x.bruch + x.korrektur)}</td><td class="r k-lbl">${num(x.open)}</td><td class="r k-weg ${x.inventur < 0 ? 'neg' : ''}">${num(x.inventur)}</td><td class="r k-lbl ${x.shrink_cents ? 'neg' : ''}">${x.shrink_cents ? euro(x.shrink_cents) : ''}</td></tr>`).join('')}
-      <tr class="sum"><td colspan="2">Summe</td><td class="r">${num(sum('delivered'))}</td><td class="r">${num(sum('konto'))}</td><td class="r k-mid">${num(sum('verein'))}</td><td class="r k-mid">${num(sum('gast'))}</td><td class="r k-mid">${num(sum('event'))}</td><td class="r">${num(sum('bruch') + sum('korrektur'))}</td><td class="r">${num(sum('open'))}</td><td class="r">${num(sum('inventur'))}</td><td class="r">${euro(sum('shrink_cents'))}</td></tr></table></div>`
+      <tr class="sum"><td>Summe</td><td class="k-breit"></td><td class="r k-lbl">${num(sum('delivered'))}</td><td class="r k-weg">${num(sum('konto'))}</td><td class="r k-weg k-mid">${num(sum('verein'))}</td><td class="r k-weg k-mid">${num(sum('gast'))}</td><td class="r k-weg k-mid">${num(sum('event'))}</td><td class="r k-weg">${num(sum('bruch') + sum('korrektur'))}</td><td class="r k-lbl">${num(sum('open'))}</td><td class="r k-weg">${num(sum('inventur'))}</td><td class="r k-lbl">${euro(sum('shrink_cents'))}</td></tr></table></div>`
         : '<p class="empty">Noch keine Lieferungen oder Buchungen im Zeitraum.</p>'}`;
     bindRange('rng', (f, t) => abgleichCard(el, f, t).catch(fail));
   }
@@ -2052,6 +2092,7 @@
     if (from) q.set('from', from); if (to) q.set('to', to); if (memberId) q.set('memberId', memberId);
     if (!memberId) q.set('limit', MORE_STEP);   // erste Seite; der Rest kommt auf Knopfdruck vom Server (mit Konto-Filter bleibt die Summe oben über alle Zeilen)
     const r = await api('bookings?' + q);
+    const buWas = b => [b.member_kind ? lastFirst(b.member, b.member_kind) : b.member || b.event || '', `${b.qty}× ${b.article}`, euro(b.total_cents), deTime(b.created_at)].filter(Boolean).join(' · ');
     const bookRow = b => `<tr class="${b.cancelled_at ? 'off' : ''}"><td>${deTime(b.created_at)}</td><td>${esc(b.member_kind ? lastFirst(b.member, b.member_kind) : b.member || (b.event ? 'Barverkauf ohne Namen' : ''))}${b.event ? `<div class="muted s k-weg">${esc(b.event)}</div>` : ''}</td>
         <td class="k-weg"><span class="pill ${BKIND[b.kind][1]}">${b.tab_id && b.kind === 'gast' ? (b.tab_status === 'bezahlt' ? 'Deckel · ' + (b.tab_method === 'karte' ? 'Karte' : 'bar') : 'Deckel · offen')
           : b.tab_id && b.kind === 'verein' ? 'Deckel · abgeschrieben'
@@ -2063,7 +2104,7 @@
           return `<div class="kpi" style="padding:8px 14px"><div class="l">${esc((m => m ? lastFirst(m.name, m.kind) : '')(cache.members.find(m => m.id === Number(memberId))))} im Zeitraum</div>
             <div style="font-weight:700">${act.reduce((x, b) => x + b.qty, 0)} Stück · ${euro(konto.reduce((x, b) => x + b.total_cents, 0))} aufs Konto${act.length !== konto.length ? ' · dazu bar/frei/angeschrieben' : ''}</div></div>`; })()}</div>` : ''}
       <div class="card"><h3>Nachtragen</h3><div class="row" style="flex-wrap:wrap">
-        <label class="f fx1-180">Konto<select id="nbMem">${cache.members.filter(m => m.active).map(m => `<option value="${m.id}">${pName(m)}</option>`).join('')}</select></label>
+        <label class="f fx1-180">Konto<select id="nbMem"><option value="">– bitte wählen –</option>${cache.members.filter(m => m.active).map(m => `<option value="${m.id}" ${m.id === Number(memberId) ? 'selected' : ''}>${pName(m)}</option>`).join('')}</select></label>
         <label class="f fx1-180">Artikel<select id="nbArt">${articleOptions(null)}<option value="__betrag">— freier Betrag … —</option></select></label>
         <label class="f" id="nbQtyL">Menge<input id="nbQty" class="n" value="1" inputmode="numeric" style="width:80px"></label>
         <label class="f hidden" id="nbAmtL">Betrag €<input id="nbAmt" class="n" placeholder="0,00" inputmode="decimal" style="width:90px"></label>
@@ -2076,6 +2117,7 @@
     $('bMem').onchange = () => RENDER.buchungen(r.from, r.to, $('bMem').value).catch(fail);
     $('nbArt').onchange = () => { const amt = $('nbArt').value === '__betrag'; $('nbQtyL').classList.toggle('hidden', amt); $('nbAmtL').classList.toggle('hidden', !amt); $('nbNoteL').classList.toggle('hidden', !amt); };
     $('nbSave').onclick = async () => {
+      if (!$('nbMem').value) { toast('Bitte ein Konto auswählen.', true); return; }
       const amt = $('nbArt').value === '__betrag';
       const body = amt ? { memberId: $('nbMem').value, amount_cents: toCents($('nbAmt').value || '0'), note: $('nbNote').value, date: $('nbDate').value }
         : { memberId: $('nbMem').value, articleId: $('nbArt').value, qty: $('nbQty').value, date: $('nbDate').value };
@@ -2089,7 +2131,7 @@
     $('buTbl').onclick = async e => {
       const b = e.target.closest('[data-cx]'); if (!b) return;
       const row = r.rows.find(x => x.id === Number(b.dataset.cx));
-      if (!row || !row.settled_id) { if (await ask('Diese Buchung stornieren?')) cancel(b.dataset.cx); return; }
+      if (!row || !row.settled_id) { if (await ask(`Diese Buchung stornieren?${row ? `\n\n${buWas(row)}` : ''}`, { ok: 'Stornieren', danger: true })) cancel(b.dataset.cx); return; }
       // schon abgerechnet: sagen, wo – solange aus einem Verkaufs-Einzug nichts eingezogen ist, lieber den Lauf zurücknehmen
       let st; try { st = await api(`bookings/${row.id}/settlement`); } catch (e2) { fail(e2); return; }
       dialog(`<h2>Buchung ist schon abgerechnet</h2>
@@ -2311,13 +2353,14 @@
     await loadMembers();
     dialog(`<h2>Betrag auf ein Konto buchen</h2>
       <p class="muted mt0">Zum Beispiel Essen, Startgeld oder eine Kiste fürs Fest. Der Betrag steht danach auf dem Verkaufskonto und wird mit der nächsten Abrechnung bezahlt.</p>
-      <label class="f">Konto<select id="amMem">${cache.members.filter(m => m.active).map(m => `<option value="${m.id}">${pName(m)}</option>`).join('')}</select></label>
+      <label class="f">Konto<select id="amMem"><option value="">– bitte wählen –</option>${cache.members.filter(m => m.active).map(m => `<option value="${m.id}">${pName(m)}</option>`).join('')}</select></label>
       <div class="row"><label class="f" style="flex:1 1 140px">Betrag €<input id="amC" class="n" inputmode="decimal" placeholder="0,00"></label>
         <label class="f" style="flex:1 1 140px">Datum<input type="date" id="amD" value="${today()}"></label></div>
       <label class="f">Wofür?<input id="amT" maxlength="60" placeholder="z. B. Essen Sommerfest"></label>
       <div class="btns"><button class="btn ghost" id="amX">Abbrechen</button><button class="btn primary" id="amOk">Buchen</button></div>`);
     $('amX').onclick = closeDialog;
     $('amOk').onclick = () => busy($('amOk'), async () => {
+      if (!$('amMem').value) { toast('Bitte ein Konto auswählen.', true); return; }
       if ($('amT').value.trim().length < 3) { toast('Bitte kurz eintragen, wofür der Betrag ist.', true); return; }
       try { await api('bookings', 'POST', { memberId: $('amMem').value, amount_cents: toCents($('amC').value || '0'), note: $('amT').value, date: $('amD').value }); closeDialog(); toast('Gebucht.'); done(); } catch (e) { fail(e); }
     });
@@ -2335,7 +2378,7 @@
     // Einzug per Lastschrift gibt es nur mit der Mitgliederverwaltung (deren Verwaltungsseite stellt GK.drinksCollect bereit)
     const sepa = (GK.drinksCollect || PROVIDES.drinksCollect) && (cache.modules || []).includes('mitglieder') && can('mitglieder_finanzen');
     $('main').innerHTML = `<h2 class="page">Abrechnung & Export</h2>
-      <p class="lead">Liste holen, in der Vereinsverwaltung abbuchen, hier als abgerechnet markieren.</p>
+      <p class="lead">${sepa ? 'Offene Beträge per Lastschrift einziehen – oder die Liste außerhalb von Clubwerk abrechnen und hier als abgerechnet markieren.' : 'Liste holen, in der Vereinsverwaltung abbuchen, hier als abgerechnet markieren.'}</p>
       <div class="toolbar">
         <button class="btn ghost" id="reload">Liste aktualisieren</button>
         ${can('buchungen') ? '<button class="btn" id="addAmt">+ Betrag auf Konto</button>' : rechtFehlt('buchungen', '+ Betrag auf Konto')}
@@ -2344,7 +2387,7 @@
           : rechtFehlt('abrechnung', 'Alle als abgerechnet markieren')}
         <a class="btn ${sepa ? '' : 'primary'}" href="${xls}">Excel</a>
       </div>
-      <details class="howto mb14"><summary>So geht's</summary><p class="muted s m-8-0-0"><b>1.</b> Excel herunterladen oder die <b>Abtippliste</b> öffnen (nach Nachnamen sortiert, mit fertigem Buchungstext, zum Abhaken oder Ausdrucken) · <b>2.</b> in der Vereinsverwaltung bei den Mitgliedern abbuchen ·
+      <details class="howto mb14"><summary>${sepa ? 'Ohne Lastschrift abrechnen – so geht\'s' : 'So geht\'s'}</summary><p class="muted s m-8-0-0"><b>1.</b> Excel herunterladen oder die <b>Abtippliste</b> öffnen (nach Nachnamen sortiert, mit fertigem Buchungstext, zum Abhaken oder Ausdrucken) · <b>2.</b> in der Vereinsverwaltung bei den Mitgliedern abbuchen ·
         <b>3.</b> hier einzelne oder alle Konten als <b>abgerechnet</b> markieren – ihr offener Betrag steht danach auf 0. Erfasst wird genau der Stand der Liste (${stand} Uhr); was danach am Tablet gebucht wird, bleibt für die nächste Abrechnung offen.</p></details>
       ${r.eventOpen.length ? `<div class="banner r mb14">Auf ${r.eventOpen.length === 1 ? 'der Liste' : 'den Listen'} ${r.eventOpen.map(e => `„${esc(e.name)}“ (${euro(e.c)})`).join(', ')} haben Mitglieder noch offene Beträge.
         Diese erscheinen hier erst, wenn der Kassierer sie unter „Veranstaltungen“ auf die Konten übernimmt – am besten vor dem Export.</div>` : ''}
@@ -2360,7 +2403,7 @@
       <div class="scroll"><table class="tbl kompakt" id="abTbl"><tr><th>Konto</th><th class="hide-md">offen seit</th>${cats.map(c => `<th class="r hide-md">${esc(c)}</th>`).join('')}<th class="r">Betrag</th>${mayClose ? '<th></th>' : ''}</tr>
         ${moreRows(r.rows.map(x => `<tr><td>${pName(x)} ${x.kind === 'mannschaft' ? '<span class="pill">Mannschaft</span>' : ''}${x.eventOpen_cents ? ` <span class="pill r" title="Noch auf einer Veranstaltungsliste offen – erst nach Übernahme auf der Getränkeliste">+ ${euro(x.eventOpen_cents)} Veranstaltung</span>` : ''}</td>
           <td class="hide-md">${deDate(x.since.slice(0, 10))}</td>${cats.map(c => `<td class="r k-lbl hide-md">${x.byCategory[c] || ''}</td>`).join('')}<td class="r">${euro(x.total_cents)}</td>
-          ${mayClose ? `<td class="r"><button class="btn small" data-settle="${x.id}">abgerechnet</button></td>` : ''}</tr>`), cats.length + 3 + (mayClose ? 1 : 0))
+          ${mayClose ? `<td class="r"><button class="btn small" data-settle="${x.id}">Abrechnen …</button></td>` : ''}</tr>`), cats.length + 3 + (mayClose ? 1 : 0))
           || ''}
         ${r.rows.length ? `<tr class="sum"><td>Summe</td><td class="hide-md"></td>${cats.map(c => `<td class="r k-weg hide-md">${r.rows.reduce((a, x) => a + (x.byCategory[c] || 0), 0)}</td>`).join('')}<td class="r">${euro(r.total_cents)}</td>${mayClose ? '<td></td>' : ''}</tr>` : ''}</table></div>${r.rows.length ? '' : '<p class="empty">Keine offenen Beträge – alles abgerechnet.</p>'}
       ${(r.mvOpen || []).length ? `<div class="card mt16"><h3>Offene Verkaufs-Posten in der Mitgliederverwaltung <span class="muted s">${r.mvOpen.length} · ${euro(r.mvOpen.reduce((a, c) => a + c.cents, 0))}</span></h3>
@@ -2372,7 +2415,7 @@
           ${hist.map(h => `<tr><td>${deTime(h.created_at)}</td><td>${h.names ? esc(h.names) : esc(T(h.batch.startsWith('alle-') ? 'alle {0} Konten' : '{0} Konten', [h.members]))}</td>
             <td class="r">${euro(h.cents)}</td><td class="k-weg">${esc(h.by_user || '')}</td>
             <td class="r">${h.undo ? `<button class="btn small" data-undo="${esc(h.batch)}">Rückgängig</button>` : ''}</td></tr>`).join('')}</table>`
-          : '<p class="empty">Noch keine Abrechnungen.</p>'}</div>` : ''}
+          : '<p class="empty">Noch keine Abrechnungen.</p>'}${hist.length ? `<p class="muted s" style="margin:10px 0 0">Zurücknehmen lässt sich nur die neueste Abrechnung.${sepa ? ' Wurde sie per Lastschrift eingezogen, geht das über „Beiträge & Zahlungen › Lastschriften“ mit „Verwerfen“.' : ''}</p>` : ''}</div>` : ''}
       <div class="card mt16"><h3>Auswertung für einen Zeitraum</h3>
         <p class="muted">Gilt für die Kennzahlen hier und die Blätter „Buchungen“, „Abgleich“ und „Veranstaltungen“ in der Excel-Datei.</p>
         ${rangeBar(r.from, r.to)}
@@ -2388,7 +2431,7 @@
     if ($('sepaGo')) $('sepaGo').onclick = () => (PROVIDES.drinksCollect ? loadModule(PROVIDES.drinksCollect) : Promise.resolve()).then(() => GK.drinksCollect(() => RENDER.abrechnung(from, to).catch(fail))).catch(e => fail(e.modulFehlt ? new Error(T('Seite konnte nicht geladen werden')) : e));
     if ($('addAmt')) $('addAmt').onclick = () => amountDialog(() => RENDER.abrechnung(from, to).catch(fail)).catch(fail);
     const settle = async (ids, text) => {
-      if (!await ask(text)) return;
+      if (!await ask(text, { ok: 'Als abgerechnet markieren' })) return;
       try {
         const x = await api('settle', 'POST', ids ? { asOf: r.asOf, upTo: r.upTo, memberIds: ids } : { asOf: r.asOf, upTo: r.upTo });
         toast(`${x.members === 1 ? '1 Konto' : x.members + ' Konten'} abgerechnet (${euro(x.cents)}).`);
@@ -2396,14 +2439,14 @@
       } catch (e) { fail(e); }
     };
     if ($('settleAll')) $('settleAll').onclick = () => settle(null,
-      `Alle ${r.rows.length} Konten über zusammen ${euro(r.total_cents)} als abgerechnet markieren?\n\nNur tun, wenn die Beträge in der Vereinsverwaltung abgebucht sind. Erfasst wird der Stand ${stand} Uhr.`);
+      `Alle ${r.rows.length} Konten über zusammen ${euro(r.total_cents)} als abgerechnet markieren?\n\n${sepa ? 'Clubwerk zieht diese Beträge dann nicht mehr per Lastschrift ein. Nur tun, wenn sie auf anderem Weg bezahlt sind.' : 'Nur tun, wenn die Beträge in der Vereinsverwaltung abgebucht sind.'} Erfasst wird der Stand ${stand} Uhr.`);
     $('abTbl').onclick = e => {
       const btn = e.target.closest('[data-settle]'); if (!btn) return;
       const x = r.rows.find(y => y.id === Number(btn.dataset.settle));
-      settle([x.id], `${x.name}: ${euro(x.total_cents)} als abgerechnet markieren?`);
+      settle([x.id], `${lastFirst(x.name, x.kind)}: ${euro(x.total_cents)} als abgerechnet markieren?${sepa ? '\n\nClubwerk zieht diesen Betrag dann nicht mehr per Lastschrift ein. Nur tun, wenn er auf anderem Weg bezahlt ist.' : ''}`);
     };
     $('main').querySelectorAll('[data-undo]').forEach(btn => btn.onclick = async () => {
-      if (!await ask('Diese Abrechnung zurücknehmen? Die Beträge sind danach wieder offen.')) return;
+      if (!await ask('Diese Abrechnung zurücknehmen?\n\nDie Beträge sind danach wieder offen.', { ok: 'Zurücknehmen' })) return;
       try { await api('settle/' + encodeURIComponent(btn.dataset.undo), 'DELETE'); toast('Zurückgenommen.'); RENDER.abrechnung(from, to); } catch (e) { fail(e); }
     });
   };
@@ -2459,7 +2502,7 @@
     });
     box.querySelectorAll('[data-tr]').forEach(b => b.onclick = async () => {
       const t = find(b.dataset.tr);
-      if (!await ask(`Zahlung von „${t.name}“ (${euro(t.cents)}) zurücknehmen? Der Deckel ist danach wieder offen.`)) return;
+      if (!await ask(`Zahlung von „${t.name}“ (${euro(t.cents)}) zurücknehmen?\n\nDer Deckel ist danach wieder offen.`, { ok: 'Zurücknehmen' })) return;
       try { await api(`tabs/${t.id}/reopen`, 'POST', {}); done('Deckel wieder geöffnet.'); } catch (e) { fail(e); }
     });
     function toAccount(t) {
@@ -2467,10 +2510,11 @@
         .sort((a, c) => (a.kind === c.kind ? 0 : a.kind === 'mannschaft' ? -1 : 1));   // innerhalb: Reihenfolge vom Server (nach Nachname)
       dialog(`<h2>Deckel auf ein Konto übernehmen</h2>
         <p class="muted">„${esc(t.name)}“ über ${euro(t.open_cents)} wird auf das gewählte Konto gebucht und mit der nächsten Abrechnung berechnet – z. B. auf die eigene Mannschaft, die den Gegner eingeladen hat.</p>
-        <label class="f">Konto<select id="ttM">${people.map(m => `<option value="${m.id}">${pName(m)}${m.kind === 'mannschaft' ? ' (Mannschaft)' : ''}</option>`).join('')}</select></label>
+        <label class="f">Konto<select id="ttM"><option value="">– bitte wählen –</option>${people.map(m => `<option value="${m.id}">${pName(m)}${m.kind === 'mannschaft' ? ' (Mannschaft)' : ''}</option>`).join('')}</select></label>
         <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="ok">Übernehmen</button></div>`);
       $('c').onclick = closeDialog;
       $('ok').onclick = () => busy($('ok'), async () => {
+        if (!$('ttM').value) { toast('Bitte ein Konto auswählen.', true); return; }
         try { await api(`tabs/${t.id}/transfer`, 'POST', { memberId: Number($('ttM').value) }); closeDialog(); done('Auf das Konto übernommen.'); } catch (e) { fail(e); }
       });
     }
@@ -2571,10 +2615,10 @@
     act('[data-pay]', async b => {
       const ev = list.find(x => x.id === Number(b.dataset.ev)); const g = ev.guests.find(x => x.id === Number(b.dataset.g));
       const r = await api(`events/${ev.id}/guests/${g.id}/pay`, 'POST', { method: b.dataset.pay });
-      toast(`${g.name}: ${euro(r.cents)} ${b.dataset.pay === 'bar' ? 'bar' : 'mit Karte'} bezahlt ✓`);
+      toast(`${lastFirst(g.name, g.member_kind)}: ${euro(r.cents)} ${b.dataset.pay === 'bar' ? 'bar' : 'mit Karte'} bezahlt ✓`);
     });
     act('[data-unpay]', async b => {
-      if (!await ask('Diese Zahlung zurücknehmen? Der Betrag ist dann wieder offen.')) return false;
+      if (!await ask('Diese Zahlung zurücknehmen?\n\nDer Betrag ist dann wieder offen.', { ok: 'Zurücknehmen' })) return false;
       await api(`events/${b.dataset.ev}/payments/${b.dataset.unpay}`, 'DELETE');
     });
     act('[data-rmg]', b => api(`events/${b.dataset.ev}/guests/${b.dataset.rmg}`, 'DELETE'));
@@ -2582,7 +2626,7 @@
       const v = $('gAdd' + evId).value.trim(); if (!v) return false;
       const m = people.find(x => x.name.toLocaleLowerCase('de') === v.toLocaleLowerCase('de'));
       await api(`events/${evId}/guests`, 'POST', m ? { memberId: m.id } : { name: v });
-      toast(m ? `${m.name} (Mitglied) hinzugefügt.` : `„${v}“ als Gast hinzugefügt.`);
+      toast(m ? `${lastFirst(m.name, m.kind)} (Mitglied) hinzugefügt.` : `„${v}“ als Gast hinzugefügt.`);
     };
     act('[data-addg]', b => addGuest(b.dataset.addg));
     $('main').querySelectorAll('input[id^="gAdd"]').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') addGuest(i.id.slice(4)).then(r => { if (r !== false) again(); }).catch(fail); });
@@ -2619,13 +2663,13 @@
     act('[data-transfer]', async b => {
       const ev = list.find(x => x.id === Number(b.dataset.transfer));
       const names = ev.guests.filter(g => g.open_cents && g.member_id);
-      if (!await ask(`${euro(ev.open_member_cents)} von ${names.length} ${names.length === 1 ? 'Mitglied' : 'Mitgliedern'} auf die Konten übernehmen?\n\n${names.map(g => '• ' + g.name + ' ' + euro(g.open_cents)).join('\n')}`)) return false;
+      if (!await ask(`${euro(ev.open_member_cents)} von ${names.length} ${names.length === 1 ? 'Mitglied' : 'Mitgliedern'} auf die Konten übernehmen?\n\n${names.map(g => '• ' + lastFirst(g.name, g.member_kind) + ' ' + euro(g.open_cents)).join('\n')}`)) return false;
       const r = await api(`events/${ev.id}/transfer`, 'POST', {});
       toast(`${r.people} ${r.people === 1 ? 'Person' : 'Personen'} mit ${euro(r.cents)} auf die Konten übernommen.`);
     });
     act('[data-close]', async b => {
       const ev = list.find(x => x.id === Number(b.dataset.close));
-      const v = await askText(`Bargeld aus „${ev.name}“ zählen und in Euro eintragen.\nSoll in der Kasse: ${euro(ev.bar_cents)} (Kartenzahlungen ${euro(ev.karte_cents)} sind nicht in der Kasse).\nLeer lassen, wenn nicht getrennt gezählt:`, ev.cash_cents == null ? '' : centsToInput(ev.cash_cents));
+      const v = await askText(`„${ev.name}“ abschließen\nSoll in der Kasse: ${euro(ev.bar_cents)} (Kartenzahlungen ${euro(ev.karte_cents)} sind nicht in der Kasse).\nBitte das Bargeld zählen und eintragen. Leer lassen, wenn nicht getrennt gezählt.`, ev.cash_cents == null ? '' : centsToInput(ev.cash_cents), { ok: 'Abschließen', label: 'Gezähltes Bargeld in €' });
       if (v === null) return false;
       await api(`events/${ev.id}/close`, 'POST', { cash_cents: v.trim() ? toCents(v) : null });
       if (ev.open_cents) toast('Abgeschlossen. Offene Beträge können weiter abgehakt bzw. vom Kassierer übernommen werden.');
@@ -2714,7 +2758,8 @@
           <div id="aModeNone"><p class="muted s m0">Am Tablet steht dann ein Kürzel aus dem Namen in der Kachel.</p></div>
         </div></div>
         <div class="err ta-l" id="aErr"></div>
-        <div class="btns">${a && !nested ? '<button class="btn danger mr-auto" data-a="delete">Löschen</button>' : ''}<button class="btn ghost" data-a="cancel">Abbrechen</button><button class="btn primary" data-a="save">Speichern</button></div>`;
+        ${a && !nested ? '<div class="dz"><button class="btn ghost danger" data-a="delete">Löschen</button></div>' : ''}
+        <div class="btns"><button class="btn ghost" data-a="cancel">Abbrechen</button><button class="btn primary" data-a="save">Speichern</button></div>`;
       if (nested) box.innerHTML = html; else dialog(html);
       const done = v => { if (nested) holder.remove(); else closeDialog(); resolve(v); };
       // Darstellung am Tablet: Symbol / eigenes Bild / ohne
@@ -2994,8 +3039,8 @@
     $('mTbl').onclick = e => { const tr = e.target.closest('tr[data-sel]'); if (tr) pick(tr); };
     $('mTbl').onkeydown = e => { const tr = e.target.closest('tr[data-sel]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(tr); } };
     if ($('abShow')) $('abShow').onclick = () => { cache.showAbsent = !cache.showAbsent; RENDER.konten(); };
-    const removeAbsent = async (ids, text) => {
-      if (!await ask(text)) return;
+    const removeAbsent = async (ids, text, ok) => {
+      if (!await ask(text, { ok })) return;
       try {
         const r = await api('members/remove-inactive', 'POST', { ids });
         toast([r.deleted && `${r.deleted} gelöscht`, r.hidden && `${r.hidden} ausgeblendet`, r.skipped.length && `${r.skipped.length} übersprungen`].filter(Boolean).join(', ') || 'Nichts geändert.');
@@ -3003,9 +3048,9 @@
       } catch (e) { fail(e); }
     };
     if ($('abAll')) $('abAll').onclick = () => { const ids = absent.filter(m => !absentOpen(m)).map(m => m.id);
-      removeAbsent(ids, `${ids.length} Mitglieder entfernen, die diese Saison nicht da waren?\n\nOhne Buchungen → gelöscht, sonst ausgeblendet.`); };
+      removeAbsent(ids, `${ids.length} Mitglieder entfernen, die diese Saison nicht da waren?\n\nOhne Buchungen → gelöscht, sonst ausgeblendet.`, 'Entfernen'); };
     $('main').querySelectorAll('[data-abrm]').forEach(b => b.onclick = () => { const m = absent.find(x => x.id === Number(b.dataset.abrm));
-      removeAbsent([m.id], m.bookings ? `${m.name} ausblenden? Die bisherigen Buchungen bleiben erhalten.` : `${m.name} löschen?`); });
+      removeAbsent([m.id], m.bookings ? `„${lastFirst(m.name, m.kind)}“ ausblenden?\n\nDie bisherigen Buchungen bleiben erhalten.` : `„${lastFirst(m.name, m.kind)}“ löschen?`, m.bookings ? 'Ausblenden' : 'Löschen'); });
     $('mNew').onclick = () => {
       dialog(`<h2>${mvOn ? 'Neues Konto' : 'Neues Mitglied oder Konto'}</h2>
         ${mvOn ? '<p class="muted mt0">Mitglieder legst du in der Mitgliederverwaltung an (mit Beitrag und Zahlungsdaten). Hier entstehen Konten für den Verkauf, zum Beispiel „Kein Mitglied“ für Trainer: Sie buchen am Tablet mit PIN und zahlen unter Abrechnung bar oder mit Karte.</p>' : ''}
@@ -3080,7 +3125,7 @@
           dialog(`<h2>„${esc(lastFirst(m.name, m.kind))}“ zusammenführen</h2>
             <p class="muted">Die ${m.bookings} ${m.bookings === 1 ? 'Buchung' : 'Buchungen'} werden auf das gewählte Konto verschoben, der doppelte Eintrag wird gelöscht.</p>
             <label class="f">Richtiges Konto<input id="mgSearch" placeholder="Name suchen"></label>
-            <label class="f mt8"><select id="mgInto" size="8" style="min-height:200px"></select></label>
+            <label class="f mt8"><select id="mgInto" size="8"></select></label>
             <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="ok2">Zusammenführen</button></div>`);
           const fill = () => {
             const q = $('mgSearch').value.trim().toLowerCase();
@@ -3095,7 +3140,7 @@
           });
         }
         if (pin) {
-          if (!await ask('PIN zurücksetzen?\n\nDas Mitglied legt beim nächsten Mal am Tablet eine neue PIN fest. Bis dahin sind Buchen und Stornieren von Plätzen am Tablet gesperrt.')) return;
+          if (!await ask('PIN zurücksetzen?\n\nDas Mitglied legt beim nächsten Mal am Tablet eine neue PIN fest. Bis dahin sind Buchen und Stornieren von Plätzen am Tablet gesperrt.', { ok: 'Zurücksetzen' })) return;
           await api(`members/${pin.dataset.pin}/reset-pin`, 'POST', {}); toast('PIN zurückgesetzt.'); RENDER.konten();
         }
         if (ed) {
@@ -3109,7 +3154,8 @@
             ${m.kind === 'mitglied' && m.hasPin ? `<label class="chk mt12"><input type="checkbox" id="eOffen" ${m.offen ? 'checked' : ''}> Andere dürfen für mich buchen</label>
               <p class="muted s" style="margin:6px 0 0">Das Mitglied legt das am Tablet selbst fest. Ist es eingeschaltet, kann man für dieses Mitglied ohne PIN buchen – ohne Einsicht in Beträge und Verlauf.</p>` : ''}
             ${isPerson(m.kind) && !m.pending && (cache.appModules || []).length ? '<div class="card soft" id="eApp" style="margin:14px 0 0"><p class="muted">Lade …</p></div>' : ''}
-            <div class="btns">${special ? '' : '<button class="btn danger mr-auto" id="eDel">Löschen</button>'}<button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="ok3">Speichern</button></div>`);
+            ${special ? '' : '<div class="dz"><button class="btn ghost danger" id="eDel">Löschen</button></div>'}
+            <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="ok3">Speichern</button></div>`);
           $('c').onclick = closeDialog;
           $('eKind').onchange = () => $('ePinRow').classList.toggle('hidden', $('eKind').value !== 'mannschaft');
           if ($('eApp')) appBox($('eApp'), m.id).catch(fail);
@@ -3170,7 +3216,7 @@
   async function appInvite(memberId, after) {
     try {
       const info = await api('app/member/' + memberId);
-      if (info.device && info.device.status === 'gekoppelt' && !await ask(`Neuer QR-Code für ${info.name}?\n\nDas bisher freigeschaltete Handy (${info.device.label || 'Gerät'}) verliert sofort den Zugang.`, { ok: 'Neuen QR-Code erzeugen', danger: true })) return;
+      if (info.device && info.device.status === 'gekoppelt' && !await ask(`Neuer QR-Code für „${lastFirst(info.name)}“?\n\nDas bisher freigeschaltete Handy (${info.device.label || 'Gerät'}) verliert sofort den Zugang.`, { ok: 'Neuen QR-Code erzeugen', danger: true })) return;
       const r = await api(`app/member/${memberId}/invite`, 'POST', {});
       const url = `${appUrl(info)}/#i=${r.token}`;
       const q = await api('qr', 'POST', { url });
@@ -3201,7 +3247,7 @@
   }
   /** Einladung per E-Mail an ein Mitglied */
   async function inviteByMail(memberId, info, guide = true) {
-    if (info.device && info.device.status === 'gekoppelt' && !await ask(`Einladung per E-Mail an ${info.name}?\n\nDas bisher freigeschaltete Handy (${info.device.label || 'Gerät'}) verliert sofort den Zugang.`, { ok: 'Einladung schicken', danger: true })) return false;
+    if (info.device && info.device.status === 'gekoppelt' && !await ask(`Einladung per E-Mail an „${lastFirst(info.name)}“?\n\nDas bisher freigeschaltete Handy (${info.device.label || 'Gerät'}) verliert sofort den Zugang.`, { ok: 'Einladung schicken', danger: true })) return false;
     const r = await api(`app/member/${memberId}/invite-mail`, 'POST', { guide });
     toast(`Einladung an ${r.to} geschickt – gilt ${r.days} Tage.${r.localOnly ? ' Hinweis: Ohne „Von unterwegs erreichbar“ funktioniert der Link nur im Vereins-WLAN.' : ''}`, false, 6000);
     return true;
@@ -3210,7 +3256,7 @@
   async function guideDownload() {
     const lang = await askBoxOpen(`<h2>${esc(T('Anleitung für Mitglieder (PDF)'))}</h2><p>${esc(T('In welcher Sprache?'))}</p>
       <div class="rmopts"><button class="rmopt" data-v="de"><b>Deutsch</b><span>Mitglieder-App-einrichten.pdf</span></button><button class="rmopt" data-v="en"><b>${esc(T('Englisch'))}</b><span>Member-app-setup.pdf</span></button></div>
-      <div class="btns"><button class="btn" data-v="">Abbrechen</button></div>`, '', done => { $('askBox').querySelectorAll('[data-v]').forEach(b => { b.onclick = () => done(b.dataset.v); }); });
+      <div class="btns"><button class="btn ghost" data-v="">Abbrechen</button></div>`, '', done => { $('askBox').querySelectorAll('[data-v]').forEach(b => { b.onclick = () => done(b.dataset.v); }); });
     if (!lang) return;
     const a = document.createElement('a'); a.href = `api/admin/app/anleitung.pdf?lang=${lang}`; a.download = lang === 'en' ? 'Member-app-setup.pdf' : 'Mitglieder-App-einrichten.pdf';
     document.body.appendChild(a); a.click(); a.remove();
@@ -3233,7 +3279,7 @@
             <button class="rmopt" data-v="brief"><b>Einladungsbrief drucken</b><span>QR-Code mit Anleitung auf Papier – zum Mitgeben oder per Post. Gilt ${iv.days || 7} Tage.</span></button>
             ${info.device && info.device.remote ? '<button class="rmopt" data-v="trust"><b>Bereiche im Vereins-WLAN jetzt freigeben</b><span>Das Handy wurde von unterwegs ohne SMS-Code gekoppelt. Nur freigeben, wenn sicher ist, dass es dem Mitglied gehört.</span></button>' : ''}</div>
           <div class="ivguide"><label class="chk"${iv.mail ? '' : ' hidden'}><input type="checkbox" id="ivGuideMail" checked> ${esc(T('E-Mail: Anleitung als PDF anhängen'))}</label><label class="chk"><input type="checkbox" id="ivGuideBrief"> ${esc(T('Brief: Anleitung mitdrucken'))}</label></div>
-          <div class="btns"><button class="btn" data-v="">Abbrechen</button></div>`, '', done => {
+          <div class="btns"><button class="btn ghost" data-v="">Abbrechen</button></div>`, '', done => {
         $('askBox').querySelectorAll('[data-v]').forEach(b => { b.onclick = e => { e.preventDefault(); guideMail = $('ivGuideMail').checked; guideBrief = $('ivGuideBrief').checked; done(b.dataset.v); }; });
       });
       if (!pick) return;
@@ -3243,7 +3289,7 @@
       if (pick === 'mail') { if (await inviteByMail(memberId, info, guideMail) && after) after(); return; }
       if (pick === 'trust') { await api(`app/member/${memberId}/trust`, 'POST', {}); toast('Freigegeben – alle Bereiche funktionieren jetzt auch auf diesem Handy.'); if (after) after(); return; }
       if (pick === 'brief') {
-        if (info.device && info.device.status === 'gekoppelt' && !await ask(`Einladungsbrief für ${info.name}?\n\nDas bisher freigeschaltete Handy (${info.device.label || 'Gerät'}) verliert sofort den Zugang.`, { ok: 'Brief erzeugen', danger: true })) return;
+        if (info.device && info.device.status === 'gekoppelt' && !await ask(`Einladungsbrief für „${lastFirst(info.name)}“?\n\nDas bisher freigeschaltete Handy (${info.device.label || 'Gerät'}) verliert sofort den Zugang.`, { ok: 'Brief erzeugen', danger: true })) return;
         const r = await api('app/invites', 'POST', { kind: 'brief', ids: [memberId], force: true, guide: guideBrief });
         if (!r.letters.length) return toast(r.skipped.length ? r.skipped[0].reason : 'Kein Brief erzeugt.', true);
         if (r.pdf) lettersPdf(r.pdf); else printLetters(r.letters); if (after) after();
@@ -3268,7 +3314,7 @@
           <span>${paired ? '<span class="pill g">Handy freigeschaltet</span>' : x.inApp ? devPill(x.dev) : '<span class="pill">neu in der App</span>'}</span><span class="muted s"${shared[x.id] ? ` title="${esc(T('E-Mail-Adresse gehört zu {0} – bitte per QR-Code freischalten.', [lastFirst(shared[x.id].name)]))}"` : ''}>${mail.has(x.id) ? 'E-Mail ✓' : shared[x.id] ? esc(sharedTxt(shared[x.id])) : 'keine E-Mail'}</span></label>`; }).join('') || '<p class="empty">Niemand.</p>'}</div>
         ${!r.security.mailReady ? '<p class="muted s m-10-0-0">Für E-Mails erst ein Postfach einrichten (Einstellungen → Postfach).</p>' : n > nm ? `<p class="muted s m-10-0-0">${n - nm - ns ? esc(T('{0} ohne E-Mail-Adresse – für sie Briefe drucken.', [n - nm - ns])) + ' ' : ''}${ns ? esc(T('{0} mit geteilter E-Mail-Adresse – nur per QR-Code (Bildschirm oder Brief).', [ns])) : ''}</p>` : ''}
         <div class="ivguide mt12"><label class="chk"><input type="checkbox" id="ivGuideMail" data-nodirty ${guideMail ? 'checked' : ''}> ${esc(T('E-Mail: Anleitung als PDF anhängen'))}</label><label class="chk"><input type="checkbox" id="ivGuideBrief" data-nodirty ${guideBrief ? 'checked' : ''}> ${esc(T('Brief: Anleitung mitdrucken'))}</label></div>
-        <div class="btns"><button class="btn" id="ivX">Abbrechen</button><button class="btn" id="ivBrief" ${n ? '' : 'disabled'}>${n} ${n === 1 ? 'Brief' : 'Briefe'} drucken</button><button class="btn" id="ivPrev" ${nm ? '' : 'disabled'}>Vorschau</button><button class="btn primary" id="ivMail" ${nm && r.security.mailReady ? '' : 'disabled'}>${nm} ${nm === 1 ? 'E-Mail' : 'E-Mails'} schicken</button></div>`, true);
+        <div class="btns"><button class="btn ghost" id="ivX">Abbrechen</button><button class="btn" id="ivBrief" ${n ? '' : 'disabled'}>${n} ${n === 1 ? 'Brief' : 'Briefe'} drucken</button><button class="btn" id="ivPrev" ${nm ? '' : 'disabled'}>Vorschau</button><button class="btn primary" id="ivMail" ${nm && r.security.mailReady ? '' : 'disabled'}>${nm} ${nm === 1 ? 'E-Mail' : 'E-Mails'} schicken</button></div>`, true);
       $('ivX').onclick = closeDialog;
       $('ivGuideMail').onchange = () => { guideMail = $('ivGuideMail').checked; }; $('ivGuideBrief').onchange = () => { guideBrief = $('ivGuideBrief').checked; };
       $('ivAll').onchange = () => { list().forEach(x => { if (!(x.dev && x.dev.status === 'gekoppelt')) { if ($('ivAll').checked) sel.add(x.id); else sel.delete(x.id); } }); draw(); };
@@ -3666,7 +3712,7 @@
     });
   }
   /** Vorschau-Rahmen (390 px breite App) auf die verfügbare Breite verkleinern */
-  function sdSkalieren() { document.querySelectorAll('.sd-rahmen').forEach(f => { const i = f.querySelector('iframe'); if (i && f.clientWidth) i.style.transform = `scale(${f.clientWidth / 390})`; }); }
+  function sdSkalieren() { document.querySelectorAll('.sd-rahmen').forEach(f => { const i = f.querySelector('iframe'); if (i && f.clientWidth) i.style.transform = `scale(${(f.clientWidth + 1) / 390})`; }); }   // + 1: das Bild reicht immer über den Rand – beim Runden blieb sonst unten ein heller Strich
   window.addEventListener('resize', sdSkalieren);
   /** SMS-Stick für den zweiten Faktor: Anschluss wählen, prüfen, einschalten, Test-SMS */
   async function smsCard(el) {
@@ -4020,14 +4066,14 @@
     $('c').onclick = closeDialog;
     if (u) $('uReset').onclick = async () => {
       const own = fixed || u.id === me.id;   // für das Adminkonto und sich selbst kein Startpasswort
-      const pw = await askText(own ? `Neues Passwort für ${u.username} (mind. 8 Zeichen):` : `Neues Startpasswort für ${u.username}\nMindestens 8 Zeichen. Muss beim ersten Anmelden geändert werden.`, '', { ok: 'Passwort setzen' });
+      const pw = await askText(own ? `Neues Passwort für ${u.username}\nMindestens 8 Zeichen.` : `Neues Startpasswort für ${u.username}\nMindestens 8 Zeichen. Muss beim ersten Anmelden geändert werden.`, '', { ok: 'Passwort setzen', label: 'Neues Passwort' });
       if (!pw) return;
       const mine = await askText('Zur Bestätigung: dein eigenes Passwort', '', { ok: 'Bestätigen', password: true });
       if (!mine) return;
       try { await api(`users/${u.id}/password`, 'POST', { password: pw, myPassword: mine }); toast(own ? 'Passwort gesetzt.' : 'Startpasswort gesetzt – bitte persönlich weitergeben.'); if (!own) RENDER.benutzer(); } catch (e) { fail(e); }
     };
     if ($('uDel')) $('uDel').onclick = async () => {
-      if (!await ask(`Benutzer „${u.name || u.username}“ löschen? Die Einträge im Protokoll bleiben erhalten.`)) return;
+      if (!await ask(`Benutzer „${u.name || u.username}“ löschen?\n\nDie Einträge im Protokoll bleiben erhalten.`)) return;
       try { await api('users/' + u.id, 'DELETE'); closeDialog(); toast('Gelöscht.'); RENDER.benutzer(); } catch (e) { fail(e); }
     };
     $('ok').onclick = () => busy($('ok'), async () => {
@@ -4056,19 +4102,20 @@
     dialog(`<h2>${r ? 'Rolle bearbeiten' : 'Neue Rolle'}</h2>
       ${!r && opt.vorlagen.length ? `<div class="mb12"><div class="muted s rtpl-l">Vorlage für ein typisches Amt – füllt die Rolle zurückhaltend vor, danach frei anpassbar:</div>
         <div class="chips" id="rTpl">${opt.vorlagen.map(v => `<button type="button" data-tpl="${esc(v.id)}">${esc(T(v.name))}</button>`).join('')}</div></div>` : ''}
-      <div class="ugrid"><label class="f">Name<input id="rNm" value="${esc(r ? r.name : '')}" maxlength="40" placeholder="z. B. Jugendwart"></label>
-        <label class="f">Beschreibung<input id="rDs" value="${esc(r ? r.description || '' : '')}" maxlength="300"></label></div>
+      <div class="ugrid"><label class="f wall">Name<input id="rNm" value="${esc(r ? r.name : '')}" maxlength="40" placeholder="z. B. Jugendwart"></label>
+        <label class="f wall">Beschreibung<textarea id="rDs" data-grow rows="1" maxlength="300">${esc(r ? r.description || '' : '')}</textarea></label></div>
       <label class="chk ucard mt12"><input type="checkbox" id="rSc" ${r && r.dept_scope ? 'checked' : ''}> <span><b>Nur Mitglieder der eigenen Abteilungen</b><br><span class="muted s">Für Abteilungsleitungen: Mitglieder ihrer Abteilung sehen, Stammdaten ändern, Austritte eintragen, neue Mitglieder anlegen und Anträge mit dieser Abteilung annehmen. Welche Abteilung, steht beim Benutzer. Gilt nur für die Rechte „Mitglieder“ und „Nachrichten“ – andere Rechte bitte in einer eigenen Rolle vergeben.</span></span></label>
       <h3 class="usec">Rechte</h3>${permPicker(opt.catalog, r ? r.perms : [], 'data-rp', { onlyAll: opt.onlyAll })}
       <div class="err ta-l" id="rErr"></div>
-      <div class="btns">${r && !r.users ? '<button class="btn danger mr-auto" id="rDel">Löschen</button>' : ''}<button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="rOk">Speichern</button></div>`);
+      ${r && !r.users ? '<div class="dz"><button class="btn ghost danger" id="rDel">Löschen</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="rOk">Speichern</button></div>`);
     $('c').onclick = closeDialog;
     const pick = bindPicker($('rPick'), opt.catalog, 'data-rp');
     if ($('rTpl')) $('rTpl').onclick = e => {   // Vorlage: füllt Name, Beschreibung, Rechte und „eigene Abteilung“ vor – danach frei anpassbar
       const b = e.target.closest('[data-tpl]'); if (!b) return;
       const v = opt.vorlagen.find(x => x.id === b.dataset.tpl), prev = opt.vorlagen.find(x => x.id === $('rTpl').dataset.cur);
       if (!$('rNm').value.trim() || (prev && $('rNm').value === T(prev.name))) $('rNm').value = T(v.name);
-      if (!$('rDs').value.trim() || (prev && $('rDs').value === T(prev.beschreibung))) $('rDs').value = T(v.beschreibung);
+      if (!$('rDs').value.trim() || (prev && $('rDs').value === T(prev.beschreibung))) { $('rDs').value = T(v.beschreibung); growFit($('rDs')); }
       $('rSc').checked = Boolean(v.scope); pick.set(v.perms);
       $('rTpl').dataset.cur = v.id; $('rTpl').querySelectorAll('[data-tpl]').forEach(x => x.classList.toggle('on', x === b));
       $('rPick').querySelectorAll('.rgrp').forEach(g => { g.open = Boolean(g.querySelector('[data-rp]:checked')); });
@@ -4111,7 +4158,7 @@
       $('uBody').querySelectorAll('[data-u]').forEach(b => { b.onclick = () => userDialog(users.find(x => x.id === Number(b.dataset.u)), opt).catch(fail); });
     }
     const uBar = tabBar([['benutzer', 'Benutzer'], ['rollen', 'Rollen']], 'data-t', {
-      cur: userTab, id: 'uTab', role: true, badge: k => ` <span class="badge">${k === 'rollen' ? opt.roles.length : users.length}</span>`,
+      cur: userTab, id: 'uTab', role: true, badge: k => ` <span class="badge neutral">${k === 'rollen' ? opt.roles.length : users.length}</span>`,
       pick: k => { userTab = k; try { sessionStorage.setItem('tab_benutzer', userTab); } catch (x) { /* ohne Speicher */ } return RENDER.benutzer().catch(fail); },
     });
     $('uTab').replaceWith(uBar); revealTab(uBar.querySelector('.on'));
@@ -4214,28 +4261,29 @@
       <div class="btns"><button class="btn" id="vcPrint" type="button">Zwei Blätter drucken</button><button class="btn primary" id="vcNext" type="button">${esc(nextLabel)}</button></div>`);
     let printed = false;
     $('vcPrint').onclick = () => { printed = true; printHtml(vaultSheets(code)); };
-    $('vcNext').onclick = async () => { if (!printed && !await ask('Die Blätter wurden noch nicht gedruckt. Trotzdem weiter? Ohne Code können die Daten verloren gehen, wenn niemand mehr ein Admin-Passwort kennt.', { ok: 'Trotzdem weiter' })) return; next(); };
+    $('vcNext').onclick = async () => { if (!printed && !await ask('Ohne Ausdruck weiter?\n\nDie Blätter wurden noch nicht gedruckt. Ohne Code können die Daten verloren gehen, wenn niemand mehr ein Admin-Passwort kennt.', { ok: 'Trotzdem weiter' })) return; next(); };
   }
   async function vaultEnable(v) {
     const pw = await askText('Verschlüsselung einschalten\nBitte dein Passwort eingeben. Danach zeigt Clubwerk einmalig den Wiederherstellungscode zum Ausdrucken.', '', { password: true, ok: 'Weiter' }); if (!pw) return;
     let prep; try { prep = await api('vault/prepare', 'POST', { password: pw }); } catch (e) { return fail(e); }
-    vaultShowCode(prep.code, () => {
+    const probe = () => {
       dialog(`<h3>Probe</h3>
         <p class="muted m-0-0-10">Damit niemand mit einem falsch abgeschriebenen Code dasteht: Bitte vom gedruckten Blatt die Zeichen an <b>Stelle ${prep.positions.join(', ')}</b> eintippen (ohne Bindestriche gezählt).</p>
         <label class="f">Zeichen ${prep.positions.join(' · ')}<input id="vpT" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" style="font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:4px;text-align:center;font-size:20px"></label>
-        ${v.oldPlain ? `<label class="chk mt12"><input type="checkbox" id="vpDel" checked> Die ${v.oldPlain} älteren, unverschlüsselten Schnappschüsse der Datenbank auf diesem Gerät löschen (empfohlen – sie enthalten die Daten im Klartext). Die verschlüsselten Komplettsicherungen bleiben.</label>` : ''}
+        ${v.oldPlain ? `<label class="chk mt12"><input type="checkbox" id="vpDel" checked> ${v.oldPlain === 1 ? 'Den älteren, unverschlüsselten Schnappschuss' : `Die ${v.oldPlain} älteren, unverschlüsselten Schnappschüsse`} der Datenbank auf diesem Gerät löschen (empfohlen, denn dort stehen die Daten im Klartext). Die verschlüsselten Komplettsicherungen bleiben.</label>` : ''}
         <p class="muted s m-10-0-0">Das Verschlüsseln dauert wenige Sekunden. Vorher legt Clubwerk eine Sicherung an.</p>
-        <div class="btns"><button class="btn ghost" id="vpC" type="button">Abbrechen</button><button class="btn primary" id="vpGo" type="button">Verschlüsseln</button></div>`);
-      $('vpC').onclick = closeDialog;
+        <div class="btns"><button class="btn ghost" id="vpC" type="button">Abbrechen</button><button class="btn" id="vpBack" type="button">Code noch einmal zeigen</button><button class="btn primary" id="vpGo" type="button">Verschlüsseln</button></div>`);
+      $('vpC').onclick = closeDialog; $('vpBack').onclick = () => vaultShowCode(prep.code, probe);
       $('vpGo').onclick = () => busy($('vpGo'), async () => {
         try {
           const r = await api('vault/enable', 'POST', { password: pw, typed: $('vpT').value, deleteOld: $('vpDel') ? $('vpDel').checked : false });
-          closeDialog(); toast(`Verschlüsselt${r.files ? ` – auch ${r.files} ${r.files === 1 ? 'Datei' : 'Dateien'}` : ''}${r.removed ? `, ${r.removed} alte Schnappschüsse gelöscht` : ''}.`);
+          closeDialog(); toast(`Verschlüsselt${r.files ? ` – auch ${r.files} ${r.files === 1 ? 'Datei' : 'Dateien'}` : ''}${r.removed ? `, ${r.removed === 1 ? '1 alter Schnappschuss' : `${r.removed} alte Schnappschüsse`} gelöscht` : ''}.`);
           RENDER.sicherung().catch(fail);
         } catch (e) { fail(e); }
       });
       setTimeout(() => $('vpT') && $('vpT').focus(), 50);
-    });
+    };
+    vaultShowCode(prep.code, probe);
   }
 
   RENDER.sicherung = async () => {
@@ -4466,8 +4514,8 @@
           <p class="muted s mt0">Die Sicherung wird nur hier in Clubwerk geöffnet. Passwörter werden nicht gespeichert.</p>
           <label class="f">Sicherung<select id="tlSrc">${quellen.map(q => `<option value="${esc(q.v)}">${esc(q.t)}</option>`).join('')}<option value="upload">Datei von diesem Gerät …</option></select></label>
           <label class="f ${quellen.length ? 'hidden' : ''}" id="tlFileL">Datei (.cwbackup)<input type="file" id="tlFile" accept=".cwbackup,.vhsicherung,application/octet-stream"></label>
-          <label class="f">Sicherungspasswort <span class="muted s">(leer = das hier festgelegte)</span><input type="password" id="tlPw" autocomplete="off"></label>
-          <label class="f">Tresor der Sicherung <span class="muted s">(nur für vertrauliche Daten wie Kontakte von Firmen: Wiederherstellungscode oder Passwort eines damaligen Admins)</span><input type="password" id="tlVault" autocomplete="off"></label>
+          <label class="f">Sicherungspasswort<input type="password" id="tlPw" autocomplete="off" aria-describedby="tlPwH"><span class="muted s" id="tlPwH">Leer lassen = das hier festgelegte.</span></label>
+          <label class="f">Tresor der Sicherung<input type="password" id="tlVault" autocomplete="off" aria-describedby="tlVaultH"><span class="muted s" id="tlVaultH">Nur für vertrauliche Daten wie Kontakte von Firmen: Wiederherstellungscode oder Passwort eines damaligen Admins.</span></label>
           <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="ok">Öffnen</button></div>`);
         if (!quellen.length) $('tlSrc').value = 'upload';
         if (sel) $('tlSrc').value = sel;
@@ -4615,7 +4663,8 @@
         <div id="tgFp"></div><div id="tgIns"></div>
         <label class="chk mt8"><input type="checkbox" id="tgOn" ${!t || t.enabled ? 'checked' : ''}> Aktiv – jede Nacht hierhin sichern</label>
         <label class="f mt8">Dein Passwort zur Bestätigung<input type="password" id="tgMy" autocomplete="current-password"></label>
-        <div class="btns">${isNew ? '' : '<button class="btn danger mr-auto" id="tgDel">Entfernen …</button>'}<button class="btn ghost" id="c">Abbrechen</button><button class="btn" id="tgTest">Verbindung testen</button><button class="btn primary" id="ok">Speichern</button></div>`, true);
+        ${isNew ? '' : '<div class="dz"><button class="btn ghost danger" id="tgDel">Entfernen …</button></div>'}
+        <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn" id="tgTest">Verbindung testen</button><button class="btn primary" id="ok">Speichern</button></div>`, true);
       if ($('tgDel')) $('tgDel').onclick = () => tgRemove(t);
       const draw = () => { $('tgType').value = typ; $('tgHint').innerHTML = HINTS[typ]; $('tgFields').innerHTML = fieldsHtml();
         if ($('tgAuth')) { secretBox(); $('tgAuth').onchange = secretBox; }
@@ -4670,7 +4719,8 @@
         <label class="chk mt8"><input type="checkbox" id="gdOn" ${t.enabled ? 'checked' : ''}> Aktiv – jede Nacht hierhin sichern</label>
         <label class="f mt8">Dein Passwort zur Bestätigung<input type="password" id="gdMy" autocomplete="current-password"></label>
         <div class="row mt12"><button class="btn" id="gdRe">Neu verbinden …</button></div>
-        <div class="btns"><button class="btn danger mr-auto" id="gdDel">Entfernen …</button><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="ok">Speichern</button></div>`, true);
+        <div class="dz"><button class="btn ghost danger" id="gdDel">Entfernen …</button></div>
+        <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="ok">Speichern</button></div>`, true);
       $('c').onclick = closeDialog;
       $('gdDel').onclick = () => tgRemove(t);
       $('gdOwnRet').onchange = () => $('gdRet').classList.toggle('hidden', !$('gdOwnRet').checked);
@@ -4729,11 +4779,12 @@
         <div class="row"><label class="f fx1">Ordner in Dropbox<input id="dxFolder" value="${esc(dx.folder)}"></label></div>
         <label class="chk mt8"><input type="checkbox" id="dxOn" ${dx.enabled ? 'checked' : ''}> Aktiv – jede Nacht hierhin sichern</label>
         <div class="row mt12"><button class="btn" id="dxRekey">App key / Secret ändern, neu verbinden …</button></div>
-        <div class="btns"><button class="btn danger" id="dxOff">Verbindung trennen</button><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="ok">Speichern</button></div>`);
+        <div class="dz"><button class="btn ghost danger" id="dxOff">Verbindung trennen …</button></div>
+        <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="ok">Speichern</button></div>`);
       $('c').onclick = closeDialog;
       $('dxRekey').onclick = () => { closeDialog(); dropboxSetup(); };
       $('ok').onclick = () => busy($('ok'), async () => { try { await api('dropbox', 'PUT', { folder: $('dxFolder').value, enabled: $('dxOn').checked }); closeDialog(); toast('Gespeichert.'); RENDER.sicherung(); } catch (e) { fail(e); } });
-      $('dxOff').onclick = async () => { closeDialog(); if (!await ask('Dropbox-Verbindung trennen? Bereits hochgeladene Dateien bleiben in Dropbox.')) return; await api('dropbox/disconnect', 'POST', {}).catch(fail); RENDER.sicherung(); };
+      $('dxOff').onclick = async () => { closeDialog(); if (!await ask('Dropbox-Verbindung trennen?\n\nBereits hochgeladene Dateien bleiben in Dropbox.', { ok: 'Trennen' })) return; await api('dropbox/disconnect', 'POST', {}).catch(fail); RENDER.sicherung(); };
     };
     const dropboxSetup = async () => {
       const d = await api('dropbox');
@@ -4786,7 +4837,7 @@
     });
   };
   async function restartApp() {
-    if (!await ask('Clubwerk jetzt neu starten? Das Tablet ist dafür etwa eine Minute nicht erreichbar.')) return;
+    if (!await ask('Clubwerk jetzt neu starten?\n\nDas Tablet ist dafür etwa eine Minute nicht erreichbar.', { ok: 'Neu starten' })) return;
     await api('restart', 'POST', {}).catch(() => {});
     $('main').innerHTML = '<h2 class="page">Neustart …</h2><p class="lead">Die Seite lädt automatisch neu, sobald die Verwaltung wieder da ist. Klappt das nicht, das Add-on in Home Assistant unter Einstellungen → Add-ons → Clubwerk neu starten (dort sollte „Watchdog“ eingeschaltet sein).</p>';
     const t0 = Date.now();
@@ -4814,7 +4865,7 @@
       const q = $('aq').value.trim().toLowerCase();
       $('at').innerHTML = '<tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Details</th></tr>' + rows
         .filter(r => !q || `${r.username} ${r.action} ${r.detail}`.toLowerCase().includes(q))
-        .map(r => `<tr class="${/fehlgeschlagen/.test(r.action) ? 'off' : ''}"><td class="nw">${deTime(r.at)}</td><td>${esc(r.username || '–')}</td><td class="nw">${esc(r.action)}</td><td class="muted"${r.detail ? ` title="${esc(r.detail)}"` : ''}>${esc(shortUA(r.detail || ''))}</td></tr>`).join('')
+        .map(r => `<tr class="${/fehlgeschlagen/.test(r.action) ? 'off' : ''}"><td class="nw">${deTime(r.at)}</td><td>${esc(r.username || '–')}</td><td class="nw">${esc(r.action)}</td><td class="muted"${r.detail ? ` title="${esc(r.detail)}"` : ''}>${esc(shortUA(r.detail || '').replace(/\b(20\d\d)-(\d\d)-(\d\d)\b(?!T)/g, '$3.$2.$1'))}</td></tr>`).join('')
         || '<tr><td colspan="4"><p class="empty">Kein Eintrag passt zum Filter.</p></td></tr>';
     };
     draw(); $('aq').oninput = draw;
@@ -4889,7 +4940,7 @@
       <p><b>Schritt 2:</b> Zum Bestätigen den Modulnamen <b>${esc(name)}</b> eintippen.</p>
       <label class="f"><input id="unName" autocomplete="off" placeholder="${esc(name)}" disabled></label>
       <p class="muted s">Die Sicherung bleibt zusätzlich in der Verwaltung gespeichert und wird beim Installieren angeboten.</p>
-      <div class="btns"><button class="btn" id="unNo">Abbrechen</button><button class="btn danger" id="unOk" disabled>Endgültig deinstallieren</button></div>`);
+      <div class="btns"><button class="btn ghost" id="unNo">Abbrechen</button><button class="btn danger" id="unOk" disabled>Endgültig deinstallieren</button></div>`);
     let downloaded = false;
     const check = () => { $('unOk').disabled = !(downloaded && $('unName').value.trim().toLocaleLowerCase('de') === name.toLocaleLowerCase('de')); };
     $('unDl').addEventListener('click', () => { downloaded = true; $('unName').disabled = false; setTimeout(() => $('unName')?.focus(), 50); check(); });
@@ -4915,7 +4966,7 @@
         <input type="file" id="instFile" accept=".zip,application/zip" style="margin:0 0 0 28px">
         <label class="chk"><input type="radio" name="instSrc" value=""> Ohne Daten – neu beginnen</label>
       </div>
-      <div class="btns"><button class="btn" id="inNo">Abbrechen</button><button class="btn primary" id="inOk">Installieren</button></div>`);
+      <div class="btns"><button class="btn ghost" id="inNo">Abbrechen</button><button class="btn primary" id="inOk">Installieren</button></div>`);
     $('instFile').onchange = () => { const r = document.querySelector('[name=instSrc][value=upload]'); if (r) r.checked = true; };
     $('inNo').onclick = closeDialog;
     $('inOk').onclick = () => busy($('inOk'), async () => {
@@ -5257,7 +5308,7 @@
     // beim Öffnen nur ab dem zuletzt geprüften Stand (schnell), der Knopf rechnet die ganze Kette nach (src/gobd.js)
     const check = voll => busy($('gbCheck'), async () => {
       try {
-        const v = await api('gobd/pruefen', 'POST', { voll });
+        const v = await api('gobd/pruefen', 'POST', { voll }); if (!$('gbChain')) return;   // Seite inzwischen gewechselt oder neu gezeichnet
         $('gbChain').textContent = T(v.ok ? 'intakt' : 'unterbrochen'); $('gbChain').style.color = v.ok ? '' : 'var(--red)';
         $('gbChainTxt').textContent = v.ok ? (v.full ? T('{0} Einträge nachgerechnet, alles verkettet.').replace('{0}', v.count) : T('{0} neue Einträge nachgerechnet, alles verkettet. Ganze Kette zuletzt geprüft am {1}.').replace('{0}', v.count).replace('{1}', deDate(v.fullAt.slice(0, 10))))
           + (v.beyond ? ' ' + T('Hinweis: Eine ältere Sicherung wurde zurückgespielt – was danach geändert wurde, ist nicht mehr im Journal.') : '') : `${T('Eintrag')} ${v.bad.id}: ${T(v.bad.why)}`;
@@ -5352,7 +5403,7 @@
         <div class="row" style="justify-content:space-between;align-items:center;margin-top:12px"><span class="muted s">${r.notice.at ? `Zuletzt geändert: ${esc(deTime(r.notice.at))}` : 'Noch kein Hinweis.'}</span>
           <span class="row" style="gap:8px"><button class="btn" id="dsTpl">Vorlage einsetzen</button><button class="btn primary" id="dsNSave">Speichern</button></span></div>`;
       $('dsTpl').onclick = async () => {
-        if ($('dsText').value.trim() && !await ask('Den bisherigen Text durch die Vorlage ersetzen? Gespeichert wird erst mit „Speichern“.', { ok: 'Ersetzen' })) return;
+        if ($('dsText').value.trim() && !await ask('Den bisherigen Text durch die Vorlage ersetzen?\n\nGespeichert wird erst mit „Speichern“.', { ok: 'Ersetzen' })) return;
         $('dsText').value = r.template; $('dsText').focus();
       };
       $('dsNSave').onclick = () => busy($('dsNSave'), async () => {
@@ -5406,7 +5457,8 @@
       ${r.departments.length ? `<h3 style="margin:16px 0 4px">Abteilungen (optional)</h3><p class="muted s m-0-0-8">Rechnungen dieser Abteilungen nennen dieses Konto. Ohne Auswahl gilt das Konto für den ganzen Verein.</p>
         <div class="permgrid">${r.departments.filter(d => d.active !== 0).map(d => `<label class="chk"><input type="checkbox" data-bkd="${d.id}" ${a && a.departments.includes(d.id) ? 'checked' : ''}> ${esc(d.name)}</label>`).join('')}</div>` : ''}
       ${a ? `<label class="chk mt12"><input type="checkbox" id="bkA" ${a.active ? 'checked' : ''}> Aktiv</label>` : ''}
-      <div class="btns">${a ? '<button class="btn ghost danger" id="bkDel">Löschen</button><span class="fx1"></span>' : ''}<button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="bkOk">Speichern</button></div>`);
+      ${a ? '<div class="dz"><button class="btn ghost danger" id="bkDel">Löschen</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="bkOk">Speichern</button></div>`);
     $('c').onclick = closeDialog;
     $('bkOk').onclick = () => busy($('bkOk'), async () => {
       const body = { name: $('bkN').value, holder: $('bkH').value, iban: $('bkI').value, bic: $('bkB').value, bank: $('bkK').value, is_default: $('bkD').checked,
@@ -5623,7 +5675,7 @@
         });
       });
       $('main').querySelectorAll('[data-extdel]').forEach(b => b.onclick = async () => {
-        if (!await ask(`Dateien von „${b.dataset.fname}“ entfernen?\n\nDie Erweiterung verschwindet nach einem Neustart ganz aus der Liste. Zum erneuten Installieren muss die ZIP-Datei wieder eingespielt werden. Die Modul-Sicherungen bleiben erhalten.`)) return;
+        if (!await ask(`Dateien von „${b.dataset.fname}“ entfernen?\n\nDie Erweiterung verschwindet nach einem Neustart ganz aus der Liste. Zum erneuten Installieren muss die ZIP-Datei wieder eingespielt werden. Die Modul-Sicherungen bleiben erhalten.`, { ok: 'Entfernen', danger: true })) return;
         try { await api('extensions/' + b.dataset.extdel, 'DELETE'); toast('Entfernt – bitte neu starten.'); $('extRestart').classList.remove('hidden'); b.closest('tr').style.opacity = .4; b.disabled = true; } catch (e) { fail(e); }
       });
       if ($('extRestart')) $('extRestart').onclick = restartApp;
@@ -5728,7 +5780,7 @@
       } catch (e) { fail(e); }
     };
     if ($('tpOut')) $('tpOut').onclick = async () => {
-      if (!await ask('Alle freigeschalteten Geräte abmelden? Danach muss auch das Tablet im Vereinsheim das Passwort neu eingeben.')) return;
+      if (!await ask('Alle freigeschalteten Geräte abmelden?\n\nDanach muss auch das Tablet im Vereinsheim das Passwort neu eingeben.', { ok: 'Abmelden' })) return;
       try { await api('settings/tablet-password/logout-all', 'POST', {}); toast('Alle Geräte abgemeldet.'); } catch (e) { fail(e); }
     };
     if ($('saveClub')) $('saveClub').onclick = async () => {

@@ -39,7 +39,7 @@ In der geöffneten Meldung seht ihr die Fotos (antippen für die Großansicht) u
 - **Antwort an den Melder:** erscheint in der Mitglieder-App und geht als Mitteilung aufs Handy. Auch alle, die „Ja, das ist es“ gesagt haben, bekommen sie.
 - **Interne Notiz:** sehen nur Benutzer mit dem Recht „Mängel“.
 
-„Speichern“ übernimmt alles. „Meldung löschen“ entfernt die Meldung samt Fotos endgültig; für erledigte Meldungen ist das nicht nötig, sie verschwinden nach der eingestellten Frist von selbst.
+„Speichern“ übernimmt alles. „Meldung löschen …“ entfernt nach einer Rückfrage die Meldung samt Fotos endgültig; für erledigte Meldungen ist das nicht nötig, sie verschwinden nach der eingestellten Frist von selbst.
 
 > Wer eine Meldung nur auf „Erledigt“ setzt, hält die Liste sauber und der Melder wird informiert. Löschen solltet ihr nur Unsinn oder Testmeldungen.
 

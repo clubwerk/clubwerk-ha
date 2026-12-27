@@ -106,7 +106,7 @@ Diese Karte gibt es nur mit der Mitgliederverwaltung und dem Recht „Beiträge 
 
 #### Liste der offenen Konten
 
-Die Tabelle zeigt je Konto: **Konto**, **offen seit**, die Stückzahlen je **Kategorie** (in eurer Reihenfolge), **Betrag** und – mit dem Recht „Abrechnung“ – den Knopf **abgerechnet**. Die Summe steht unten. Mannschaften tragen die Markierung „Mannschaft“. Rot markiert ist, was zusätzlich noch auf einer Veranstaltungsliste offen ist. Mit **abgerechnet** schließt du ein einzelnes Konto ab, Clubwerk fragt vorher nach.
+Die Tabelle zeigt je Konto: **Konto**, **offen seit**, die Stückzahlen je **Kategorie** (in eurer Reihenfolge), **Betrag** und – mit dem Recht „Abrechnung“ – den Knopf **Abrechnen …**. Die Summe steht unten. Mannschaften tragen die Markierung „Mannschaft“. Rot markiert ist, was zusätzlich noch auf einer Veranstaltungsliste offen ist. Mit **Abrechnen …** schließt du ein einzelnes Konto ab, Clubwerk fragt vorher nach.
 
 ![Rückfrage beim Abrechnen eines Kontos.](bild: seite=abrechnung; klick=[data-settle]; ziel=#askBox)
 
@@ -423,7 +423,7 @@ Nach 60 Sekunden ohne Eingabe springt das Tablet auf die Startseite zurück, dan
 
 ![Die PIN-Eingabe.](bild: tablet=start; klick=#names button[data-id])
 
-Weitere Knöpfe auf der Buchenseite: **Mein Konto** zeigt Datum, Artikel und Betrag der eigenen Buchungen und den offenen Betrag, nur mit PIN. **PIN ändern** gilt sofort auch in der Mitglieder-App. **Für mich buchen** schaltet „Andere dürfen für mich buchen“ ein oder aus: Ist es eingeschaltet, kann jemand für dich buchen – zum Beispiel ein Getränk mitbringen –, ohne deine PIN zu kennen. Beim Namen steht dann zusätzlich **Ohne PIN buchen**; dein offener Betrag, dein Verlauf und deine PIN bleiben dabei verborgen, Platzbuchung und Helferdienste bleiben mit PIN geschützt. Standard ist ausgeschaltet; nur du selbst schaltest es am Tablet (nach Eingabe deiner PIN) ein, der Vorstand kann es unter Konten ausschalten. **Zurück zur Übersicht** bricht ab und geht zurück zur Startseite mit der Namensliste.
+Weitere Knöpfe auf der Buchenseite: **Mein Konto** zeigt Datum, Artikel und Betrag der eigenen Buchungen und den offenen Betrag, nur mit PIN. **PIN ändern** gilt sofort auch in der Mitglieder-App. **Andere dürfen buchen** schaltet „Andere dürfen für mich buchen“ ein oder aus: Ist es eingeschaltet, kann jemand für dich buchen – zum Beispiel ein Getränk mitbringen –, ohne deine PIN zu kennen. Beim Namen steht dann zusätzlich **Ohne PIN buchen**; dein offener Betrag, dein Verlauf und deine PIN bleiben dabei verborgen, Platzbuchung und Helferdienste bleiben mit PIN geschützt. Standard ist ausgeschaltet; nur du selbst schaltest es am Tablet (nach Eingabe deiner PIN) ein, der Vorstand kann es unter Konten ausschalten. **Zurück zur Übersicht** bricht ab und geht zurück zur Startseite mit der Namensliste.
 
 ### Freier Betrag {#tablet-betrag}
 

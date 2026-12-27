@@ -70,14 +70,25 @@ function mixColor(hex, to, t) {
   const b = to === 'white' ? [255, 255, 255] : to === 'black' ? [0, 0, 0] : [1, 3, 5].map(i => parseInt(to.slice(i, i + 2), 16));
   return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('');
 }
+/** Hochgeladene Excel-Datei (.xlsx) laden – mit Obergrenze für die entpackte Größe: ExcelJS hält die ganze Mappe im Speicher (etwa das Zehnfache
+ *  der XML-Daten), eine kleine, stark gepackte Datei könnte Clubwerk sonst den Speicher nehmen. Mitgezählt wird beim Entpacken (zipBudget). */
+const EXCEL_MAX = 30 * 1024 * 1024;
+async function excelLaden(buf, fehler = 'Die Excel-Datei lässt sich nicht lesen.') {
+  const wb = new (require('exceljs').Workbook)();
+  try {
+    const zip = await require('jszip').loadAsync(buf), budget = zipBudget(EXCEL_MAX, 'Die Excel-Datei ist zu groß.');
+    if (zipSize(Object.values(zip.files)) > EXCEL_MAX) throw Object.assign(new Error('Die Excel-Datei ist zu groß.'), { tooBig: true });
+    for (const f of Object.values(zip.files)) if (!f.dir) await budget.read(f);
+    await wb.xlsx.load(buf);
+  } catch (e) { throw new Error(e.tooBig ? e.message : fehler); }
+  return wb;
+}
 /** Excel-Datei (.xlsx) lesen und die Überschriftenzeile suchen: in jedem Blatt die ersten `rows` Zeilen, je Schlüssel aus `want`
  *  ({ schlüssel: [normierte Überschriften] }) die erste passende Spalte. Gefunden, sobald ok(spalten) stimmt → { ws, cols, head } oder null.
  *  Wirft verständliche Fehler, wenn die Datei kein .xlsx ist (Text notXlsx) oder sich nicht lesen lässt. */
 async function readSheet(buf, { want, norm, rows, ok, notXlsx }) {
   if (!buf || buf.length < 4 || buf[0] !== 0x50 || buf[1] !== 0x4b) throw new Error(notXlsx);
-  const ExcelJS = require('exceljs');
-  const wb = new ExcelJS.Workbook();
-  try { await wb.xlsx.load(buf); } catch (e) { throw new Error('Die Excel-Datei lässt sich nicht lesen.'); }
+  const wb = await excelLaden(buf);
   for (const ws of wb.worksheets) {
     for (let r = 1; r <= Math.min(ws.rowCount, rows); r++) {
       const cols = {};
@@ -165,4 +176,4 @@ function addColumns(db, table, cols) {
 const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${pad(mo + 1)}`; };
 /** Cent → '1.234,56 €' als schlichter Text (gewöhnliches Leerzeichen vor dem €, für PDF und Excel-Zellen; euro() oben ist die Währungsschreibweise) */
 const euroText = c => (Math.round(c || 0) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-module.exports = { imageType, readSheet, qid, mixColor, sigOk, pngHeil, jpegMasse, endDot, pad, jetzt, today, nowTs, fileStamp, isDate, addDays, addMonths, deD, euro, esc, zipSize, zipUnsafe, zipBudget, addColumns, nextMonth, euroText };
+module.exports = { imageType, excelLaden, readSheet, qid, mixColor, sigOk, pngHeil, jpegMasse, endDot, pad, jetzt, today, nowTs, fileStamp, isDate, addDays, addMonths, deD, euro, esc, zipSize, zipUnsafe, zipBudget, addColumns, nextMonth, euroText };

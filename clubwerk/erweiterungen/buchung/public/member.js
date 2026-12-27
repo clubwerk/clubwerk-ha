@@ -7,7 +7,7 @@
       .bkm-plan { display: grid; grid-template-columns: 52px repeat(var(--n), minmax(0, 1fr)); }   /* Zeitspalte 52 px: Uhrzeiten liegen ganz in der Karte */   /* ganzer Tag, alle Plätze in der Breite – kein Scrollen im Fenster */
       .bkm-plan .hd { position: relative; z-index: 3; background: var(--card); border-bottom: 1px solid var(--line); min-height: 48px; padding: 6px 4px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
       .bkm-plan .hd b { font-size: 14px; font-weight: 700; line-height: 18px; max-width: 100%; text-align: center; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }   /* lange Platznamen brechen um statt „…“ (3.101) */
-      .bkm-plan:not(.wide) .hd b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }   /* „Kompakt“: schmale Spalten, höchstens zwei Zeilen – ganze Namen zeigt „Ausführlich“ */ .bkm-plan .hd small { font-family: var(--num); font-size: 13px; font-weight: 500; color: var(--muted); line-height: 14px; letter-spacing: .01em; }
+      .bkm-plan:not(.wide) .hd { padding: 6px 2px; } .bkm-plan:not(.wide) .hd b { font-size: var(--hs); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }   /* „Kompakt“: schmale Spalten, höchstens zwei Zeilen – ganze Namen zeigt „Ausführlich“ */ .bkm-plan .hd small { font-family: var(--num); font-size: 13px; font-weight: 500; color: var(--muted); line-height: 14px; letter-spacing: .01em; }
       .bkm-plan .tc { position: relative; border-right: 1px solid var(--line); }
       .bkm-plan .tc span { position: absolute; right: 8px; transform: translateY(-50%); font-family: var(--num); font-size: 14px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
       .bkm-plan .cl { position: relative; border-right: 1px solid var(--line); background-image: linear-gradient(to bottom, var(--line) 1px, transparent 1px); background-size: 100% var(--ph); }
@@ -109,7 +109,7 @@
       .bkm-plan.wide .cl { scroll-snap-align: start; scroll-margin-left: 52px; }
       .bkm-plan.wide .tc, .bkm-plan.wide > .hd:first-child { position: sticky; left: 0; z-index: 5; background: var(--card); }
       .bkm-plan.wide .bkm-blk { padding: 5px 8px; }
-      .bkm-plan.wide .bkm-blk > b, .bkm-plan.wide .bkm-blk > span { font-size: 12.5px; height: 16px; line-height: 16px; }
+      .bkm-plan.wide .bkm-blk > b, .bkm-plan.wide .bkm-blk > span { font-size: 12.5px; line-height: 16px; }   /* ohne feste Höhe: ein langer Name bricht um, statt über der Zeile darunter zu liegen */
       /* Mitspielersuche: Karte je Gesuch – Bild links, rechts Name, Spielform, Zeit, Hinweis, Schilder und zwei gleich breite Knöpfe */
       .bkm-ms { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 12px; align-items: start; }
       .bkm-ms.mine { box-shadow: inset 0 0 0 2px var(--brand), var(--shadow); }
@@ -267,7 +267,7 @@
           const pill = (r, x) => { if (!x) return `<span class="bkm-pill none" aria-hidden="true">–</span>`; const st = x.state.split(' ')[0], off = /past|closed|busy|lock/.test(st);
             const bad = x.booking && x.booking.label && !x.booking.mine ? ` style="box-shadow:inset 0 -3px 0 ${x.booking.label.color}"` : '';
             return `<button class="bkm-pill ${x.state}" data-r="${r.id}" data-s="${x.s}" aria-label="${esc(r.name)} ${hhmm(x.s)}: ${esc(x.label)}" title="${esc(r.name)}"${bad} ${/past|closed/.test(st) ? 'disabled' : ''}>${esc(short(r.name))}</button>`; };
-          return `${rasters.length > 1 ? `<h3 class="bkm-gh">Raster ${dur(m)}<small>${esc(g.map(x => x.r.name).join(' · '))}</small></h3>` : ''}
+          return `${rasters.length > 1 ? `<h3 class="bkm-gh">Zeiten zu ${dur(m)}<small>${esc(g.map(x => x.r.name).join(' · '))}</small></h3>` : ''}
             <div class="vh-card flush bkm-list">${shown.map(w => `<div class="bkm-row"><b class="num">${hhmm(w.s)}</b><div class="bkm-pills${w.cells.length > 1 && w.cells.some(c => short(c.r.name).length > 11) ? ' lang' : ''}">${w.cells.map(c => pill(c.r, c.x)).join('')}</div><span class="bkm-rowsum">${esc(sum(w.cells))}</span></div>`).join('')}
             ${gone ? `<button class="bkm-hidden" data-past="1">${gone} vergangene ${gone === 1 ? 'Zeit' : 'Zeiten'} ausgeblendet</button>` : ''}</div>`; }).join('');
         return `${lists}${notes ? `<div class="bkm-notes">${notes}</div>` : ''}<p class="bkm-hint">Freies Kästchen antippen zum Buchen · eigene Buchung antippen zum Ändern oder Stornieren.</p>`;
@@ -312,7 +312,9 @@
             ${nowShown ? `<div class="bkm-nowbody">${play.length ? play.map(x => line(x.b, `bis ${x.b.end}`)).join('') : '<p>Gerade spielt niemand.</p>'}
             ${soon.length ? `<h3>In der nächsten Stunde</h3>${soon.map(b => line(b, `ab ${b.start}`)).join('')}` : ''}</div>` : ''}</div>`;
         }
-        return `${now}<div class="vh-card flush bkm-planwrap"><div class="bkm-scroll${wide ? ' on' : ''}" data-wischt><div class="bkm-plan${wide ? ' wide' : ''}" style="--n:${rs.length};--ph:${ph}px">
+        // Spaltenköpfe in „Kompakt“: Schrift 14 bis 11 px, so dass das längste Wort (bis 9 Buchstaben, „Sandplatz“) ganz in die Spalte passt – längere werden getrennt
+        const lang = Math.min(9, Math.max(...rs.map(r => Math.max(...String(r.name).split(/[\s-]+/).map(w => w.length))))), hs = Math.max(11, Math.min(14, Math.floor(((el.clientWidth - 54) / rs.length - 5) / (lang * 0.66) * 2) / 2));
+        return `${now}<div class="vh-card flush bkm-planwrap"><div class="bkm-scroll${wide ? ' on' : ''}" data-wischt><div class="bkm-plan${wide ? ' wide' : ''}" style="--n:${rs.length};--ph:${ph}px;--hs:${hs}px">
           <div class="hd" style="border-right:1px solid var(--line)"></div>${rs.map(r => `<div class="hd"><b>${esc(r.name)}</b>${!r.open_today ? '<small>heute zu</small>' : sameHours(rs) ? '' : `<small>${r.open_from}–${r.open_to}</small>`}</div>`).join('')}${isToday && cut > from0 ? `<button class="bkm-past" data-past="1" aria-expanded="${pastOpen ? 'true' : 'false'}">${folded ? `<b>${hhmm(from0)}–${hhmm(cut)}</b><span>vorbei · antippen zum Aufklappen</span>` : '<span>vergangene Stunden wieder einklappen</span>'}</button>` : ''}
           <div class="tc" style="height:${H}px">${Array.from({ length: (to - from) / 60 + 1 }, (_, i) => `<span style="top:${T + i * ph}px">${hhmm(from + i * 60)}</span>`).join('')}</div>
           ${rs.map(r => { const o = tm(r.open_from), c = tm(r.open_to);
@@ -509,7 +511,7 @@
           }
         };
         const chips = () => {
-          if ($q('bkmPc')) $q('bkmPc').innerHTML = partners.map(id => `<span>${esc((data.people.find(x => x.id === id) || {}).name || '')}<button data-rp="${id}" aria-label="entfernen">×</button></span>`).join('');
+          if ($q('bkmPc')) $q('bkmPc').innerHTML = partners.map(id => `<span>${esc(personName(id))}<button data-rp="${id}" aria-label="entfernen">×</button></span>`).join('');
           if ($q('bkmGc')) $q('bkmGc').innerHTML = guests.map((g, i) => `<span>${esc(g.name)} (${g.partner ? 'Partnerverein' : 'Gast'})<button data-rg="${i}" aria-label="entfernen">×</button></span>`).join('');
           sh.querySelectorAll('[data-rp]').forEach(b => { b.onclick = () => { partners.splice(partners.indexOf(+b.dataset.rp), 1); chips(); }; });
           sh.querySelectorAll('[data-rg]').forEach(b => { b.onclick = () => { guests.splice(+b.dataset.rg, 1); chips(); }; });
@@ -518,8 +520,8 @@
         if ($q('bkmPq')) $q('bkmPq').oninput = () => {
           const q = $q('bkmPq').value.trim().toLowerCase(), h = $q('bkmPh');
           const hits = q.length < 2 ? [] : data.people.filter(x => !partners.includes(x.id) && (x.name.toLowerCase().includes(q) || (x.ln || '').toLowerCase().includes(q))).slice(0, 6);
-          h.hidden = !hits.length;
-          h.innerHTML = hits.map(x => `<button data-p="${x.id}">${esc(x.ln || x.name)}</button>`).join('');
+          h.hidden = q.length < 2;
+          h.innerHTML = hits.map(x => `<button data-p="${x.id}">${esc(x.ln || x.name)}</button>`).join('') || '<div class="vh-small" style="padding:10px 12px">Kein Treffer – bitte den Namen prüfen.</div>';
           h.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => { if (partners.length >= maxP()) { ctx.toast(`Höchstens ${maxP()} Mitspieler.`, true); return; } partners.push(+b.dataset.p); $q('bkmPq').value = ''; h.hidden = true; chips(); }; });
         };
         if ($q('bkmGa')) $q('bkmGa').onclick = () => {
@@ -558,6 +560,8 @@
         }
         $q('bkmOk').onclick = async () => {
           if ($q('bkmFo') && !$q('bkmFo').hidden && !forMember) { $q('bkmE').textContent = 'Bitte das Mitglied wählen, für das du buchst.'; return; }
+          // getippt, aber keinen Vorschlag angetippt: sonst fehlte die Person still in der Buchung
+          if ($q('bkmPq') && $q('bkmPq').offsetParent && $q('bkmPq').value.trim()) { $q('bkmE').textContent = 'Bitte den Mitspieler in der Liste antippen – oder das Feld leeren.'; $q('bkmPq').focus(); return; }
           $q('bkmOk').disabled = true;
           if (repeat()) {   // Serie (Sonderrecht): Wiederholung ab diesem Tag bis zum gewählten Datum
             if (!$q('bkmU').value) { $q('bkmE').textContent = 'Bitte angeben, bis wann die Serie läuft.'; $q('bkmOk').disabled = false; return; }
@@ -572,7 +576,7 @@
             const bd = body(); const res = await ctx.api('book', 'POST', { ...bd, accept: $q('bkmR') ? $q('bkmR').checked : true });
             if (bd.ms) { msPick = null; msData = null; }
             const s0 = start(), m = bd.minutes;
-            sh.innerHTML = `<div class="vh-box" style="text-align:center"><h2>${ed ? 'Gespeichert ✓' : 'Gebucht ✓'}</h2><p>${res.for_name ? `für <b>${esc(res.for_name)}</b><br>` : ''}${esc(r.name)} · ${esc(wd(day, { weekday: 'long' }))}, ${deD(day)}<br><b>${hhmm(s0)}–${hhmm(s0 + m)} Uhr</b>${lab ? `<br>${esc(lab.name)}` : ''}${device ? `<br>+ ${esc((devices.find(x => x.id === device) || {}).name || 'Gerät')}` : ''}${solo ? `<br>${esc(r.solo_label)} (allein)` : ''}${partners.length ? `<br>${ed ? 'Deine Mitspieler werden informiert.' : 'Deine Mitspieler bekommen eine E-Mail.'}` : ''}${res.fee_cents ? `<br>Gebühr ${euro(res.fee_cents)}` : ''}</p>${res.platzcode ? pcBox(res.platzcode) : ''}
+            sh.innerHTML = `<div class="vh-box" style="text-align:center"><h2>${ed ? 'Gespeichert ✓' : 'Gebucht ✓'}</h2><p>${res.for_name ? `für <b>${esc(res.for_name)}</b><br>` : ''}${esc(r.name)} · ${esc(wd(day, { weekday: 'long' }))}, ${deD(day)}<br><b>${hhmm(s0)}–${hhmm(s0 + m)} Uhr</b>${lab ? `<br>${esc(lab.name)}` : ''}${partners.length || guests.length ? `<br>mit <span translate="no">${esc([...partners.map(id => (data.people.find(x => x.id === id) || {}).name), ...guests.map(g => g.name)].filter(Boolean).join(', '))}</span>` : ''}${device ? `<br>+ ${esc((devices.find(x => x.id === device) || {}).name || 'Gerät')}` : ''}${solo ? `<br>${esc(r.solo_label)} (allein)` : ''}${partners.length ? `<br>${ed ? 'Deine Mitspieler werden informiert.' : 'Deine Mitspieler bekommen eine E-Mail.'}` : ''}${res.fee_cents ? `<br>Gebühr ${euro(res.fee_cents)}` : ''}</p>${res.platzcode ? pcBox(res.platzcode) : ''}
               <div class="vh-row"><button class="no" id="bkmDone">Fertig</button><a class="ok bkm-cal" href="${esc(res.ics)}" id="bkmCal">In den Kalender</a></div></div>`;
             sh.querySelector('#bkmDone').onclick = close; sh.querySelector('#bkmCal').addEventListener('click', () => setTimeout(close, 400));
             load();
@@ -594,7 +598,7 @@
       const msTags = q => [q.fits ? '<span class="vh-chip g">Passt zu dir</span>' : '', q.level ? `<span class="vh-chip">${esc(q.level)}</span>` : '', q.lk ? `<span class="vh-chip">${esc(q.lk)}</span>` : ''].join('');
       function msCard(q, mode) {
         const head = mode === 'own' ? `<strong>${esc(q.kind)}</strong><span class="k">${T('{0} von {1} gefunden', [q.found, q.need])}</span>` : `<strong translate="no">${esc(q.by.name)}</strong><span class="k">${esc(q.kind)}</span>`;
-        const who = mode === 'own' && q.players.length ? `<div class="vh-rows" aria-live="polite">${q.players.map(p => `<div>${av(p)}<span class="vh-tx"><strong translate="no">${esc(p.name)}</strong>${p.at ? `<small>${T('zugesagt am {0} um {1}', [deD(p.at.slice(0, 10)).slice(0, 6), p.at.slice(11, 16)])}</small>` : ''}</span><button type="button" class="vh-btn sm sec" data-msrm="${q.id}" data-mid="${p.id}" aria-label="${esc(T('{0} entfernen', [p.name]))}">Entfernen</button></div>`).join('')}</div>`
+        const who = mode === 'own' && q.players.length ? `<div class="vh-rows" aria-live="polite">${q.players.map(p => `<div>${av(p)}<span class="vh-tx"><strong translate="no">${esc(p.name)}</strong>${p.at ? `<small>${T('zugesagt am {0}, {1}', [deD(p.at.slice(0, 10)).slice(0, 6), p.at.slice(11, 16)])}</small>` : ''}</span><button type="button" class="vh-btn sm sec" data-msrm="${q.id}" data-mid="${p.id}" aria-label="${esc(T('{0} entfernen', [p.name]))}">Entfernen</button></div>`).join('')}</div>`
           : mode !== 'own' && q.players.length ? `<p class="n">${T('Dabei: {0}', [q.players.map(p => esc(p.name)).join(' · ')])}</p>` : '';
         const full = mode === 'own' && q.status === 'voll' && !q.booking_id;
         const acts = mode === 'own' ? `${full ? `<div class="vh-bar"><span><b>Dein Gesuch ist voll – jetzt einen Platz buchen.</b></span></div><div class="bkm-msacts one"><button type="button" class="vh-btn" data-msbook="${q.id}">${T('Platz buchen ({0}, {1})', [q.start, dur(q.minutes)])}</button></div>` : ''}

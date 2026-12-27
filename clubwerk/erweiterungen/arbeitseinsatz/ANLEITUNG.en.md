@@ -214,6 +214,8 @@ The row of a club date shows, instead of helpers, the number of **acceptances** 
 - **Invite …** opens the “Invite” window (see above).
 - **Remind those without a reply** opens the “Remind” window, much like “Invite”: at the top are the numbers (how many get a push notification, how many an email, how many neither). Below you choose **Send default text**, **Edit before sending** (change subject and text; Clubwerk remembers the text last used for each date, and **Restore default text** resets it) or **Push only (no email)**. **Preview** shows the email in the mail frame without sending anything. Only **Remind** sends: push to everyone invited without a reply who has the app, and the reminder email with the buttons “I’m coming” and “I’m not coming” to everyone with an email address (the link from the invitation stays valid); progress is shown in the window. On the day of the reply deadline Clubwerk reminds them once more on its own in the same way, with the text last saved. The button is grey when everyone has replied or the date is deactivated.
 
+> Anyone who accepted for several people or with an item to bring and then declines is asked first: the places and the item become free again.
+
 > In the app members only see the number of acceptances (if switched on) and what is already being brought, never names. Only the admin area sees declines.
 
 #### Club calendar: date, assignment or duty roster

@@ -248,7 +248,7 @@ Oben steht die **Bankverbindung** (Kontoinhaber, IBAN mit Prüfung, BIC, Krediti
 
 - Noch nie benutzt heißt: Die nächste Lastschrift ist eine **Erstlastschrift**. Bei einem Mandat aus der bisherigen Verwaltung tragt ihr „zuletzt benutzt“ ein, dann ist sie eine Folgelastschrift.
 - Eine einmal benutzte Mandatsreferenz lässt sich nicht mehr ändern (die Bank kennt sie). Für eine neue Bankverbindung oder ein neu unterschriebenes Formular gibt es **Neues Mandat …**.
-- **Mandat widerrufen** sperrt Lastschriften von diesem Konto; „Widerruf aufheben“ nimmt es zurück.
+- **Mandat widerrufen …** sperrt Lastschriften von diesem Konto; „Widerruf aufheben“ nimmt es zurück.
 - Ein Mandat **verfällt**, wenn es 36 Monate nicht benutzt wurde.
 
 Bei Familienmitgliedern und Mitgliedern mit abweichendem Zahler ist der Reiter grau: Konto und Mandat gehören dem Oberhaupt bzw. Zahler. Ohne das Recht „Bankdaten“ ist die IBAN unkenntlich.
@@ -440,7 +440,7 @@ Die Karten stehen untereinander; jede hat ihr eigenes „Speichern“.
 - **Geschäftsjahr beginnt am 1.:** der Monat, mit dem euer Geschäftsjahr anfängt (meist Januar). Es gilt für Kündigungen, Jahresauswertungen (z. B. „eingegangen“ unter Beiträge & Zahlungen) und DATEV und ist dasselbe Feld wie unter Einstellungen › Buchführung. Beitragsjahr und Geschäftsjahr dürfen verschieden sein, etwa Beiträge Mai bis April und Geschäftsjahr Januar bis Dezember.
 - **Kündigungsfrist (Monate):** Grundlage für den frühesten Austrittstermin; ausgetreten wird zum Ende des Geschäftsjahres.
 - **Lastschrift ist Pflicht:** Neue Mitglieder brauchen dann Bankverbindung und SEPA-Mandat, „Rechnung“ und „bar“ sind nicht mehr wählbar. Ausgenommen sind Familienmitglieder und wer über einen Zahler zahlt. Bestehende Mitglieder mit anderer Zahlart erscheinen unter „Mit Hinweis“.
-- **Ein- und Austritte der Abteilungsleitungen bestätigt die Vereinsverwaltung:** Meldet eine Abteilungsleitung ein neues Mitglied, einen Austritt oder eine Rückkehr, landet das unter „Anträge“ und gilt erst nach Bestätigung durch einen Admin.
+- **Ein- und Austritte der Abteilungsleitungen bestätigt die Vereinsverwaltung:** Meldet eine Abteilungsleitung ein neues Mitglied, einen Austritt oder eine Rückkehr, landet das unter „Anträge“ und gilt erst nach Bestätigung durch einen Admin. Gehen Angehörige mit, die nicht zur Abteilung gehören, ist die Bestätigung immer nötig, auch wenn das Häkchen aus ist.
 
 #### Beitrittserklärung & Online-Antrag
 
@@ -529,7 +529,7 @@ Der Beitragslauf erzeugt die Beiträge als **offene Posten**: für alle Mitglied
 
 - **Abrechnen bis:** der Stichtag (vorgeschlagen ist heute).
 - **Nur Zahlungsart:** alle oder nur Lastschrift, Rechnung oder bar.
-- **Verkauf mit abbuchen:** nimmt die offenen Verkaufskonten der Mitglieder mit (nur mit dem Modul Verkauf).
+- **Offene Verkaufskonten mit abbuchen:** nimmt die offenen Verkaufskonten der Mitglieder mit (nur mit dem Modul Verkauf).
 - **Nicht geleistete Arbeitsstunden mit abrechnen:** nur mit dem Modul „Dienste & Termine“.
 
 **Vorschau** zeigt, was entstünde: je Zahler die Positionen mit Art, Fälligkeit und Betrag, Summe und Warnungen (z. B. fehlende Angaben). Beitragsfreie Zeiträume im Eintrittsjahr nennt ein Hinweis mit dem Tag, ab dem der Beitrag folgt; mit einem Stichtag im nächsten Beitragsjahr seht ihr diese Beiträge schon in der Vorschau. Mit den Häkchen nehmt ihr einzelne Positionen heraus. Mitglieder mit ungültigem Zahlungsweg (Kreis) überspringt der Lauf; die Warnung nennt sie, bis sie repariert sind. **Beiträge abrechnen** erzeugt die Posten. Danach führt „Weiter zum Einzug“ zu den Lastschriften; wer per Rechnung oder bar zahlt, bekommt seine Rechnung unter „Rechnungen & Mahnungen“.
@@ -575,7 +575,7 @@ In der Liste stehen Termin, Status (erstellt, verbucht, verworfen), Zahl der Las
 - **SEPA-Datei herunterladen:** die Datei (pain.008.001.08) lädt ihr im Online-Banking unter „Sammellastschrift / SEPA-Datei hochladen“ hoch.
 - **Vorabinformation per E-Mail:** schickt jedem Zahler Betrag, Termin, Mandatsreferenz und Gläubiger-ID. **Vorschau der Vorabinformation** zeigt die E-Mail je Zahler zum Durchblättern. Wer keine E-Mail hat, bekommt per **Briefe für Mitglieder ohne E-Mail** ein PDF zum Ausdrucken.
 - **Rücklastschrift:** je Zahler erfasst ihr sie mit Grund, Gebühr zum Weiterberechnen und auf Wunsch gleich der Sperre des Mandats. Die Posten werden wieder offen, die Gebühr kommt als Posten dazu. Nach zwei Rücklastschriften wird der Zahler nicht mehr eingezogen; er zahlt dann per Überweisung und wird gemahnt.
-- **Zahlung erfolgt:** bucht alle Lastschriften ohne Rücklastschrift als bezahlt. Erst tun, wenn nichts mehr zurückkommt (meist nach 1–2 Wochen). Auf der Übersicht erinnert Clubwerk daran.
+- **Zahlung erfolgt …:** bucht nach einer Rückfrage alle Lastschriften ohne Rücklastschrift als bezahlt. Erst tun, wenn nichts mehr zurückkommt (meist nach 1–2 Wochen). Auf der Übersicht erinnert Clubwerk daran.
 - **Verwerfen:** nur, wenn die Datei **nicht** bei der Bank eingereicht wurde. Die Posten werden wieder offen, auf Wunsch wird der Lauf mit zurückgenommen.
 
 Darunter stehen die Zahler des Einzugs (Name, E-Mail, Posten, Betrag) mit dem Knopf **Rücklastschrift**:
@@ -596,7 +596,7 @@ Alle Forderungen und Gutschriften der Mitglieder mit ihrem Stand. Oben filtern d
 
 ![Das Fenster „Zahlung erfassen“.](bild: seite=mv-posten; klick=[data-f="ueber"]; klick2=[data-cpay]; ziel=dialog)
 
-- **Bezahlt:** erfasst eine Zahlung mit Betrag, Datum und Zahlungsweg (Überweisung, bar, Lastschrift, verrechnet). Zahlt jemand weniger, ist es eine **Teilzahlung**, der Rest bleibt offen.
+- **Bezahlt:** erfasst eine Zahlung mit Betrag, Datum und Zahlungsweg (Überweisung, bar, Lastschrift, verrechnet). Zahlt jemand weniger, ist es eine **Teilzahlung**, der Rest bleibt offen. Storniert ihr danach, entfällt nur der Rest.
 - **Ändern:** Text, Betrag und Fälligkeit ändern; außerdem **Posten stornieren …** und die **Mahnsperre** für diesen Posten.
 - **Stornieren** (bei bezahlten Posten): mit Grund. Bei einem Beitrag könnt ihr den Zeitraum beim nächsten Beitragslauf neu abrechnen lassen. Weil das Geld schon beim Verein ist (Kontoauszug, Lastschrift, bar oder Überweisung), wählt ihr, ob es als Guthaben bleibt oder zurücküberwiesen wurde.
 - **+ Forderung** (oben rechts) legt einen neuen Posten an:

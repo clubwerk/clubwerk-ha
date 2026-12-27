@@ -137,7 +137,7 @@
     if (info.mode === 'pin' && !embedded) {
       let pin = sess.get();
       while (true) {
-        if (!pin) { try { pin = await askPin('PIN eingeben', 'Bitte mit deiner PIN anmelden, um die Beregnung zu bedienen.', true); } catch (e) { return; } }
+        if (!pin) { try { pin = await askPin('PIN eingeben', 'Bitte mit der PIN des Vereins anmelden, um die Beregnung zu bedienen.', true); } catch (e) { return; } }
         try { await post('verify-pin', { pin }); sess.set(pin); break; } catch (e) { pin = ''; toast(e.message, true); if (!e.pin) break; }
       }
     }

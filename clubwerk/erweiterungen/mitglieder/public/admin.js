@@ -18,6 +18,8 @@
   const PAY = { lastschrift: 'Lastschrift', rechnung: 'Rechnung', bar: 'bar' };
   const VIA = { ueberweisung: 'Überweisung', lastschrift: 'Lastschrift', verrechnet: 'verrechnet', kontoauszug: 'Kontoauszug' };   // bezahlt per …
   const GENDER = { m: 'männlich', w: 'weiblich' };
+  /** Wert im Änderungsverlauf lesbar: Datum als TT.MM.JJJJ, Geschlecht ausgeschrieben */
+  const wert = (h, v) => (h.field === 'Geschlecht' && GENDER[v] ? GENDER[v] : String(v || '').replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, '$3.$2.$1'));
   const INTERVAL = { jahr: 'jährlich', halbjahr: 'halbjährlich', quartal: 'vierteljährlich', monat: 'monatlich', einmalig: 'einmalig' };
   const PRS = { anteilig: 'anteilig', voll: 'voller Betrag', frei: 'Eintrittsjahr frei' };
   const PRORATE = { anteilig: 'anteilig (volle Monate)', voll: 'voller Betrag', frei: 'Eintrittsjahr frei' };
@@ -69,6 +71,7 @@
       @media (max-width: 700px) { .imp-simrow { grid-template-columns: 1fr; gap: 6px; } }
       .mv-up { display: flex; align-items: center; gap: 10px; height: 40px; box-sizing: border-box; padding: 0 4px 0 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--field); cursor: pointer; font-size: 14px; font-weight: 500; color: var(--faint); }
       .mv-lack > .btn { margin-left: auto; }   /* Warnkasten über der Liste: eine Zeile, „Anzeigen“ rechts */
+      label.f > input.mv-datei { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; } .mv-datei:focus-visible + .mv-up { outline: 2px solid var(--brand); outline-offset: 2px; }   /* unsichtbar, aber mit der Tastatur erreichbar */
       .mv-up span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       @media (max-width: 560px) { .mv-up span { visibility: hidden; } }   /* Handy: Hinweis „hierher ziehen“ passt nicht und hilft nicht – es bleibt „Datei wählen …“ */
       .mv-up b { flex: none; height: 30px; padding: 0 12px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: var(--ink); }
@@ -133,6 +136,7 @@
       }
       #mvTbl.ez td.k-1z { min-width: 210px; } #mvTbl.ez td.mv-nw { white-space: nowrap; } #mvTbl.ez .mv-hw { white-space: nowrap; }   /* Namen haben Platz (nur sehr lange brechen um), Beitrag und Zahlung einzeilig – die Zeilen bleiben gleich hoch; nur solange die Tabelle damit hineinpasst (einzeilig() unten), sonst bricht es um statt seitlich zu scrollen */
       .mv-ab { display: inline-grid; grid-template-columns: repeat(2, minmax(140px, max-content)); gap: 8px; } .mv-ab > .btn { justify-content: center; }   /* Änderungen & Meldungen: „Übernehmen | Ablehnen“ und „Unterschreiben … | Ablehnen“ gleich breit – „Ablehnen“ steht in jeder Zeile an derselben Stelle (Regel spalten-fluchten) */
+      @media (min-width: 701px) and (max-width: 1499px) { .mv-ab { grid-template-columns: 140px; } }   /* sonst ragte „Ablehnen“ aus der Tabelle */
       @media (max-width: 1499px) { .mv-split { grid-template-columns: minmax(0, 1fr); } .mv-split > .mcol { display: none; } }   /* Liste und Mitglied nebeneinander erst ab 1400 px, darunter öffnet ein Klick das Mitglied wie bisher */
       .mv-famact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; } .mv-famact .btn { width: 100%; justify-content: center; }   /* zwei gleiche Hälften über die volle Breite, bündig mit der Zeile „Hinzufügen“ darüber */
       @media (max-width: 560px) { .mv-famact { grid-template-columns: 1fr; } .row.mv-famadd { flex-direction: column; flex-wrap: nowrap; align-items: stretch; } .row.mv-famadd .f { flex: none !important; width: 100%; min-height: 0; } .row.mv-famadd select { width: 100%; } .mv-famadd .btn, .mv-dunhead .row, .mv-dunhead .row .btn { width: 100%; justify-content: center; } }   /* Handy: alle Knöpfe volle Breite, gleich hoch */
@@ -186,6 +190,7 @@
     $('cfX').onclick = back;
     $('cfOk').onclick = () => GK.busy($('cfOk'), onOk);
   }
+  const namen = t => String(t || '').split(', ').map(n => GK.lastFirst(n)).join(' · ');   // Antrag für mehrere Personen: „Ott, Jan · Ott, Mia“
   const memberOptions = (sel, skip) => st.rows.filter(r => r.id !== skip && r.status !== 'ausgetreten' && r.status !== 'anonym').map(r => opt(r.id, `${GK.lastFirst(r.name)}${r.member_no ? ' (' + r.member_no + ')' : ''}`, sel)).join('');
   const feeLabel = f => `${f.name} · ${euro(f.cents)} ${INTERVAL[f.interval] || ''}`;   // nur für Auswahllisten (einzeilig)
   /** Name und Betrag untereinander (kein „·“ am Zeilenanfang bei Umbruch): Name, darunter grau der Betrag (und Rhythmus) */
@@ -508,6 +513,7 @@
       <div class="row" style="align-items:flex-start;margin:0 0 14px"><p class="muted s" style="margin:0;flex:1 1 280px">Felder mit „(Pflicht)“ müssen ausgefüllt sein. ${full ? '<span>Bei Lastschrift gehören Kontoinhaber, IBAN und SEPA-Mandat dazu.</span> ' : ''}<span>Mit Unterschrift auf dem Tablet geht es über „Beitrittserklärung am Tablet“.</span></p>
         ${SC() ? '' : '<button class="btn" id="mvTake" type="button">Von Mitglied übernehmen …</button>'}</div>
       <div id="nRelBox" data-feld="rel" style="display:none;margin:0 0 14px"></div>
+      ${full && !m.fees.some(f => f.active && f.kind !== 'zusatz') ? '<div class="banner a"><span>Es gibt noch keine Beitragsart. Ohne Beitrag lässt sich kein Mitglied anlegen.</span><button class="btn small" type="button" id="nFeeGo">Beitragsart anlegen</button></div>' : ''}
       <div class="mv-grid" style="--c:4">
         <label class="f">Vorname<input id="nFirst" autocomplete="off" required></label><label class="f">Nachname<input id="nLast" autocomplete="off" required></label><label class="f">Geburtsdatum<input id="nBirth" type="date" required></label><label class="f">Eintritt<input id="nEntry" type="date" value="${m.today}"></label>
         <label class="f w2">Straße und Hausnummer<input id="nStreet" autocomplete="off" required></label><label class="f">PLZ<input id="nZip" inputmode="numeric" maxlength="10" required></label><label class="f">Ort<input id="nCity" required></label>
@@ -519,7 +525,7 @@
         <label class="f w2 nb">SEPA-Mandat unterschrieben am<input id="nMand" type="date" value="${m.today}"></label>` : ''}
         <label class="f w2">Mitgliedsnummer<input id="nNo" placeholder="${esc(m.nextNo)} (automatisch)"></label>
         ${fyField('nFy', false, 'standard', 'f wall')}
-        <label class="f wall">Unterschriebene Beitrittserklärung${full ? ' mit SEPA-Mandat' : ''} (PDF oder Foto)<input id="nDocF" type="file" accept="application/pdf,image/*" hidden required><div class="mv-up" id="nDoc"><span>Datei wählen oder hierher ziehen</span><b>Datei wählen …</b></div></label>
+        <label class="f wall">Unterschriebene Beitrittserklärung${full ? ' mit SEPA-Mandat' : ''} (PDF oder Foto)<input id="nDocF" class="mv-datei" type="file" accept="application/pdf,image/*" required><div class="mv-up" id="nDoc"><span>Datei wählen oder hierher ziehen</span><b>Datei wählen …</b></div></label>
       </div>
       <div class="mv-cons" id="nWel" style="margin-top:14px${SC() ? ';display:none' : ''}">
         <label class="chk" style="align-items:flex-start"><input type="checkbox" id="nWelOn" style="margin-top:3px;flex:none"> <span><b>Willkommens-E-Mail senden</b><br><span class="muted s" id="nWelWhy">…</span></span></label>
@@ -618,7 +624,11 @@
       holdSync(); drawRel(); fees(); welSoon();
     };
     $('c').onclick = closeDialog; setTimeout(() => $('nFirst')?.focus(), 50);
+    if ($('nFeeGo')) $('nFeeGo').onclick = () => { closeDialog(); GK.go('mv-stamm'); };
+    const FELD = [[/IBAN/, 'nIban'], [/Kontoinhaber/, 'nHold'], [/Beitrittserklärung/, 'nDocF'], [/Mandat/, 'nMand'], [/Geburtsdatum/, 'nBirth'], [/E-Mail/, 'nMail'], [/Handy/, 'nMob'], [/Eintritt/, 'nEntry'], [/Mitgliedsnummer/, 'nNo']];   // Meldung des Servers → Feld
+    $('dialog').querySelectorAll('label.f > input, label.f > select').forEach(i => { if (!i.dataset.feld) i.dataset.feld = i.id; });
     $('nOk').onclick = () => GK.busy($('nOk'), async () => {
+      if (!GK.pflichtOk('.nb input', i => (i.id === 'nDocF' ? doc : i.value.trim()))) return;
       try {
         const other = Boolean(rel), famRel = rel && rel.kind === 'family';
         const r = await api('member', 'POST', { first_name: val('nFirst'), last_name: val('nLast'), birth_date: val('nBirth') || null, email: val('nMail'), mobile: val('nMob'), phone: val('nPhone'), street: val('nStreet'), zip: val('nZip'), city: val('nCity'), country: country || undefined,
@@ -631,7 +641,7 @@
         const w = r.welcome;
         toast(r.pending ? `Mitglied angelegt. ${PENDING}` : !w ? 'Mitglied angelegt.' : w.ok ? GK.T(w.app ? 'Mitglied angelegt. Willkommens-E-Mail mit Einladung zur App an {0} geschickt.' : 'Mitglied angelegt. Willkommens-E-Mail an {0} geschickt.', [w.to]) : GK.T('Mitglied angelegt. Die Willkommens-E-Mail ging nicht raus: {0}', [w.error]), Boolean(w && !w.ok));
         openMember(r.id);
-      } catch (e) { if (e.field) GK.formError(null, e); else fail(e); }
+      } catch (e) { const f = e.field || (FELD.find(([x]) => x.test(e.message)) || [])[1]; if (f) GK.formError(null, e, f); else fail(e); }
     });
   }
 
@@ -745,10 +755,10 @@
     if (ro) { el.querySelectorAll('input, select, textarea').forEach(x => { x.disabled = true; }); return; }
     if ($('sWel')) welcomeCard($('sWel'), p).catch(fail);
     if ($('mvPin')) $('mvPin').onclick = async () => {
-      if (!await ask(`PIN von ${p.name} zurücksetzen?\n\nDas Mitglied legt beim nächsten Mal am Tablet eine neue PIN fest. Bis dahin sind Buchen und Stornieren von Plätzen am Tablet gesperrt.`, { ok: 'Zurücksetzen', danger: true })) return;
+      if (!await ask(`PIN von „${GK.lastFirst(p.name)}“ zurücksetzen?\n\nDas Mitglied legt beim nächsten Mal am Tablet eine neue PIN fest. Bis dahin sind Buchen und Stornieren von Plätzen am Tablet gesperrt.`, { ok: 'Zurücksetzen', danger: true })) return;
       try { await GK.api(`members/${p.id}/reset-pin`, 'POST', {}); toast('PIN zurückgesetzt.'); again(); } catch (e) { fail(e); }
     };
-    if ($('mvPh')) $('mvPh').onclick = async () => { if (!await ask(`Profilbild von ${p.name} entfernen?\n\nDas Mitglied kann in der App jederzeit ein neues hochladen.`, { ok: 'Entfernen', danger: true })) return; try { await GK.api('photo/' + p.id, 'DELETE'); toast('Profilbild entfernt.'); again(); } catch (e) { fail(e); } };
+    if ($('mvPh')) $('mvPh').onclick = async () => { if (!await ask(`Profilbild von „${GK.lastFirst(p.name)}“ entfernen?\n\nDas Mitglied kann in der App jederzeit ein neues hochladen.`, { ok: 'Entfernen', danger: true })) return; try { await GK.api('photo/' + p.id, 'DELETE'); toast('Profilbild entfernt.'); again(); } catch (e) { fail(e); } };
     el.querySelectorAll('[data-fn]').forEach(b => { b.onclick = async () => {
       const f = d.former.find(x => x.id === +b.dataset.fn); if (!f) return;
       if (!await ask(GK.T('Früheren Namen „{0}“ entfernen?\n\nZum Beispiel, wenn der Name nicht mehr erscheinen soll. Er verschwindet ganz: aus der Suche, dem Verlauf, erledigten Änderungswünschen, der Datenauskunft und dem Protokoll. Im Verlauf steht nur „Früherer Name entfernt“. Das lässt sich nicht rückgängig machen.', [[f.first_name, f.last_name].filter(Boolean).join(' ')]), { ok: 'Entfernen', danger: true })) return;
@@ -756,7 +766,7 @@
     }; });
     if ($('mvDel')) $('mvDel').onclick = () => GK.deleteMember({ id: p.id, name: p.name, kind: 'mitglied' }, () => GK.closeDetail());
     if ($('mvAnon')) $('mvAnon').onclick = async () => {
-      const t = await askText('Mitglied anonymisieren?\nName, Anschrift, Kontakt, Bankverbindung, Dokumente und Verlauf werden unwiderruflich gelöscht. Für die Statistik bleiben Geburtsjahr, Geschlecht, Ein-/Austritt und Abteilungen; Buchungen bleiben unter „Anonym …“. Zur Bestätigung ANONYMISIEREN eingeben:', '', { ok: 'Anonymisieren' });
+      const t = await askText('Mitglied anonymisieren?\nName, Anschrift, Kontakt, Bankverbindung, Dokumente und Verlauf werden unwiderruflich gelöscht. Für die Statistik bleiben Geburtsjahr, Geschlecht, Ein-/Austritt und Abteilungen; Buchungen bleiben unter „Anonym …“.', '', { ok: 'Anonymisieren', label: 'Zur Bestätigung ANONYMISIEREN eingeben' });
       if (t == null) return;
       try { await api(`member/${p.id}/anonymize`, 'POST', { confirm: t.trim() }); toast('Anonymisiert.'); again(); } catch (e) { fail(e); }
     };
@@ -985,7 +995,7 @@
     if ($('pFamKid')) $('pFamKid').onclick = () => newRel('kind');
     el.querySelectorAll('[data-famx]').forEach(b => { b.onclick = async () => {
       const x = d.family.find(f => f.id === +b.dataset.famx);
-      if (!await ask(`${x.name} aus der Familienmitgliedschaft lösen?\n\nDer Familienbeitrag deckt ${x.name} dann nicht mehr ab – bitte danach einen eigenen Beitrag zuordnen.`, { ok: 'Lösen', danger: false })) return;
+      if (!await ask(`„${GK.lastFirst(x.name)}“ aus der Familienmitgliedschaft lösen?\n\nDer Familienbeitrag deckt das Mitglied dann nicht mehr ab – bitte danach einen eigenen Beitrag zuordnen.`, { ok: 'Lösen', danger: false })) return;
       try { await api(`member/${x.id}/family`, 'PUT', { family_of: null }); toast('Gelöst.'); again(); } catch (e) { fail(e); }
     }; });
     el.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openMember(+b.dataset.open); });
@@ -994,7 +1004,7 @@
     if ($('pDunBlk')) $('pDunBlk').onclick = () => blockDialog('Mahnsperre', 'Solange die Sperre gilt, bekommt dieser Zahler keine Mahnung (alle Posten) – z. B. bei vereinbarter Ratenzahlung.', d.dunning.block, v => api(`member/${id}/dunning-block`, 'PUT', v), again);
     if ($('pDunOff')) $('pDunOff').onclick = async () => { try { await api(`member/${id}/dunning-block`, 'DELETE'); toast('Mahnsperre aufgehoben.'); again(); } catch (e) { fail(e); } };
     if ($('pDebOn')) $('pDebOn').onclick = async () => {
-      if (!await ask(`${p.name} wieder per Lastschrift einziehen?\n\nDie offenen Posten kommen dann wieder in den nächsten Einzug. Der Zähler für Rücklastschriften beginnt neu.`, { ok: 'Wieder einziehen', danger: false })) return;
+      if (!await ask(`„${GK.lastFirst(p.name)}“ wieder per Lastschrift einziehen?\n\nDie offenen Posten kommen dann wieder in den nächsten Einzug. Der Zähler für Rücklastschriften beginnt neu.`, { ok: 'Wieder einziehen', danger: false })) return;
       try { await api(`member/${id}/debit-block`, 'DELETE'); toast('Wieder im Einzug.'); again(); } catch (e) { fail(e); }
     };
   }
@@ -1036,7 +1046,7 @@
       </div>
       <p class="muted s">${b.mandate_first_used ? `Erstmals benutzt am ${deDate(b.mandate_first_used)} – weitere Lastschriften sind Folgelastschriften.` : 'Noch nie benutzt – die nächste Lastschrift ist eine Erstlastschrift. Bei einem Mandat aus der bisherigen Vereinsverwaltung bitte „zuletzt benutzt“ eintragen.'}
         ${b.mandate_first_used && b.mandate_ref ? 'Die Mandatsreferenz kennt die Bank schon und lässt sich deshalb nicht mehr ändern – eine neue gibt es über „Neues Mandat …“. ' : ''}Ein Mandat verfällt, wenn es 36 Monate nicht benutzt wurde.${b.mandate_revoked ? ` <b>Widerrufen am ${deDate(b.mandate_revoked)}.</b>` : ''}</p>
-      <div class="row mv-bankact" style="justify-content:space-between"><div class="row">${b.mandate_ref ? `<button class="btn ghost" id="bRevoke">${b.mandate_revoked ? 'Widerruf aufheben' : 'Mandat widerrufen'}</button>` : ''}<button class="btn ghost" id="bNew">Neues Mandat …</button></div>
+      <div class="row mv-bankact" style="justify-content:space-between"><div class="row">${b.mandate_ref ? `<button class="btn ghost" id="bRevoke">${b.mandate_revoked ? 'Widerruf aufheben' : 'Mandat widerrufen …'}</button>` : ''}<button class="btn ghost" id="bNew">Neues Mandat …</button></div>
         <button class="btn primary" id="bSave">Speichern</button></div></div>`;
     GK.watch(el);
     lockUp();
@@ -1047,7 +1057,7 @@
       const body = { holder: val('bHolder'), iban: val('bIban'), bic: val('bBic'), bank: val('bBank'), mandate_ref: val('bRef'), mandate_date: val('bDate') || null, ...extra };
       if (!extra || !extra.newMandate) body.mandate_used = used || (b.mandate_last_used ? false : undefined);
       const r = await api(`member/${id}/bank`, 'PUT', body);
-      GK.clean(); toast(r.warn || 'Gespeichert.', Boolean(r.warn)); again();
+      GK.clean(); toast('Gespeichert.'); again(); if (r.warn) GK.ask(r.warn, { title: 'Gespeichert – bitte beachten', okOnly: true, danger: false });   // bleibt stehen, bis es gelesen ist
     };
     $('bSave').onclick = () => save().catch(fail);
     $('bNew').onclick = async () => {
@@ -1057,7 +1067,7 @@
       $('c').onclick = closeDialog;
       $('nmOk').onclick = () => GK.busy($('nmOk'), async () => { const dt = val('nmDate'); closeDialog(); try { await save({ newMandate: true, mandate_date: dt }); } catch (e) { fail(e); } });
     };
-    if ($('bRevoke')) $('bRevoke').onclick = async () => { if (!b.mandate_revoked && !await ask('Mandat widerrufen?\n\nVon diesem Konto wird dann nichts mehr eingezogen, bis ein neues Mandat vorliegt.', { ok: 'Widerrufen' })) return; try { await api(`member/${id}/bank`, 'PUT', { mandate_revoked: !b.mandate_revoked }); again(); } catch (e) { fail(e); } };
+    if ($('bRevoke')) $('bRevoke').onclick = async () => { if (!b.mandate_revoked && !await ask('Mandat widerrufen?\n\nVon diesem Konto wird dann nichts mehr eingezogen, bis ein neues Mandat vorliegt.', { ok: 'Widerrufen', danger: true })) return; try { await api(`member/${id}/bank`, 'PUT', { mandate_revoked: !b.mandate_revoked }); again(); } catch (e) { fail(e); } };
   }
 
   function subDocs(el, d, again) {
@@ -1119,7 +1129,7 @@
     el.innerHTML = `<div class="card"><h3>Mitglieder-App</h3><p style="margin:0">${app.device ? `Handy <b>${esc(app.device.status)}</b>${app.device.last_used ? ` · zuletzt ${deTime(app.device.last_used)}` : ''}` : 'Kein Handy freigeschaltet.'}
         <span class="muted s"> · Freischalten unter „Mitglieder-App“; „Meine Daten“ sieht jedes freigeschaltete Handy.</span></p></div>
       <div class="card"><h3>Änderungsverlauf</h3>${d.history.length ? `<table class="tbl kompakt"><tr><th>Feld</th><th style="width:150px">Zeitpunkt</th><th>vorher</th><th>nachher</th><th>von</th></tr>
-        ${d.history.map(h => `<tr><td><b>${esc(h.field)}</b></td><td class="num nw">${deTime(h.at)}</td><td class="muted" title="${esc(h.old || '')}">${esc(h.old || '–')}</td><td title="${esc(h.new || '')}">${esc(h.new || '–')}</td><td class="muted s k-weg">${esc(h.by_user || '')}</td></tr>`).join('')}</table>` : '<p class="empty">Noch keine Änderungen.</p>'}</div>`;
+        ${d.history.map(h => `<tr><td><b>${esc(h.field)}</b></td><td class="num nw">${deTime(h.at)}</td><td class="muted" title="${esc(wert(h, h.old))}">${esc(wert(h, h.old) || '–')}</td><td data-label="" title="${esc(wert(h, h.new))}">${esc(wert(h, h.new) || '–')}</td><td class="muted s k-weg">${esc(h.by_user || '')}</td></tr>`).join('')}</table>` : '<p class="empty">Noch keine Änderungen.</p>'}</div>`;
   }
 
   /** Auswahl „Bestätigung an das Mitglied“ in den Austritt-Fenstern (Austritt eintragen, Kündigung aus der App, Austritt der Abteilungsleitung):
@@ -1513,13 +1523,13 @@
         try { await api(`changes/${b.dataset.cno}/reject`, 'POST', { reason: a.reason }); toast('Abgelehnt.'); showApplications(el).catch(fail); } catch (e) { fail(e); }
         return;
       }
-      const r = await askText(cc && cc.kind === 'bescheinigung' ? `Bescheinigung ${cc.cert.year} für ${GK.lastFirst(cc.name)} ablehnen?\n${cc.cert.to ? GK.T('Das Familienoberhaupt bekommt eine E-Mail mit dem Grund (optional):') : GK.T('Das Mitglied bekommt eine E-Mail mit dem Grund (optional):')}` : cc && cc.scope ? `${cc.label} ablehnen?${cc.kind === 'eintritt' ? '\nDas angelegte Mitglied wird wieder entfernt.' : ''}\nGrund (nur intern, optional):` : 'Änderung ablehnen?\nDas Mitglied bekommt eine E-Mail mit dem Grund (optional):', ''); if (r == null) return; try { await api(`changes/${b.dataset.cno}/reject`, 'POST', { reason: r }); toast('Abgelehnt.'); showApplications(el).catch(fail); } catch (e) { fail(e); } }; });
+      const r = await askText(cc && cc.kind === 'bescheinigung' ? `Bescheinigung ${cc.cert.year} für ${GK.lastFirst(cc.name)} ablehnen?\n${cc.cert.to ? GK.T('Das Familienoberhaupt bekommt eine E-Mail mit dem Grund.') : GK.T('Das Mitglied bekommt eine E-Mail mit dem Grund.')}` : cc && cc.scope ? `${cc.label} ablehnen?${cc.kind === 'eintritt' ? '\nDas angelegte Mitglied wird wieder entfernt.' : ''}\nDer Grund bleibt intern.` : 'Änderung ablehnen?\nDas Mitglied bekommt eine E-Mail mit dem Grund.', '', { ok: 'Ablehnen', label: 'Grund (optional)' }); if (r == null) return; try { await api(`changes/${b.dataset.cno}/reject`, 'POST', { reason: r }); toast('Abgelehnt.'); showApplications(el).catch(fail); } catch (e) { fail(e); } }; });
   }
   const SRC = { verwaltung: 'Verwaltung', tablet: 'Tablet', online: 'online' };
   const ARCH_ST = { 'übernommen': ['g', 'übernommen'], abgelehnt: ['', 'abgelehnt'], 'zurückgezogen': ['', 'zurückgezogen'] };
   const ASTAT = { unterschrift: ['a', 'wartet auf Unterschrift'], eingegangen: ['b', 'unterschrieben'], angenommen: ['g', 'angenommen'], abgelehnt: ['', 'abgelehnt'] };
   function appTable(list) {
-    return `<table class="tbl kompakt"><tr><th>Personen</th><th>Weg</th><th>Status</th><th>vom</th><th></th></tr>${list.map(a => `<tr><td><b>${esc(a.names)}</b>${a.data.persons.length > 1 ? ` <span class="pill">Familie · ${a.data.persons.length}</span>` : ''}${a.pre_by ? ` <span class="pill g">befürwortet von ${esc(a.pre_by)}</span>` : ''}</td>
+    return `<table class="tbl kompakt"><tr><th>Personen</th><th>Weg</th><th>Status</th><th>vom</th><th></th></tr>${list.map(a => `<tr><td><b>${esc(namen(a.names))}</b>${a.data.persons.length > 1 ? ` <span class="pill">Familie · ${a.data.persons.length}</span>` : ''}${a.pre_by ? ` <span class="pill g">befürwortet von ${esc(a.pre_by)}</span>` : ''}</td>
       <td>${esc(SRC[a.source] || a.source)}</td><td>${pill(ASTAT[a.status] || ['', a.status])}${a.status === 'unterschrift' && !a.waiting ? ' <span class="pill r">Code abgelaufen</span>' : ''}</td><td class="num nw">${deTime(a.signed_at || a.created_at)}</td>
       <td class="r nw">${a.status === 'unterschrift' ? `<button class="btn small" data-acode="${a.id}">Neuer Code</button> <button class="btn small" data-ap="${a.id}">Ansehen</button>` : `<button class="btn small" data-ap="${a.id}">${a.status === 'eingegangen' ? 'Prüfen & annehmen' : 'Ansehen'}</button>`}</td></tr>`).join('')}</table>`;
   }
@@ -1613,7 +1623,7 @@
     const a = await api('applications/' + id);
     const d = a.data, fees = st.meta.fees.filter(f => f.active);
     const ro = a.status !== 'eingegangen';
-    dialog(`<h2>Beitrittserklärung ${esc(a.names)}</h2>
+    dialog(`<h2>Beitrittserklärung – ${esc(namen(a.names))}</h2>
       <div class="row" style="gap:6px;margin:-4px 0 12px">${pill(ASTAT[a.status] || ['', a.status])}<span class="pill">${esc(SRC[a.source] || a.source)}</span>${a.signed_at ? `<span class="pill">unterschrieben ${deTime(a.signed_at)}</span>` : ''}${a.pre_by ? `<span class="pill g">befürwortet von ${esc(a.pre_by)}</span>` : ''}</div>
       <div class="split"><div>
         <table class="tbl kompakt"><tr><th>Person</th><th>geboren</th>${ro ? '' : '<th>Im Bestand?</th><th>Beitrag</th>'}</tr>
@@ -1631,10 +1641,11 @@
       </div>
       <div class="preview"><iframe src="${BASE}applications/${id}/pdf" title="Beitrittserklärung"></iframe></div></div>
       ${a.status === 'unterschrift' ? '<div class="row" style="margin-top:12px"><button class="btn danger" id="rvDel">Antrag löschen …</button></div>' : ''}
-      <div class="btns">${ro ? '<button class="btn primary" id="c">Schließen</button>' : `<button class="btn danger" id="rvNo" style="margin-right:auto">Ablehnen</button><button class="btn ghost" id="c">Später</button><button class="btn primary" id="rvOk">${CONF() ? (a.pre_by ? 'Erneut befürworten' : 'Befürworten') : 'Annehmen & Mitglieder anlegen'}</button>`}</div>`, true);
+      ${ro ? '' : '<div class="dz"><button class="btn ghost danger" id="rvNo">Ablehnen</button></div>'}
+      <div class="btns">${ro ? '<button class="btn primary" id="c">Schließen</button>' : `<button class="btn ghost" id="c">Später</button><button class="btn primary" id="rvOk">${CONF() ? (a.pre_by ? 'Erneut befürworten' : 'Befürworten') : 'Annehmen & Mitglieder anlegen'}</button>`}</div>`, true);
     $('c').onclick = closeDialog;
     if ($('rvOpen')) $('rvOpen').onclick = () => { closeDialog(); openMember(a.member_id); };
-    if ($('rvDel')) $('rvDel').onclick = () => confirmIn('Antrag löschen?', `Der Antrag von ${a.names} wird gelöscht, der Code am Tablet gilt dann nicht mehr.`, 'Antrag löschen', async () => {
+    if ($('rvDel')) $('rvDel').onclick = () => confirmIn('Antrag löschen?', `Der Antrag von ${namen(a.names)} wird gelöscht, der Code am Tablet gilt dann nicht mehr.`, 'Antrag löschen', async () => {
       try { await api('applications/' + id, 'DELETE'); closeDialog(); toast('Gelöscht.'); after(); } catch (e) { fail(e); }
     }, () => reviewApplication(id, after));
     if (ro) return;
@@ -1675,7 +1686,8 @@
       </div></div>
       <div class="preview"><iframe src="${BASE}changes/${c.id}/preview.pdf" title="Vorschau der Bescheinigung"></iframe></div></div>
       ${can && x.mail ? '<div id="ceMv" class="hidden" style="margin-top:14px"></div>' : ''}
-      <div class="btns">${can ? `<button class="btn danger" id="ceNo" style="margin-right:auto">Ablehnen</button>${x.mail ? '<button class="btn" id="cePrev" type="button">Vorschau der E-Mail</button>' : ''}<button class="btn ghost" id="c">Später</button><button class="btn primary" id="ceOk" ${x.stamp ? '' : 'disabled'}>Unterschreiben & senden</button>` : '<button class="btn primary" id="c">Schließen</button>'}</div>`, true);
+      ${can ? '<div class="dz"><button class="btn ghost danger" id="ceNo">Ablehnen</button></div>' : ''}
+      <div class="btns">${can ? `${x.mail ? '<button class="btn" id="cePrev" type="button">Vorschau der E-Mail</button>' : ''}<button class="btn ghost" id="c">Später</button><button class="btn primary" id="ceOk" ${x.stamp ? '' : 'disabled'}>Unterschreiben & senden</button>` : '<button class="btn primary" id="c">Schließen</button>'}</div>`, true);
     $('c').onclick = closeDialog;
     if (!can) return;
     mailPrevIn($('cePrev'), $('ceMv'), () => ({ art: ART('bescheinigung'), params: { change: c.id } }));
@@ -1712,7 +1724,7 @@
         $('ckOk').onclick = () => GK.busy($('ckOk'), async () => { try { const r = await api(`changes/${c.id}/accept`, 'POST', { exit_date: val('ckDate'), mail: xm.get() }); closeDialog(); exitMailToast('Austritt bestätigt.', r.mail); after(); } catch (e) { fail(e); } });
         return;
       }
-      if (!await ask(`${c.label} von ${c.name} bestätigen?\nGemeldet von ${c.created_by || '–'}.\n\n${c.rows.map(r => `${r.field}: ${r.new || '–'}`).join('\n')}`, { ok: 'Bestätigen', danger: false })) return;
+      if (!await ask(`${c.label} von „${GK.lastFirst(c.name)}“ bestätigen?\nGemeldet von ${c.created_by || '–'}.\n\n${c.rows.map(r => `${r.field}: ${r.new || '–'}`).join('\n')}`, { ok: 'Bestätigen', danger: false })) return;
       try { await api(`changes/${c.id}/accept`, 'POST', {}); toast('Bestätigt.'); after(); } catch (e) { fail(e); }
       return;
     }
@@ -1805,7 +1817,7 @@
         <p class="muted s" style="margin-top:0">Erzeugt die Beiträge aller Mitglieder bis zum Stichtag als offene Posten – anteilig nach Eintritt, jeder Zeitraum nur einmal. Danach geht es weiter zum Einzug.</p>
         <div class="mv-grid" style="--c:2"><label class="f">Abrechnen bis<input id="rUntil" type="date" value="${today}"></label>
           <label class="f">Nur Zahlungsart<select id="rPay"><option value="">alle</option>${Object.entries(PAY).map(([k, l]) => opt(k, l)).join('')}</select></label></div>
-        <div class="mv-cons" style="margin-top:12px">${m.drinks ? `<label class="chk"><input type="checkbox" id="rDrinks"> Verkauf mit abbuchen <span class="muted s">(offene Verkaufskonten der Mitglieder${f.drinksOpen != null ? ': ' + euro(f.drinksOpen) : ''})</span></label>` : ''}
+        <div class="mv-cons" style="margin-top:12px">${m.drinks ? `<label class="chk"><input type="checkbox" id="rDrinks"> Offene Verkaufskonten mit abbuchen <span class="muted s">${f.drinksOpen != null ? '(' + euro(f.drinksOpen) + ')' : ''}</span></label>` : ''}
           ${m.arbeit ? '<label class="chk"><input type="checkbox" id="rExtra" checked> Nicht geleistete Arbeitsstunden mit abrechnen</label>' : ''}</div>
         <div class="row" style="justify-content:flex-end"><button class="btn ${done ? '' : 'primary'}" id="rPrev" data-pruefbar>Vorschau</button></div></div>
       <div id="rOut">${done ? `<div class="card"><h3>Beiträge abgerechnet</h3>
@@ -1822,20 +1834,20 @@
       const pv = await api('runs/preview', 'POST', o);
       const skip = new Set();
       $('rOut').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0;flex:1 1 180px;min-width:0;line-height:1.25">Vorschau Beitragslauf bis ${deDate(pv.until)}</h3>
-          <span class="muted s">${pv.totals.payers} Zahler · ${pv.totals.count} Positionen</span></div>
-        ${pv.warnings.map(w => `<div class="banner a"><span>${esc(w.text)}</span></div>`).join('')}${pv.info.map(w => `<div class="banner g"><span>${esc(w)}</span></div>`).join('')}
+          <span class="muted s">${pv.totals.payers} Zahler · ${esc(GK.T(pv.totals.count === 1 ? '1 Position' : '{0} Positionen', [pv.totals.count]))}</span></div>
+        ${pv.warnings.map(w => `<div class="banner a"><span>${esc(w.text)}</span></div>`).join('')}${pv.info.map(w => `<div class="banner ${/ ohne Beitrag: /.test(w) ? 'a' : 'g'}"><span>${esc(w)}</span></div>`).join('')}
         ${pv.positions.length ? `<label class="chk" style="margin-bottom:8px"><input type="checkbox" id="rAll" checked> Alle Positionen abrechnen</label><div class="scroll"><table class="tbl kompakt"><tr><th>Zahler</th><th>Position</th><th>Art</th><th>Fälligkeit</th><th>Zahlung</th><th class="r">Betrag</th></tr>
           ${pv.positions.map(p => `<tr><td><label class="chk"><input type="checkbox" data-key="${esc(p.key)}" checked aria-label="abrechnen"> <b>${esc(GK.lastFirst(p.payer_name))}</b></label></td><td translate="no">${esc(p.text)}</td><td class="k-weg">${esc(KIND[p.kind] || p.kind)}</td><td class="num nw">${deDate(p.due_date)}</td><td class="k-weg">${esc(PAY[p.payment] || p.payment)}</td><td class="r">${euro(p.cents)}</td></tr>`).join('')}</table></div>
           <div class="mv-sum"><span>${Object.entries(pv.totals.byKind).map(([k, c]) => `${esc(GK.T(KIND[k] || k))}: <b style="font-size:14px">${euro(c)}</b>`).join(' · ')}</span><span>Summe <b id="rSum">${euro(pv.totals.cents)}</b></span></div>
           <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" id="rCancel">Verwerfen</button><button class="btn primary" id="rGo">Beiträge abrechnen</button></div>`
           : '<p class="empty">Nichts abzurechnen – alles ist schon bis zu diesem Tag abgerechnet.</p>'}</div>`;
       if (!pv.positions.length) return;
-      const sum = () => { $('rSum').textContent = euro(pv.positions.filter(p => !skip.has(p.key)).reduce((s, p) => s + p.cents, 0)); };
-      $('rOut').querySelectorAll('[data-key]').forEach(c => { c.onchange = () => { if (c.checked) skip.delete(c.dataset.key); else skip.add(c.dataset.key); sum(); }; });
+      const sum = () => { $('rSum').textContent = euro(pv.positions.filter(p => !skip.has(p.key)).reduce((s, p) => s + p.cents, 0)); $('rGo').disabled = skip.size >= pv.positions.length; };
+      $('rOut').querySelectorAll('[data-key]').forEach(c => { c.onchange = () => { if (c.checked) skip.delete(c.dataset.key); else skip.add(c.dataset.key); $('rAll').checked = !skip.size; sum(); }; });
       $('rAll').onchange = () => { $('rOut').querySelectorAll('[data-key]').forEach(c => { c.checked = $('rAll').checked; if (c.checked) skip.delete(c.dataset.key); else skip.add(c.dataset.key); }); sum(); };
       $('rCancel').onclick = () => { $('rOut').innerHTML = ''; };
       $('rGo').onclick = async () => {
-        if (!await ask(`Beiträge jetzt abrechnen?\n\n${pv.positions.length - skip.size} Positionen werden offene Posten${o.drinks ? ' – die Verkaufskonten werden dabei abgerechnet und stehen danach auf 0' : ''}. Solange nichts eingezogen ist, lässt sich der Lauf zurücknehmen.`, { ok: 'Abrechnen', danger: false })) return;
+        if (!await ask(`Beiträge jetzt abrechnen?\n\n${pv.positions.length - skip.size === 1 ? '1 Position' : `${pv.positions.length - skip.size} Positionen`} über ${$('rSum').textContent} ${pv.positions.length - skip.size === 1 ? 'wird offener Posten' : 'werden offene Posten'}${o.drinks ? ' – die Verkaufskonten werden dabei abgerechnet und stehen danach auf 0' : ''}. Solange nichts eingezogen ist, lässt sich der Lauf zurücknehmen.`, { ok: 'Abrechnen', danger: false })) return;
         try { st.runDone = await api('runs', 'POST', { ...o, skip: [...skip] }); again(); } catch (e) { fail(e); }
       };
       $('rOut').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1869,7 +1881,7 @@
       <p class="muted s">${esc(GK.T('„Korrigieren“ setzt „abgerechnet bis“ auf das Ende des Eintrittsjahres zurück. Posten entstehen erst im nächsten Beitragslauf – mit Vorschau.'))}</p>
       <div class="row" style="justify-content:flex-end"><button class="btn primary" id="fjGo">Korrigieren</button></div></div>`;
     $('fjGo').onclick = async () => {
-      if (!await ask(GK.T('„Abgerechnet bis“ bei {0} Beiträgen zurücksetzen? Die Beiträge ab dem Ende des Eintrittsjahres erscheinen danach in der Vorschau des nächsten Beitragslaufs.', [p.rows.length]), { ok: GK.T('Korrigieren'), danger: false })) return;
+      if (!await ask(GK.T('„Abgerechnet bis“ bei {0} Beiträgen zurücksetzen?\n\nDie Beiträge ab dem Ende des Eintrittsjahres erscheinen danach in der Vorschau des nächsten Beitragslaufs.', [p.rows.length]), { ok: GK.T('Korrigieren'), danger: false })) return;
       try { const r = await api('freijahr', 'POST', { token: p.token }); toast(GK.T('{0} Beiträge korrigiert.', [r.count])); again(); } catch (e) { fail(e); }
     };
   }
@@ -2007,7 +2019,7 @@
   }
   function chargeDialog(c, { member_id } = {}, again) {
     dialog(`<h2>${c ? 'Posten ändern' : 'Forderung anlegen'}</h2><div class="mv-grid" style="--c:2">
-      ${c || member_id ? '' : `<label class="f wall">Mitglied<select id="chM">${memberOptions('')}</select></label>`}
+      ${c || member_id ? '' : `<label class="f wall">Mitglied<select id="chM"><option value="">– bitte wählen –</option>${memberOptions('')}</select></label>`}
       <label class="f wall">Buchungstext<textarea id="chT" data-grow rows="1" placeholder="z. B. Hallenmiete Wintersaison">${esc(c ? c.text : '')}</textarea></label>
       <label class="f">Betrag (Gutschrift mit Minus)<input id="chC" inputmode="decimal" value="${c ? centsToInput(c.cents) : ''}"></label><label class="f">Fällig am<input id="chD" type="date" value="${esc(c ? c.due_date : st.meta.today)}"></label>
       ${c ? '' : `<label class="f">Art<select id="chK">${['sonstiges', 'aufnahme', 'beitrag', 'getraenke'].map(k => opt(k, KIND[k])).join('')}</select></label>`}</div>
@@ -2023,6 +2035,7 @@
     if ($('chBlkOff')) $('chBlkOff').onclick = () => GK.busy($('chBlkOff'), async () => { try { await api(`charges/${c.id}/dunning-block`, 'DELETE'); closeDialog(); toast('Mahnsperre aufgehoben.'); again(); } catch (e) { fail(e); } });
     if ($('chK')) $('chK').onchange = () => $('chKHint').classList.toggle('hidden', val('chK') !== 'getraenke');
     $('chOk').onclick = () => GK.busy($('chOk'), async () => {
+      if ($('chM') && !val('chM')) { toast('Bitte ein Mitglied auswählen.', true); return; }
       try {
         if (c) await api('charges/' + c.id, 'PUT', { text: val('chT'), cents: toCents(val('chC')), due_date: val('chD') });
         else await api('charges', 'POST', { member_id: member_id || +val('chM'), text: val('chT'), cents: toCents(val('chC')), due_date: val('chD'), kind: val('chK') });
@@ -2047,7 +2060,7 @@
       el.querySelectorAll('[data-csel]').forEach(x => { x.onchange = upd; });
       $('cAll').onchange = () => { el.querySelectorAll('[data-csel]').forEach(x => { x.checked = $('cAll').checked; }); upd(); };
       $('cPaid').onclick = async () => {
-        const ids = sel(); const d = await askText(`Zahlung erfolgt für ${ids.length} Posten?\nDatum der Gutschrift auf dem Vereinskonto (TT.MM.JJJJ):`, deDate(st.meta.today), { ok: 'Buchen' }); if (d == null) return;
+        const ids = sel(); const d = await askText(`Zahlung erfolgt für ${ids.length} Posten?`, deDate(st.meta.today), { ok: 'Buchen', label: 'Datum der Gutschrift auf dem Vereinskonto (TT.MM.JJJJ)' }); if (d == null) return;
         const m2 = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(d.trim());
         try { const x = await api('charges/paid', 'POST', { ids, date: m2 ? `${m2[3]}-${m2[2].padStart(2, '0')}-${m2[1].padStart(2, '0')}` : undefined }); toast(`${x.count} Posten als bezahlt gebucht (${euro(x.cents)}).`); finCharges(el, again).catch(fail); } catch (e) { fail(e); }
       };
@@ -2068,10 +2081,10 @@
         <p class="muted s" style="margin-top:0">Jederzeit, getrennt von den Beiträgen: alle offenen Verkaufskonten der Mitglieder in einem Ablauf bis zur SEPA-Datei. Denselben Weg gibt es unter Verkauf › Abrechnung.${f.drinksDue ? ` Üblicher Termin: ${esc(f.drinksDue.split('-').reverse().join('.'))}.` : ''}</p>
         <div class="row" style="justify-content:space-between;align-items:center"><span>Offen auf Verkaufskonten (Mitglieder): <b>${euro(f.drinksOpen || 0)}</b></span><button class="btn" id="rDrinkOnly">Verkauf einziehen …</button></div></div>` : ''}
       <div class="card"><h3>Einzüge</h3>${list.length ? `<table class="tbl kompakt"><tr><th>Termin</th><th>Status</th><th class="r">Lastschriften</th><th class="r">Summe</th><th class="hide-md">Vorabinfo</th><th></th></tr>
-        ${list.map(k => `<tr class="${k.status === 'verworfen' ? 'off' : ''}"><td class="nw"><b>${deDate(k.collection_date)}</b>${k.kind === 'getraenke' ? ' <span class="pill b">Verkauf</span>' : ''}<div class="muted s k-weg">${esc(k.msg_id)}</div></td>
+        ${list.map(k => `<tr class="${k.status === 'verworfen' ? 'off' : ''}"><td class="nw" style="min-width:max-content"><b style="white-space:nowrap">${deDate(k.collection_date)}</b>${k.kind === 'getraenke' ? ' <span class="pill b">Verkauf</span>' : ''}<div class="muted s k-weg">${esc(k.msg_id)}</div></td>
           <td>${pill(k.status === 'gebucht' ? ['g', 'verbucht'] : k.status === 'verworfen' ? ['', 'verworfen'] : ['a', 'erstellt'])}${k.returned ? ` <span class="pill r">${k.returned} zurück</span>` : ''}</td>
           <td class="r k-lbl" data-label="Lastschriften">${k.count}</td><td class="r">${euro(k.cents)}</td><td class="nw k-weg hide-md">${k.prenotified_at ? deTime(k.prenotified_at) : '<span class="muted s">noch nicht</span>'}</td>
-          <td class="r nw">${k.status !== 'verworfen' ? `<button class="btn small" data-kopen="${k.id}">Details</button> <a class="btn small" href="${BASE}collections/${k.id}/xml" download>SEPA-Datei</a>` : ''}</td></tr>`).join('')}</table>` : '<p class="empty">Noch kein Einzug.</p>'}
+          <td class="r nw">${k.status !== 'verworfen' ? `<div class="acts"><button class="btn small" data-kopen="${k.id}">Details</button> <a class="btn small" href="${BASE}collections/${k.id}/xml" download>SEPA-Datei</a></div>` : ''}</td></tr>`).join('')}</table>` : '<p class="empty">Noch kein Einzug.</p>'}
         <p class="muted s" style="margin-bottom:0">Die SEPA-Datei (pain.008.001.08) im Online-Banking unter „Sammellastschrift / SEPA-Datei hochladen“ einreichen. Kam nach 1–2 Wochen nichts zurück: „Zahlung erfolgt“ buchen – im Einzug oder unter „Offene Posten → Im Einzug“.</p></div>`;
     $('kPrev').onclick = async () => {
       try {
@@ -2079,8 +2092,8 @@
         const skip = new Set();
         $('kOut').innerHTML = `${!p.ready ? '<div class="banner r"><span>Gläubiger-ID oder Vereinskonto fehlen (Beiträge & Zahlungen › Einstellungen › Lastschrift).</span></div>' : ''}${!p.bankDay ? '<div class="banner r"><span>Dieser Tag ist kein Bankarbeitstag.</span></div>' : ''}
           ${p.tooEarly ? `<div class="banner a"><span>Zu früh: frühester Termin ist der ${deDate(p.earliest)}.</span></div>` : ''}
-          ${p.problems.length ? `<div class="banner a"><span>${p.problems.length} Zahler bleiben offen: ${esc(p.problems.map(x => `${x.name} (${x.reason})`).join(', '))}</span></div>` : ''}
-          ${p.zero && p.zero.length ? `<div class="banner g"><span>${p.zero.length} Zahler: Forderungen und Gutschriften gleichen sich aus (${esc(p.zero.map(x => x.name).join(', '))}) – werden mit dem Einzug als verrechnet gebucht.</span></div>` : ''}
+          ${p.problems.length ? `<div class="banner a"><span>${esc(GK.T(p.problems.length === 1 ? '1 Zahler bleibt offen:' : '{0} Zahler bleiben offen:', [p.problems.length]))} ${esc(p.problems.map(x => `${GK.lastFirst(x.name)} (${x.reason})`).join(', '))}</span></div>` : ''}
+          ${p.zero && p.zero.length ? `<div class="banner g"><span>${p.zero.length} Zahler: Forderungen und Gutschriften gleichen sich aus (${esc(p.zero.map(x => GK.lastFirst(x.name)).join(' · '))}) – werden mit dem Einzug als verrechnet gebucht.</span></div>` : ''}
           ${p.later ? `<div class="banner a"><span>${laterText(p.later)}</span></div>` : ''}${p.bicMissing ? `<div class="banner g"><span>${BIC_HINT}</span></div>` : ''}
           ${p.other.length ? `<div class="banner g"><span>${p.other.length} Zahler mit Rechnung/bar (${euro(p.other.reduce((s, x) => s + x.cents, 0))}) – unter „Rechnungen & Mahnungen“ verschicken.</span></div>` : ''}
           ${p.ok.length ? `<div class="scroll" style="margin-top:12px"><table class="tbl kompakt"><tr><th>Zahler</th><th>Konto</th><th>Mandat</th><th>Art</th><th>Posten</th><th class="r">Betrag</th></tr>
@@ -2157,11 +2170,12 @@
   async function collectionDetail(id, again, fresh) {
     await loadMeta();
     const k = await api('collections/' + id);
-    const open = k.status === 'erstellt';
+    const open = k.status === 'erstellt', vorab = open && !k.prenotified_at && k.rows.some(r => r.email);   // vorab: die Vorabinformation ist der nächste Schritt – der grüne Knopf zeigt immer auf den nächsten
+    const kommt = k.collection_date > st.meta.today;
     dialog(`<h2>${k.kind === 'getraenke' ? 'Verkaufs-Einzug' : 'Einzug'} zum ${deDate(k.collection_date)}</h2>
       ${fresh ? `<div class="banner g"><span>Einzug erstellt${k.kind === 'getraenke' ? ', die Verkaufskonten sind abgerechnet' : ''}. Jetzt <b>1.</b> die Vorabinformation verschicken, <b>2.</b> die SEPA-Datei herunterladen und im Online-Banking hochladen. Kam nach 1–2 Wochen nichts zurück: „Zahlung erfolgt“.</span></div>` : ''}
       <div class="row" style="gap:6px;margin:-4px 0 12px">${pill(k.status === 'gebucht' ? ['g', 'verbucht'] : k.status === 'verworfen' ? ['', 'verworfen'] : ['a', 'erstellt'])}<span class="pill">${k.count} Lastschriften · ${euro(k.cents)}</span>${k.prenotified_at ? `<span class="pill g">Vorabinfo ${deTime(k.prenotified_at)}</span>` : '<span class="pill a">Vorabinfo fehlt</span>'}</div>
-      <div class="toolbar"><a class="btn primary" href="${BASE}collections/${id}/xml" download>SEPA-Datei herunterladen</a><button class="btn" id="kMail">Vorabinformation per E-Mail</button>${k.rows.some(r => r.email) ? '<button class="btn" id="kPrev" type="button">Vorschau der Vorabinformation</button>' : ''}<a class="btn" href="${BASE}collections/${id}/letters.pdf" target="_blank">Briefe für Mitglieder ohne E-Mail</a>
+      <div class="toolbar"><button class="btn${vorab ? ' primary' : ''}" id="kMail">Vorabinformation per E-Mail</button><a class="btn${open && !vorab ? ' primary' : ''}" href="${BASE}collections/${id}/xml" download>SEPA-Datei herunterladen</a>${k.rows.some(r => r.email) ? '<button class="btn" id="kPrev" type="button">Vorschau der Vorabinformation</button>' : ''}<a class="btn" href="${BASE}collections/${id}/letters.pdf" target="_blank">Briefe für Mitglieder ohne E-Mail</a>
         ${open ? '<button class="btn" id="kBooked">Zahlung erfolgt (alle ohne Rücklastschrift)</button><button class="btn danger" id="kDel">Verwerfen</button>' : ''}</div>
       ${open ? '<p class="muted s" style="margin:0 0 10px">Erst buchen, wenn keine Rücklastschrift mehr kommt (meist nach 1–2 Wochen). Rückläufer vorher unten beim Zahler erfassen. Einzelne Posten lassen sich auch unter „Offene Posten → Im Einzug“ buchen.</p>' : ''}
       <div class="scroll" style="max-height:56vh"><table class="tbl kompakt k-name-voll"><tr><th>Zahler</th><th>E-Mail</th><th>Posten</th><th class="r">Betrag</th><th></th></tr>
@@ -2176,9 +2190,9 @@
     $('kMail').onclick = () => confirmIn(`Vorabinformation an ${k.rows.filter(r => r.email).length} Zahler schicken?`, `Jede/r bekommt Betrag, Termin, Mandatsreferenz und Gläubiger-ID.${k.rows.some(r => !r.email) ? ` ${k.rows.filter(r => !r.email).length} ohne E-Mail – für sie gibt es die Briefe als PDF.` : ''}`, 'Senden', async () => {
       try { const r = await api(`collections/${id}/prenotify`, 'POST', {}); versandFenster('Vorabinformation', r.job, r.missing.length ? GK.T('{0} ohne E-Mail – für sie gibt es die Briefe als PDF.', [r.missing.length]) : '', back); } catch (e) { if (e.status === 409 && e.job) versandFenster('Vorabinformation', e.job, '', back); else fail(e); }
     }, back, { safe: true });
-    if ($('kBooked')) $('kBooked').onclick = () => confirmIn('Zahlung erfolgt?', 'Alle Lastschriften dieses Einzugs ohne Rücklastschrift werden als bezahlt gebucht.', 'Buchen', async () => {
+    if ($('kBooked')) $('kBooked').onclick = () => confirmIn('Zahlung erfolgt?', `${GK.T('Alle noch nicht gebuchten Lastschriften dieses Einzugs (insgesamt {0} über {1}) werden als bezahlt gebucht. Das lässt sich danach nicht mehr im Ganzen zurücknehmen, nur noch als Rücklastschrift je Zahler.', [k.count, euro(k.cents)])}${kommt ? `\n\n${GK.T('Achtung: Der Einzugstag ist erst am {0}. Bitte erst buchen, wenn das Geld auf dem Vereinskonto ist.', [deDate(k.collection_date)])}` : ''}`, kommt ? 'Trotzdem buchen' : 'Buchen', async () => {
       try { await api(`collections/${id}/booked`, 'POST', { date: val('kbD') || undefined }); toast('Verbucht.'); back(); } catch (e) { fail(e); }
-    }, back, { safe: true, html: `<label class="f">Datum der Gutschrift auf dem Vereinskonto<input id="kbD" type="date" value="${esc(st.meta.today)}"></label>` });
+    }, back, { safe: !kommt, html: `<label class="f">Datum der Gutschrift auf dem Vereinskonto<input id="kbD" type="date" value="${esc(st.meta.today)}"></label>` });
     if ($('kDel')) $('kDel').onclick = () => {
       const runs = k.runs.filter(r => r.undo), drinks = runs.some(r => r.kind === 'getraenke');
       dialog(`<h2>Einzug verwerfen?</h2><p class="muted" style="margin-top:0">Nur, wenn die SEPA-Datei <b>nicht</b> bei der Bank eingereicht wurde. Alle Posten werden wieder offen.</p>
@@ -2337,7 +2351,7 @@
       try { await api('fees/order', 'PUT', { ids }); again(); } catch (e) { fail(e); } }); });
     el.querySelectorAll('[data-fe]').forEach(b => { b.onclick = () => feeEdit(m.fees.find(f => f.id === +b.dataset.fe), again); });
     const deptEdit = d => {
-      dialog(`<h2>${d ? 'Abteilung bearbeiten' : 'Neue Abteilung'}</h2><div class="mv-grid" style="--c:2"><label class="f">Name<input id="dnN" value="${esc(d ? d.name : '')}"></label><label class="f">Fachverband (optional)<input id="dnF" value="${esc(d ? d.federation || '' : '')}" placeholder="z. B. Hessischer Tennis-Verband"></label>
+      dialog(`<h2>${d ? 'Abteilung bearbeiten' : 'Neue Abteilung'}</h2><div class="mv-grid" style="--c:2"><label class="f">Name<input id="dnN" value="${esc(d ? d.name : '')}"></label><label class="f">Fachverband (optional)<input id="dnF" value="${esc(d ? d.federation || '' : '')}" placeholder="z. B. Landes-Tennisverband"></label>
         <label class="f">Reihenfolge<input id="dnS" value="${d ? d.sort : 0}" inputmode="numeric"></label>${d ? `<label class="chk" style="align-self:end;height:40px"><input type="checkbox" id="dnA" ${d.active ? 'checked' : ''}> Aktiv (zur Auswahl angeboten)</label>` : ''}</div>
         ${d && d.members === 0 ? '<div class="row" style="margin-top:12px"><button class="btn danger" id="dnDel">Abteilung löschen …</button></div>' : ''}
         <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="dnOk">Speichern</button></div>`);
@@ -2721,7 +2735,7 @@
       const f = await pickFile('.png,.jpg,.jpeg,image/png,image/jpeg'); if (!f) return;
       try { done(await upload('stamp', f), 'Stempel gespeichert.'); } catch (e) { fail(e); }
     };
-    if ($('eStampDel')) $('eStampDel').onclick = async () => { if (!await ask('Vereinsstempel entfernen?\nOhne Stempel lassen sich keine Bescheinigungen unterschreiben.', { ok: 'Entfernen' })) return; try { done(await api('stamp', 'DELETE'), 'Stempel entfernt.'); } catch (e) { fail(e); } };
+    if ($('eStampDel')) $('eStampDel').onclick = async () => { if (!await ask('Vereinsstempel entfernen?\n\nOhne Stempel lassen sich keine Bescheinigungen unterschreiben.', { ok: 'Entfernen' })) return; try { done(await api('stamp', 'DELETE'), 'Stempel entfernt.'); } catch (e) { fail(e); } };
   }
   async function appDataCard(el) {
     await loadMeta();
@@ -2779,6 +2793,8 @@
   // Suche (Strg/⌘ K): Aktionen, Karten und Einstellungen der Mitglieder
   if (GK.registerSearch) GK.registerSearch([
     { label: 'Neues Mitglied anlegen', page: 'mitglieder', btn: '+ Neues Mitglied', kind: 'aktion', words: 'Mitglied aufnehmen Neuaufnahme' },
+    { label: 'Bankverbindung eines Mitglieds ändern', page: 'mitglieder', perm: '!mitglieder', kind: 'aktion', words: 'Bankverbindung IBAN Konto Mandat ändern Lastschrift' },
+    { label: 'Mitglied austreten lassen oder löschen', page: 'mitglieder', kind: 'aktion', words: 'Mitglied löschen entfernen Austritt Kündigung kündigen' },
     { label: 'Mitglieder importieren', page: 'mitglieder', btn: 'Import', perm: '!mitglieder', kind: 'aktion', words: 'Import S-Verein WISO verein.cloud CSV Excel übernehmen' },
     { label: 'Mitgliederliste als Excel', page: 'mitglieder', btn: 'Excel', perm: '!mitglieder', kind: 'aktion', words: 'Export Liste Excel' },
     { label: 'Dokumente aller Mitglieder als ZIP', page: 'mitglieder', btn: 'Dokumente (ZIP)', perm: 'mitglieder_dokumente', kind: 'aktion', words: 'Export Dokumente ZIP herunterladen Beitrittserklärung Mandat Ablage' },

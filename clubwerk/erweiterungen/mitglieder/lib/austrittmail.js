@@ -94,7 +94,7 @@ function register(sh) {
     const id = int(req.params.id), b = req.body || {};
     const p = personRow(id); if (!p) return bad(res, 'Mitglied nicht gefunden.', 404);
     if (req.mvScope && !sh.inScope(id, req.mvScope)) return bad(res, 'Nur Mitglieder deiner Abteilung(en).', 403);
-    const names = [fullName(p), ...(Array.isArray(b.with) ? b.with.map(int).map(personRow).filter(Boolean).map(fullName) : [])];
+    const names = [fullName(p), ...(Array.isArray(b.with) ? b.with.map(int).filter(x => !req.mvScope || sh.inScope(x, req.mvScope)).map(personRow).filter(Boolean).map(fullName) : [])];
     res.json({ ...state(id), ...build(p, { exit_date: b.exit_date, notice_date: b.notice_date, names }) });
   });
   const view = () => ({ ...tpl(), def: defTpl(), placeholders: PH.map(k => `{${k}}`), mailReady: C.mail.ready() });

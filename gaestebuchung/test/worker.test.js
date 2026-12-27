@@ -203,3 +203,35 @@ test('Turnstile: ohne, mit falschem oder schon benutztem Token und bei Ausfall k
   assert.match(seite.headers.get('content-security-policy'), /script-src[^;]*https:\/\/challenges\.cloudflare\.com/);
   assert.match(await seite.text(), /data-turnstile="1x00000000000000000000AA"/);
 });
+
+test('Bezahlen ohne Freigabe bei PayPal verlängert die Reservierung nicht', async () => {
+  await sync({ frei: [{ platz: 1, datum: D2, zeiten: [['14:00', '15:00', ab(D2, '14:00')]] }] });
+  env.DB._db.exec('DELETE FROM bremse');
+  const [, r] = await jrufe('/api/v1/reservieren', gast({ datum: D2, beginn: '14:00', email: 'h1@example.com', weg: 'sdk' }));
+  try {
+    versatz = 9 * 60000; const zahlen = () => jrufe('/api/v1/bezahlen', { ref: r.ref, t: r.t, order_id: r.order_id });
+    // zwei zugleich: die zweite liest die Frist, die die erste gerade verlängert hat
+    const h = mock.anhalten('seite', /\/capture$/), eins = zahlen(); await h.erreicht;
+    assert.equal((await zahlen())[1].status, 'fehler'); h.los(); assert.equal((await eins)[1].status, 'fehler'); await zahlen();
+    versatz = 11 * 60000; await sync({ frei: [{ platz: 1, datum: D2, zeiten: [['14:00', '15:00', ab(D2, '14:00')]] }] }); const [s2, b] = await jrufe('/api/v1/reservieren', gast({ datum: D2, beginn: '14:00', email: 'h2@example.com' })); assert.equal(s2, 200, JSON.stringify(b));
+  } finally { versatz = 0; }
+});
+
+test('Verspätete Antwort auf „Bezahlen“ überschreibt eine Erstattung nicht', async () => {
+  await sync({ frei: [{ platz: 1, datum: D2, zeiten: [['16:00', '17:00', ab(D2, '16:00')]] }] });
+  env.DB._db.exec('DELETE FROM bremse');
+  const [, r] = await jrufe('/api/v1/reservieren', gast({ datum: D2, beginn: '16:00', email: 'v1@example.com', weg: 'sdk' })); mock.freigeben(r.order_id);
+  const h = mock.anhalten('seite', /\/capture$/), zahlen = () => jrufe('/api/v1/bezahlen', { ref: r.ref, t: r.t, order_id: r.order_id });
+  const spaet = zahlen(); await h.erreicht;
+  assert.equal((await zahlen())[1].status, 'bezahlt');
+  const fd = new FormData(); fd.set('t', r.t); await rufe(`/buchung/${r.ref}/storno`, { method: 'POST', body: fd });
+  h.los(); assert.equal((await spaet)[1].status, 'erstattet');
+  assert.equal(env.DB._db.prepare('SELECT status FROM buchung WHERE ref = ?').get(r.ref).status, 'erstattet');
+});
+
+test('Bremse zählt auch gleichzeitige Anfragen einer Adresse', async () => {
+  env.DB._db.exec('DELETE FROM bremse');
+  const st = await Promise.all(Array.from({ length: 30 }, () => jrufe('/api/v1/reservieren', gast({ turnstile: 'erfunden' })).then(x => x[0])));
+  assert.equal(st.filter(x => x === 429).length, 22, String(st));
+  env.DB._db.exec('DELETE FROM bremse');
+});

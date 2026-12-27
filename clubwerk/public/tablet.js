@@ -40,7 +40,7 @@
       clearTimeout(showGate.t); showGate.t = setTimeout(() => { gateShown = false; load(); }, 30000);
     } else {
       $('gateTitle').textContent = 'Seite gesperrt';
-      $('gateText').innerHTML = 'Bitte das Passwort des Vereins eingeben. Dieses Gerät bleibt danach freigeschaltet.';
+      $('gateText').innerHTML = 'Bitte das Tablet-Passwort des Vereins eingeben. Dieses Gerät bleibt danach freigeschaltet.';
     }
     if (gateShown) return;
     gateShown = true;
@@ -330,7 +330,7 @@
       try { const r = await api('api/tablet/unlock', { guestId: g.id, pin }); closeDialog(); open(r); return true; }
       catch (e) { check.lastError = e.message; return false; }
     };
-    pinDialog(g.name, 'Bitte deine PIN eingeben', check, { max: 8 });
+    pinDialog(g.memberId ? lastFirst(g.name, g.kind) : g.name, 'Bitte deine PIN eingeben', check, { max: 8 });
   }
 
   /* Namen auf die Veranstaltungsliste setzen: Mitglied suchen oder frei eintragen */
@@ -406,7 +406,7 @@
       $('perr').textContent = err;
     };
     draw();
-    $('overlay').classList.remove('hidden');
+    $('overlay').classList.remove('hidden'); pinWeg();
     $('dialog').onclick = async e => {
       const k = e.target.closest('[data-k]'); if (!k) return;
       const key = k.dataset.k;
@@ -424,6 +424,9 @@
       draw();
     };
   }
+  /* PIN-Fenster vor der Anmeldung: weggegangen, ohne etwas einzugeben → schließt nach derselben Zeit wie die Buchungsseite */
+  let pinT = 0;
+  function pinWeg() { clearTimeout(pinT); if (!session) pinT = setTimeout(() => { if (!session && $('dots')) closeDialog(); }, IDLE_MS); }
   /** Fenster öffnen – setzt immer auch einen Klick-Handler des vorigen Fensters zurück */
   function openDialog(html) { $('dialog').onclick = null; $('dialog').innerHTML = html; $('overlay').classList.remove('hidden'); }
   function closeDialog() { $('overlay').classList.add('hidden'); $('dialog').onclick = null; $('dialog').innerHTML = ''; }
@@ -432,9 +435,13 @@
     if (!m.hasPin) {
       try {
         const r = await api('api/tablet/unlock', { memberId: m.id });
+        if (r.ohnePin) { chooseMember({ ...m, hasPin: true, offen: true }); return; }
         openBooking({ token: r.token, member: r.member, balance: r.balance, eventOpen: r.eventOpen_cents, private: r.private, mode: person(r.member.kind) ? 'mitglied' : r.member.kind });
         if (person(r.member.kind)) askFirstPin();   // PIN ist eine Zentralfunktion – beim ersten Mal festlegen lassen
-      } catch (e) { toast(e.message, true); }
+      } catch (e) {
+        if (e.status === 401 && !e.gate) { chooseMember({ ...m, hasPin: true }); return; }   // PIN eben erst in der App festgelegt, die Liste hier ist noch vom alten Stand
+        toast(e.message, true);
+      }
       return;
     }
     const check = async pin => {
@@ -451,9 +458,12 @@
         const r = await api('api/tablet/unlock', { memberId: m.id });
         closeDialog();
         openBooking({ token: r.token, member: r.member, private: false, ohnePin: true, mode: 'mitglied' });
-      } catch (e) { closeDialog(); toast(e.message, true); }
+      } catch (e) {
+        if (e.status === 401 && !e.gate) { chooseMember({ ...m, offen: false }); return; }   // Schalter inzwischen aus: nur noch mit PIN
+        closeDialog(); toast(e.message, true);
+      }
     } : null;
-    pinDialog(m.name, m.offen ? 'PIN eingeben – oder ohne PIN buchen' : 'Bitte deine PIN eingeben', check, { max: 8, ohne });
+    pinDialog(lastFirst(m.name, m.kind), m.offen ? 'PIN eingeben – oder ohne PIN buchen' : 'Bitte deine PIN eingeben', check, { max: 8, ohne });
   }
 
   /* ---------- Buchen ---------- */
@@ -569,7 +579,7 @@
       const tw = Math.floor(((W - (cols - 1) * gap) / cols) * 100) / 100 - 0.01;
       flow.classList.remove('xxl', 'xl', 'd1', 'd2', 'd3', 'd4', 'd5', 'packed'); if (dens) flow.classList.add(dens);
       flow.style.setProperty('--tw', tw + 'px');
-      if (!packed) {   // klassisch: jede Kategorie in Lesereihenfolge, so breit wie möglich
+      if (!packed || cols === 1) {   // klassisch: jede Kategorie in Lesereihenfolge, so breit wie möglich (bei nur einer Spalte gibt es nichts zu packen, das Raster ließe dort nur Lücken)
         flow.style.height = '';
         cats.forEach(c => { c.style.left = c.style.top = ''; c.style.setProperty('--span', Math.min(cols, Number(c.dataset.n) || 1)); });
         return;
@@ -768,7 +778,13 @@
     const md = session && session.mode;
     $('bookBtn').textContent = md === 'guest' || md === 'tab' ? 'Anschreiben' : md === 'verein' ? 'Kostenfrei buchen' : md === 'gast' ? 'Bar bezahlt – buchen'
       : md === 'event' ? 'Bar kassiert – buchen' : md === 'mannschaft' ? 'Auf das Mannschaftskonto' : 'Auf mein Konto buchen';
+    $('cbN').textContent = $('cartCount').textContent; $('cbS').textContent = $('cartSum').textContent; $('cbGo').textContent = $('bookBtn').textContent; cartBar();
   }
+  /* Schmale Tablets im Hochformat und Handys: die Auswahl steht unter den Artikeln. Solange ihr Buchen-Knopf nicht im Bild ist, bleiben Summe und Knopf unten fest sichtbar. */
+  let knopfDa = true;
+  const cartBar = () => $('cartBar').classList.toggle('hidden', knopfDa || !session || $('bookBtn').disabled);
+  if (window.IntersectionObserver) new IntersectionObserver(es => { knopfDa = es[es.length - 1].isIntersecting; cartBar(); }, { threshold: .9 }).observe($('bookBtn'));
+  $('cbGo').addEventListener('click', () => $('bookBtn').click());
   $('clearBtn').addEventListener('click', () => { cart = new Map(); customs = []; renderArticles(); renderCart(); bumpIdle(); });
 
   $('cats').addEventListener('click', e => {
@@ -841,7 +857,7 @@
         await api('api/tablet/undo', { token: session.token, bookingIds: ids });
         clearInterval(showDone.iv);
         closeDialog();
-        toast('Buchung zurückgenommen – Auswahl jetzt korrigieren oder „Abbrechen“.');
+        toast('Buchung zurückgenommen – jetzt die Auswahl ändern oder „Zurück zur Übersicht“.');
         if (session.mode === 'guest') load();
         if (session.mode === 'guest' || session.mode === 'tab') loadTab();
         renderArticles(); renderCart(); bumpIdle();
@@ -947,7 +963,7 @@
   function backToStart() {
     if (session) api('api/tablet/logout', { token: session.token }).catch(() => {});
     const filtered = Boolean(letter || evFilter || ($('nameSearch') && $('nameSearch').value));
-    session = null; cart = new Map(); customs = []; bookReqId = null; letter = null; evFilter = ''; $('evSearch').value = '';
+    session = null; cart = new Map(); customs = []; cartBar(); bookReqId = null; letter = null; evFilter = ''; $('evSearch').value = '';
     stopIdle();
     $('booking').classList.add('hidden');
     $('start').classList.remove('hidden');
@@ -957,7 +973,7 @@
     if (filtered) renderStart();   // Filter zurücksetzen sofort zeigen; load() zeichnet nur bei geänderten Daten neu
     load();
   }
-  document.addEventListener('pointerdown', () => { if (session) bumpIdle(); keepAwake(); }, { passive: true });
+  document.addEventListener('pointerdown', () => { if (session) bumpIdle(); else if ($('dots')) pinWeg(); keepAwake(); }, { passive: true });
 
   setInterval(() => { if (!session) load(); }, 60 * 1000);
   /* Der Browser stellt beim Zurückkehren (Reiter „Verkauf“, Zurück-Taste, Neuladen) alte Eingaben wieder her oder füllt sie vor –

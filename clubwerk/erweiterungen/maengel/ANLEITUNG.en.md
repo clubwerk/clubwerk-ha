@@ -39,7 +39,7 @@ In the open report you see the photos (tap for a large view) and the description
 - **Reply to the reporter:** appears in the member app and arrives as a notification on the phone. Everyone who said “Yes, that's it” receives it too.
 - **Internal note:** only visible to users with the “Faults” permission.
 
-“Save” applies everything. “Delete report” removes the report and its photos for good; for finished reports this is not necessary, they disappear by themselves after the set period.
+“Save” applies everything. “Delete report …” removes, after a confirmation, the report and its photos for good; for finished reports this is not necessary, they disappear by themselves after the set period.
 
 > Simply setting a report to “Done” keeps the list tidy and informs the reporter. Only delete nonsense or test reports.
 

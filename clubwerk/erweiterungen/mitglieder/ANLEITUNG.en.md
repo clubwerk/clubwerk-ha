@@ -248,7 +248,7 @@ At the top is the **bank account** (account holder, IBAN with check, BIC, bank),
 
 - Never used means: the next direct debit is a **first-time debit**. For a mandate from the previous system you enter “last used”, then it is a recurring debit.
 - A mandate reference that has been used once cannot be changed any more (the bank knows it). For a new bank account or a newly signed form use **New mandate …**.
-- **Revoke mandate** blocks direct debits from this account; “Undo revocation” takes it back.
+- **Revoke mandate …** blocks direct debits from this account; “Undo revocation” takes it back.
 - A mandate **expires** if it has not been used for 36 months.
 
 For family members and members with a different payer the tab is greyed out: account and mandate belong to the head of family or payer. Without the “Bank details” permission the IBAN is masked.
@@ -440,7 +440,7 @@ The cards are stacked; each has its own “Save”.
 - **Financial year starts on the 1st:** the month your financial year begins (usually January). It applies to cancellations, annual reports (e.g. “received” under Fees & payments) and DATEV and is the same field as under Settings › Bookkeeping. Fee year and financial year may differ, for example fees May to April and financial year January to December.
 - **Notice period (months):** the basis for the earliest leaving date; members leave at the end of the financial year.
 - **Direct debit is required:** new members then need bank details and a SEPA mandate; “invoice” and “cash” can no longer be chosen. Family members and anyone paying via a payer are exempt. Existing members with another payment method appear under “With note”.
-- **Joining and leaving reported by department heads is confirmed by the club admin:** if a department head reports a new member, a leaving or a return, it lands under “Applications” and only counts after confirmation by an admin.
+- **Joining and leaving reported by department heads is confirmed by the club admin:** if a department head reports a new member, a leaving or a return, it lands under “Applications” and only counts after confirmation by an admin. If relatives who do not belong to the department leave too, confirmation is always needed, even if the tick box is off.
 
 #### Membership application & online application
 
@@ -529,7 +529,7 @@ The fee run creates the fees as **open items**: for all members, pro rata from j
 
 - **Bill until:** the reference date (today is suggested).
 - **Payment method only:** all, or only direct debit, invoice or cash.
-- **Also debit sales:** includes the members' open sales accounts (only with the Sales module).
+- **Also debit open sales accounts:** includes the members' open sales accounts (only with the Sales module).
 - **Include unworked work hours in billing:** only with the “Duties & dates” module.
 
 **Preview** shows what would be created: for each payer the positions with type, due date and amount, total and warnings (e.g. missing details). A note names free periods in the joining year together with the day the fee starts; with a reference date in the next fee year you already see these fees in the preview. With the tick boxes you take single positions out. Members with an invalid payment chain (loop) are skipped by the run; the warning names them until they are repaired. **Bill fees** creates the items. After that “Continue to collection” leads to the direct debits; whoever pays by invoice or cash gets their invoice under “Invoices & reminders”.
@@ -596,7 +596,7 @@ All claims and credits of the members with their status. At the top the chips **
 
 ![The “Record payment” window.](bild: seite=mv-posten; klick=[data-f="ueber"]; klick2=[data-cpay]; ziel=dialog)
 
-- **Paid:** records a payment with amount, date and payment method (bank transfer, cash, direct debit, offset). If somebody pays less, it is a **part payment** and the rest stays open.
+- **Paid:** records a payment with amount, date and payment method (bank transfer, cash, direct debit, offset). If somebody pays less, it is a **part payment** and the rest stays open. If you cancel afterwards, only the rest is dropped.
 - **Change:** change text, amount and due date; also **Cancel item …** and the **reminder hold** for this item.
 - **Cancel** (for paid items): with a reason. For a fee you can have the period billed again in the next fee run. Because the club already has the money (bank statement, direct debit, cash or transfer), you choose whether it stays as a credit or was transferred back.
 - **+ Charge** (top right) creates a new item:

@@ -686,7 +686,8 @@ function activate(ctx) {
     // eine oder mehrere Mannschaften (team_ids) in einer Anfrage
     const tids = (Array.isArray(b.team_ids) ? b.team_ids : [b.team_id]).map(int).filter(Boolean).slice(0, 20);
     if (!tids.length || tids.some(tid => !db.prepare('SELECT 1 FROM sp_player WHERE team_id = ? AND member_id = ?').get(tid, me))) return bad(res, 'Du spielst nicht in dieser Mannschaft.', 403);
-    const open = tids.flatMap(tid => db.prepare(`SELECT g.id FROM sp_game g WHERE g.team_id = ? AND g.date >= ? AND g.status = 'geplant' AND g.released = 1 AND NOT EXISTS (SELECT 1 FROM sp_avail a WHERE a.game_id = g.id AND a.member_id = ?)`).all(tid, today(), me));
+    const open = tids.flatMap(tid => db.prepare(`SELECT g.id FROM sp_game g WHERE g.team_id = ? AND g.date >= ? AND g.status = 'geplant' AND g.released = 1 AND NOT EXISTS (SELECT 1 FROM sp_avail a WHERE a.game_id = g.id AND a.member_id = ?)
+      AND NOT EXISTS (SELECT 1 FROM sp_lineup l WHERE l.game_id = g.id AND l.member_id = ? AND l.role = 'spielt')`).all(tid, today(), me, me)   /* schon aufgestellt: nur über „Absage anfragen“ */);
     const ins = db.prepare('INSERT INTO sp_avail(game_id, member_id, state) VALUES (?,?,?)');
     db.transaction(() => open.forEach(g => ins.run(g.id, me, b.state)))();
     res.json({ ok: true, n: open.length });

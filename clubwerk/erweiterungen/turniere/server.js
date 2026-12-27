@@ -480,8 +480,7 @@ CREATE TABLE IF NOT EXISTS tu_honor (                               -- Ehrentafe
     if (!buf.length) throw new Error('Bitte eine Datei wählen.');
     if (buf.length > 3 * 1024 * 1024) throw new Error('Die Datei ist zu groß (höchstens 3 MB).');
     if (/\.xlsx$/i.test(String(b.name || ''))) {
-      const wb = new (ctx.require('exceljs').Workbook)();
-      await wb.xlsx.load(buf);
+      const wb = await ctx.require('./util').excelLaden(buf);
       return wb.worksheets.map(ws => { const rows = []; ws.eachRow({ includeEmpty: false }, r => { rows.push(r.values.slice(1).map(v => (v && typeof v === 'object' ? (v.text || v.result || (v.richText ? v.richText.map(x => x.text).join('') : '')) : v))); }); return { name: ws.name, rows }; });
     }
     const t = buf.toString('utf8').replace(/^\uFEFF/, '');

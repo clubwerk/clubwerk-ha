@@ -85,7 +85,7 @@
       const s0 = tm(b.start), e0 = tm(b.end), h = Math.max(24, y(e0) - y(s0) - 2), n = Math.max(1, Math.floor((h - 12) / 20));
       const names = b.type === 'buchung' && b.who ? [...(b.list || b.who), ...(b.partner_device_name ? [b.partner_device_name] : []), ...(b.solo_label ? [b.solo_label] : [])] : [];
       const head = b.type === 'sperre' ? (b.title || 'gesperrt') : b.label ? b.label.name : b.type === 'serie' ? (b.title || 'Training') : '';
-      let ln = head ? [[head, 'b'], ...names.map(x => [x, ''])] : names.length ? [[names.join(' · '), 'b']] : [['belegt', 'b']];
+      let ln = head ? [[head, 'b'], ...names.map(x => [x, ''])] : names.length ? names.map(x => [x, 'b']) : [['belegt', 'b']];
       if (ln.length < n) ln.push([`${b.start}–${b.end}`, 'tm']);
       else if (ln.length > n) ln = n === 1 ? [[ln.map(x => x[0]).join(' · '), 'b']] : [...ln.slice(0, n - 1), [`+${ln.length - n + 1} weitere`, 'tm']];
       const st = b.label ? `background:${b.label.color};color:${ink(b.label.color)};border-color:transparent;` : '';
@@ -138,9 +138,14 @@
   function pad(title, sub, onDone) {
     GKPin.ask({ show: dlg, close: closeDlg, title: esc(title), sub: esc(sub), auto: true }, async pin => { const r = await onDone(pin); return r === true ? undefined : r || ''; });
   }
-  function unlock(p, title, next) {
-    if (!p.pin) return firstPin(p, title, next);
-    pad(p.name, `Bitte deine PIN eingeben – ${title}`, async pin => {
+  async function unlock(p, title, next) {
+    if (!p.pin) {
+      // erst fragen: Hat das Mitglied seine PIN eben in der App festgelegt, ist die Liste hier noch vom alten Stand
+      try { p.pin = Boolean((await call('unlock', { memberId: p.id })).member.hasPin); }
+      catch (e) { if (e.gate) return closeDlg(); if (e.status !== 401) return toast(e.message, true); p.pin = true; }
+      if (!p.pin) return firstPin(p, title, next);
+    }
+    pad(p.ln || p.name, `Bitte deine PIN eingeben – ${title}`, async pin => {
       try { const r = await call('unlock', { memberId: p.id, pin }); next(r.token, p); return true; }
       catch (e) { if (e.gate) { closeDlg(); return true; } return e.message; }
     });

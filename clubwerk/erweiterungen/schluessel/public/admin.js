@@ -136,7 +136,7 @@
     $('slGo').onclick = async () => {
       const pickedTypes = [...$('slPick').querySelectorAll('[data-t]:checked')].map(b => +b.dataset.t);
       if (!pickedTypes.length) return toast('Bitte mindestens einen Schlüssel wählen.', true);
-      const body = { template_id: +$('slTpl').value, issued_by: $('slBy').value, due: $('slDue').value || undefined, deposit_cents: Math.round((parseFloat(String($('slDep').value).replace(',', '.')) || 0) * 100), how: document.querySelector('[name=slHow]:checked').value };
+      const body = { template_id: +$('slTpl').value, issued_by: $('slBy').value, due: $('slDue').value || undefined, deposit_cents: GK.toCents($('slDep').value), how: document.querySelector('[name=slHow]:checked').value };
       let minor = false;
       if (!$('slExtBox').hidden) { body.person = { first_name: $('slEf').value, last_name: $('slEl').value, contact: $('slEc').value, birth_date: $('slEb').value || undefined }; if (body.person.birth_date) minor = ageOf(body.person.birth_date) < 18; }
       else if (who) { body.member_id = who.id; minor = who.minor; } else return toast('Bitte eine Person wählen.', true);
@@ -193,8 +193,8 @@
       <div class="frm" style="margin-bottom:14px"><label class="f">Zustand<select id="slCo"><option value="ok">in Ordnung</option><option value="beschaedigt">beschädigt</option></select></label>
         <label class="f w2" id="slNoteBox" hidden>Was ist beschädigt?<input id="slNote" maxlength="200"></label>
         ${r.deposit_cents ? `<label class="f">Pfand ${esc(eur(r.deposit_cents))}<select id="slDb"><option value="">noch nicht erstattet</option><option value="zurueck">bar zurückgezahlt</option><option value="einbehalten">einbehalten</option></select></label><label class="f w2" id="slDnBox" hidden>Warum einbehalten?<input id="slDn" maxlength="200"></label>` : ''}</div>
-      ${P.html}<div class="btns"><button class="btn ghost" id="slX">Abbrechen</button><button class="btn primary" id="slOk">Rücknahme bestätigen</button></div>
-      <div class="dz"><button class="btn ghost danger" id="slLost">Verlust melden …</button></div>`, true);
+      ${P.html}<div class="dz"><button class="btn ghost danger" id="slLost">Verlust melden …</button></div>
+      <div class="btns"><button class="btn ghost" id="slX">Abbrechen</button><button class="btn primary" id="slOk">Rücknahme bestätigen</button></div>`, true);
     const ps = P.mount();
     $('slX').onclick = GK.closeDialog; $('slLost').onclick = () => lostDialog(id);
     $('slCo').onchange = () => { $('slNoteBox').hidden = $('slCo').value !== 'beschaedigt'; };
@@ -225,7 +225,7 @@
         const ids = [...$('slLp').querySelectorAll('[data-p]:checked')].map(b => +b.dataset.p); if (!ids.length) return toast('Bitte Stücke wählen.', true);
         if (!ps[0].ok()) return toast('Bitte als annehmende Person unterschreiben.', true);
         GK.busy($('slOk'), async () => {
-          try { const x = await api(`issues/${id}/lost`, 'POST', { piece_ids: ids, date: $('slLd').value, circumstances: $('slLu').value, cost_cents: Math.round((parseFloat(String($('slLc').value).replace(',', '.')) || 0) * 100), cost_state: $('slLs').value, sig_taker: ps[0].png(), ...(ps[1].ok() ? { sig_person: ps[1].png() } : {}) }); doneDialog(x.no, x.protocol); }
+          try { const x = await api(`issues/${id}/lost`, 'POST', { piece_ids: ids, date: $('slLd').value, circumstances: $('slLu').value, cost_cents: GK.toCents($('slLc').value), cost_state: $('slLs').value, sig_taker: ps[0].png(), ...(ps[1].ok() ? { sig_person: ps[1].png() } : {}) }); doneDialog(x.no, x.protocol); }
           catch (e) { fail(e); }
         });
       };
@@ -241,8 +241,8 @@
         <dt>Seit</dt><dd>${r.issued_at ? dt(r.issued_at) : '–'}${r.due ? ` · bis ${dt(r.due)}` : ''}</dd><dt>Pfand</dt><dd>${r.deposit_cents ? `${esc(eur(r.deposit_cents))} (${{ gehalten: 'gehalten', zurueck: 'zurückgezahlt', einbehalten: 'einbehalten' }[r.deposit_state] || ''})` : 'kein Pfand'}</dd>
         <dt>Ausgegeben von</dt><dd translate="no">${esc(r.issued_by || '–')}</dd></dl>
       ${r.protocols.length ? `<div class="card flush" style="margin:0 0 14px"><table class="tbl kompakt"><tr><th>Protokoll</th><th>Art</th><th>Datum</th><th></th></tr>${r.protocols.map(p => `<tr><td><b class="num">${esc(p.no)}</b></td><td>${{ ausgabe: 'Schlüsselausgabe', rueckgabe: 'Rückgabe', verlust: 'Verlust', storno: 'Stornierung' }[p.kind]}${p.status === 'storniert' ? ' (storniert)' : ''}</td><td class="nw">${num(dt(p.at))}</td><td class="r"><a class="btn small" href="${BASE}protocols/${p.id}/pdf" target="_blank" rel="noopener">PDF</a></td></tr>`).join('')}</table></div>` : ''}
-      <div class="btns">${r.status === 'ausgegeben' ? act('slRet', 'Rücknahme', 'btn primary') : ''}${r.status === 'ausgegeben' && !r.legacy ? act('slRemind', 'Erinnerung schicken') + act('slRemPrev', 'Vorschau') : ''}${r.legacy ? act('slCatch', 'Protokoll nachholen', 'btn primary') : ''}${r.status === 'wartet' ? act('slCode', 'Neuen Code erzeugen', 'btn primary') : ''}<button class="btn" id="slC">Schließen</button></div>
-      ${r.status === 'ausgegeben' && !r.legacy ? `<div class="dz">${act('slCancel', 'Ausgabe stornieren …', 'btn ghost danger')}</div>` : ''}${r.status === 'wartet' ? `<div class="dz">${act('slDrop', 'Übergabe verwerfen', 'btn ghost danger')}</div>` : ''}`);
+      ${r.status === 'ausgegeben' && !r.legacy ? `<div class="dz">${act('slCancel', 'Ausgabe stornieren …', 'btn ghost danger')}</div>` : ''}${r.status === 'wartet' ? `<div class="dz">${act('slDrop', 'Übergabe verwerfen', 'btn ghost danger')}</div>` : ''}
+      <div class="btns">${r.status === 'ausgegeben' ? act('slRet', 'Rücknahme', 'btn primary') : ''}${r.status === 'ausgegeben' && !r.legacy ? act('slRemind', 'Erinnerung schicken') + act('slRemPrev', 'Vorschau') : ''}${r.legacy ? act('slCatch', 'Protokoll nachholen', `btn${r.status === 'ausgegeben' ? '' : ' primary'}`) : ''}${r.status === 'wartet' ? act('slCode', 'Neuen Code erzeugen', 'btn primary') : ''}<button class="btn ghost" id="slC">Schließen</button></div>`);
     $('slC').onclick = GK.closeDialog;
     const x = (k, fn) => { if ($(k)) $(k).onclick = fn; };
     x('slRet', () => returnDialog(id));
@@ -307,10 +307,10 @@
           <td><span class="pill ${p.status === 'vorraetig' ? 'g' : p.status === 'verloren' ? 'r' : p.status === 'gesperrt' ? 'a' : ''}">${{ vorraetig: 'vorrätig', reserviert: 'reserviert', ausgegeben: 'ausgegeben', verloren: 'verloren', gesperrt: 'gesperrt', ausgemustert: 'ausgemustert' }[p.status]}</span></td>
           <td class="r">${['vorraetig', 'gesperrt', 'ausgemustert', 'verloren'].includes(p.status) ? `<select data-ps="${p.id}" aria-label="Status ändern"><option value="">ändern …</option>${['vorraetig', 'gesperrt', 'ausgemustert'].filter(s => s !== p.status).map(s => `<option value="${s}">${{ vorraetig: 'vorrätig', gesperrt: 'gesperrt (in fremdem System)', ausgemustert: 'ausmustern' }[s]}</option>`).join('')}</select>` : ''}</td></tr>`).join('')}</table></div>
         <div class="row" style="align-items:flex-end"><label class="f" style="flex:0 1 160px">Stück ergänzen<input id="stAdd" inputmode="numeric" placeholder="Anzahl"></label><button class="btn" id="stAddGo">Ergänzen</button></div>` : ''}
-      <div class="btns"><button class="btn ghost" id="stX">Abbrechen</button><button class="btn primary" id="stOk">Speichern</button></div>
-      ${t ? '<div class="dz"><button class="btn ghost danger" id="stDel">Sorte löschen …</button></div>' : ''}`, true);
+      ${t ? '<div class="dz"><button class="btn ghost danger" id="stDel">Sorte löschen …</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="stX">Abbrechen</button><button class="btn primary" id="stOk">Speichern</button></div>`, true);
     $('stX').onclick = GK.closeDialog;
-    const body = () => ({ ident: $('stId').value, name: $('stNm').value, kind: $('stKd').value, opens: $('stOp').value, deposit_cents: Math.round((parseFloat(String($('stDp').value).replace(',', '.')) || 0) * 100), note: $('stNo').value, sensitive: $('stSe').checked, ...(t ? {} : { count: parseInt($('stCt').value, 10) || 1 }) });
+    const body = () => ({ ident: $('stId').value, name: $('stNm').value, kind: $('stKd').value, opens: $('stOp').value, deposit_cents: GK.toCents($('stDp').value), note: $('stNo').value, sensitive: $('stSe').checked, ...(t ? {} : { count: parseInt($('stCt').value, 10) || 1 }) });
     $('stOk').onclick = () => GK.busy($('stOk'), async () => { try { await (t ? api('types/' + t.id, 'PUT', body()) : api('types', 'POST', body())); GK.closeDialog(); toast('Gespeichert.'); showStock(el); } catch (e) { fail(e); } });
     if (t) {
       $('dialog').querySelectorAll('[data-ps]').forEach(s => { s.onchange = async () => { if (!s.value) return; try { await api('pieces/' + s.dataset.ps, 'PUT', { status: s.value }); typeDialog(t, el); showStock(el); } catch (e) { fail(e); } }; });
@@ -349,7 +349,7 @@
     el.querySelectorAll('[data-te]').forEach(b => { b.onclick = () => tplDialog(tp.list.find(t => t.id === +b.dataset.te), el); });
     $('slTplNew').onclick = () => tplDialog(null, el);
     $('seSave').onclick = () => GK.busy($('seSave'), async () => {
-      try { await api('settings', 'PUT', { max_cost_cents: Math.round((parseFloat(String($('seMax').value).replace(',', '.')) || 0) * 100), keep_ohnepfand: $('seK1').value, keep_mitpfand: $('seK2').value, mail_on: $('seMail').checked, cc: $('seCc').value }); toast('Gespeichert.'); showSettings(el); }
+      try { await api('settings', 'PUT', { max_cost_cents: GK.toCents($('seMax').value), keep_ohnepfand: $('seK1').value, keep_mitpfand: $('seK2').value, mail_on: $('seMail').checked, cc: $('seCc').value }); toast('Gespeichert.'); showSettings(el); }
       catch (e) { fail(e); }
     });
     if (GK.funcBox) GK.funcBox($('slFunc'), 'schluessel', 'Schlüssel', () => showSettings(el));
@@ -358,7 +358,8 @@
     GK.dialog(`<h2>${t ? 'Vorlage bearbeiten' : 'Neue Vorlage'}</h2><label class="f">Name<input id="tpNm" maxlength="60" value="${esc(t ? t.name : '')}" placeholder="z. B. Trainer"></label>
       <label class="f" style="margin-top:12px">Text der Bedingungen<textarea id="tpTx" style="min-height:220px" maxlength="6000">${esc(t ? t.text : '')}</textarea></label>
       <p class="muted s">Platzhalter: {Verein}, {Höchstbetrag}, {Frist}. Keine Rechtsberatung – den Text bitte mit dem Vorstand abstimmen.</p>
-      <div class="btns"><button class="btn ghost" id="tpX">Abbrechen</button><button class="btn primary" id="tpOk">Speichern</button></div>${t ? '<div class="dz"><button class="btn ghost danger" id="tpDel">Vorlage löschen …</button></div>' : ''}`, true);
+      ${t ? '<div class="dz"><button class="btn ghost danger" id="tpDel">Vorlage löschen …</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="tpX">Abbrechen</button><button class="btn primary" id="tpOk">Speichern</button></div>`, true);
     $('tpX').onclick = GK.closeDialog;
     $('tpOk').onclick = () => GK.busy($('tpOk'), async () => { try { const b = { name: $('tpNm').value, text: $('tpTx').value }; await (t ? api('templates/' + t.id, 'PUT', b) : api('templates', 'POST', b)); GK.closeDialog(); toast('Gespeichert.'); showSettings(el); } catch (e) { fail(e); } });
     if (t) $('tpDel').onclick = async () => { if (!await GK.ask(`Vorlage „${t.name}“ löschen?`)) return; try { await api('templates/' + t.id, 'DELETE'); GK.closeDialog(); showSettings(el); } catch (e) { fail(e); } };

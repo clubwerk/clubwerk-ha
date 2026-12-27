@@ -214,6 +214,8 @@ Die Zeile eines Termins zeigt statt der Helfer die Zahl der **Zusagen** (mit Per
 - **Einladen …** öffnet das Fenster „Einladen“ (siehe oben).
 - **Ohne Antwort erinnern** öffnet das Fenster „Erinnern“, ähnlich wie „Einladen“: Oben stehen die Zahlen (wie viele eine Benachrichtigung per Push bekommen, wie viele eine E-Mail, wie viele weder noch). Darunter wählt ihr **Standardtext senden**, **Vor dem Versenden anpassen** (Betreff und Text ändern; Clubwerk merkt sich den zuletzt verwendeten Text je Termin, **Standardtext wiederherstellen** setzt ihn zurück) oder **Nur Push**. **Vorschau** zeigt die E-Mail im Mail-Rahmen, ohne etwas zu senden. Erst **Erinnern** verschickt: Push an alle Eingeladenen ohne Antwort mit App und die Erinnerungs-Mail mit den Knöpfen „Ich komme“ und „Ich komme nicht“ an alle mit E-Mail-Adresse (der Link aus der Einladung gilt weiter); der Fortschritt steht im Fenster. Am Tag der Antwortfrist erinnert Clubwerk noch einmal von selbst auf demselben Weg, mit dem zuletzt gespeicherten Text. Der Knopf ist grau, wenn alle geantwortet haben oder der Termin deaktiviert ist.
 
+> Wer mit mehreren Personen oder einem Mitbringsel zugesagt hat und dann absagt, wird vorher gefragt: Personenzahl und Mitbringsel sind danach frei.
+
 > Mitglieder sehen in der App nur die Zahl der Zusagen (wenn eingeschaltet) und was schon mitgebracht wird, nie Namen. Absagen sieht nur die Verwaltung.
 
 #### Vereinskalender: Termin, Einsatz oder Dienstplan

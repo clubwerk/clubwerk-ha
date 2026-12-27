@@ -257,9 +257,7 @@ async function parseUpload(buf, filename) {
   if (!buf || !buf.length) throw new Error('Keine Datei empfangen.');
   if (buf.length > MAX_IMPORT) throw new Error('Die Datei ist zu groß (max. 8 MB).');
   if (buf[0] === 0x50 && buf[1] === 0x4b) {   // ZIP → Excel
-    const ExcelJS = require('exceljs');
-    const wb = new ExcelJS.Workbook();
-    try { await wb.xlsx.load(buf); } catch (e) { throw new Error('Die Excel-Datei lässt sich nicht lesen.'); }
+    const wb = await require('./util').excelLaden(buf);
     const info = wb.getWorksheet('Info'), ws = wb.getWorksheet('Texte') || wb.worksheets.find(w => w.name !== 'Info');
     if (!ws) throw new Error('In der Excel-Datei fehlt das Blatt „Texte“.');
     const cell = (r) => { const v = info ? info.getCell('B' + r).value : ''; return v && typeof v === 'object' ? (v.text || (v.richText ? v.richText.map(x => x.text).join('') : '')) : String(v == null ? '' : v); };

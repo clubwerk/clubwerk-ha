@@ -90,7 +90,7 @@ If the last automatic sending of the monthly report went wrong, a red bar at the
 
 ![The “Staff” tab: name, activity, PIN, hourly rate and status.](bild: seite=zeit-personal)
 
-Here you decide who may clock in at the tablet. The hourly rate is visible only here and in the hours overview, never at the tablet. The list has the columns **Name** (surname, first name), **Activity**, **PIN** (only marks that a PIN is set; the PIN itself is never shown), **Hourly rate** and **Status** (active or inactive). Inactive rows are grey.
+Here you decide who may clock in at the tablet. The hourly rate is visible only here and in the hours overview, never at the tablet. The list has the columns **Name** (surname, first name), **Activity**, **Hourly rate** and **Status** (active or inactive). Inactive rows are grey. Everyone has a PIN; it is never shown.
 
 #### “+ Person” and “Edit”
 

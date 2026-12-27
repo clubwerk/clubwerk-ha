@@ -144,8 +144,8 @@
         <label class="f" style="flex:1 1 200px" id="trRL">Hat aufgegeben<select id="trR"><option value="a" translate="no">${esc(m.a)}</option><option value="b" translate="no" ${m.retired !== 'a' ? 'selected' : ''}>${esc(m.b)}</option></select></label></div>
       <div class="tl-sets" id="trS"><span></span><span class="h" translate="no">${esc(String(m.a).split(/[,/]/)[0])}</span><span></span><span class="h" translate="no">${esc(String(m.b).split(/[,/]/)[0])}</span>
         ${['Satz 1', 'Satz 2', third].map((l, i) => `<b>${esc(l)}</b><input inputmode="numeric" id="trA${i}" value="${m.sets[i] ? m.sets[i][0] : ''}" aria-label="${esc(l)}: ${esc(m.a)}"><span class="c">:</span><input inputmode="numeric" id="trB${i}" value="${m.sets[i] ? m.sets[i][1] : ''}" aria-label="${esc(l)}: ${esc(m.b)}">`).join('')}</div>
-      <div class="btns"><button class="btn ghost" id="trX">Abbrechen</button><button class="btn primary" id="trOk">Speichern</button></div>
-      ${m.done ? '<div class="btns" style="margin-top:8px;border-top:1px solid var(--line);padding-top:12px"><button class="btn danger" id="trDel">Ergebnis löschen</button></div>' : ''}`, true);
+      ${m.done ? '<div class="dz"><button class="btn ghost danger" id="trDel">Ergebnis löschen …</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="trX">Abbrechen</button><button class="btn primary" id="trOk">Speichern</button></div>`, true);
     const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
     const sync = () => { const k = $('trK').value; show('trWL', k === 'wo'); show('trRL', k === 'aufgabe'); show('trS', k !== 'wo'); };
     sync(); $('trK').onchange = sync;

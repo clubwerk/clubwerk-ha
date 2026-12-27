@@ -42,11 +42,12 @@
   /** PIN wie bei den Getränken (ohne PIN: direkt) */
   function unlock(p, title, next) {
     const go = async pin => {
-      try { const r = await call('unlock', { memberId: p.id, pin }); next(r.token); }
-      catch (e) { if (e.gate) return closeDlg(); if ($('perr')) return e.message; toast(e.message, true); }
+      try { const r = await call('unlock', { memberId: p.id, pin }); if (!pin && r.ohnePin) return mitPin(); next(r.token); }
+      catch (e) { if (e.gate) return closeDlg(); if (!pin && e.status === 401) return mitPin(); if ($('perr')) return e.message; toast(e.message, true); }
     };
+    const mitPin = () => { p.pin = true; unlock(p, title, next); };   // PIN eben erst in der App festgelegt, die Liste hier ist noch vom alten Stand
     if (!p.pin) return go('');
-    GKPin.ask({ show: dlg, close: closeDlg, title: esc(p.name), sub: `Bitte deine PIN eingeben – ${esc(title)}`, auto: true }, go);
+    GKPin.ask({ show: dlg, close: closeDlg, title: esc(window.CWNames.lastFirst(p.name)), sub: `Bitte deine PIN eingeben – ${esc(title)}`, auto: true }, go);
   }
   function chooseWork(token) {
     const evs = state.events;

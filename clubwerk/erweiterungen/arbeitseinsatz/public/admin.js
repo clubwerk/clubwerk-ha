@@ -386,7 +386,7 @@
     const bringRead = () => [...$('evBL').querySelectorAll('[data-br]')].map(l => ({ id: +l.dataset.br || null, label: l.querySelector('[data-bl]').value.trim(), need: +l.nextElementSibling.querySelector('[data-bq]').value || 1 })).filter(x => x.label);
     const pmPaint = () => { const tm = val('evK') === 'termin', pm = $('evPm').checked && !tm; $('dialog').querySelectorAll('.aw-dated').forEach(x => { x.style.display = pm ? 'none' : ''; });
       $('dialog').querySelectorAll('.aw-termin').forEach(x => { x.style.display = tm ? '' : 'none'; }); $('dialog').querySelectorAll('.aw-notermin').forEach(x => { x.style.display = tm ? 'none' : ''; });
-      $('evNL').textContent = tm ? 'Höchstzahl Personen (leer = beliebig)' : 'Helfer gesucht (leer = beliebig)'; $('evPL').classList.toggle('wall', pm); $('evPL').classList.toggle('w2', !pm); if (!e) { $('evAL').classList.toggle('wall', pm); $('evAL').classList.toggle('w2', !pm); } };
+      $('evNL').textContent = tm ? 'Höchstzahl (leer = beliebig)' : 'Helfer gesucht (leer = beliebig)'; $('evPL').classList.toggle('wall', pm); $('evPL').classList.toggle('w2', !pm); if (!e) { $('evAL').classList.toggle('wall', pm); $('evAL').classList.toggle('w2', !pm); } };
     $('evPm').onchange = () => { if ($('evPm').checked && val('evK') === 'arbeit' && !val('evT')) { $('evK').value = 'theke'; $('evT').value = 'Thekendienst'; GK.fit($('evT')); } pmPaint(); };
     $('evK').onchange = pmPaint;
     pmPaint();
@@ -395,6 +395,7 @@
     $('evD').addEventListener('change', cf.load); $('evPm').addEventListener('change', cf.paint); $('evK').addEventListener('change', cf.paint);
     $('c').onclick = closeDialog;
     $('evOk').onclick = () => GK.busy($('evOk'), async () => {
+      if (!val('evT').trim() && val('evK') === 'termin') { $('evT').dataset.feld = 'evT'; GK.formError(null, 'Bitte einen Titel eintragen, z. B. „Sommerfest“.', 'evT'); return; }
       const body = { permanent: $('evPm').checked, kind: val('evK'), title: val('evT'), date: val('evD') || st.meta.today, start: val('evS'), end: val('evE'), place: val('evP'), slots: val('evN') || null, note: val('evX'), deadline: val('evF') || null, ical: cf.read(), ...(val('evK') === 'termin' ? { show_count: $('evSC').checked, bring: bringRead(), invite_to: itRead() } : {}) };
       try {
         if (e) { await api('events/' + e.id, 'PUT', { ...body, active: $('evA').checked }); closeDialog(); toast('Gespeichert.'); after(); return; }
@@ -432,7 +433,7 @@
     const dlg = $('dialog');
     dlg.querySelectorAll('select[data-a]').forEach(sl => { sl.onchange = async () => {
       const id = +sl.dataset.a, p = dlg.querySelector(`input[data-p="${id}"]`);
-      try { await api(`events/${e.id}/signup`, 'POST', sl.value ? { member_id: id, answer: sl.value, persons: +p.value || 1 } : { member_id: id, remove: true }); sl.closest('.aw-ar').classList.toggle('aw-ja', sl.value === 'ja'); toast('Gespeichert.'); if (BR.length) answersDialog(e, after); } catch (x) { fail(x); }   // mit Mitbringliste neu laden: „kommt nicht“ gibt den Posten frei, Übersicht und „vollständig“ stimmen sofort
+      try { await api(`events/${e.id}/signup`, 'POST', sl.value ? { member_id: id, answer: sl.value, persons: +p.value || 1 } : { member_id: id, remove: true }); sl.closest('.aw-ar').classList.toggle('aw-ja', sl.value === 'ja'); toast('Gespeichert.'); answersDialog(e, after); } catch (x) { fail(x); }   // neu laden: Zähler, Gruppen und Mitbringliste stimmen sofort
     }; });
     // Posten ändern: neu laden, damit Übersicht und „vollständig“ stimmen (ein anderer Posten bekommt keinen alten Text)
     dlg.querySelectorAll('select[data-b]').forEach(bs => { bs.onchange = async () => {
@@ -734,7 +735,7 @@
     const sel = () => [...el.querySelectorAll('[data-id]')].filter(c => c.checked).map(c => +c.dataset.id);
     if ($('esAll')) $('esAll').onchange = () => el.querySelectorAll('[data-id]').forEach(c => { c.checked = $('esAll').checked; });
     if ($('esOk')) $('esOk').onclick = () => GK.busy($('esOk'), async () => { try { const r = await api('entries/review', 'POST', { ids: sel(), approve: true }); toast(`${r.count} bestätigt.`); again(); } catch (e) { fail(e); } });
-    if ($('esNo')) $('esNo').onclick = async () => { const reason = await GK.askText('Ablehnen\nGrund (sieht das Mitglied in der App):', ''); if (reason == null) return; try { await api('entries/review', 'POST', { ids: sel(), approve: false, reason }); again(); } catch (e) { fail(e); } };
+    if ($('esNo')) $('esNo').onclick = async () => { const reason = await GK.askText('Gemeldete Stunden ablehnen?\nDas Mitglied sieht den Grund in der App.', '', { ok: 'Ablehnen', label: 'Grund' }); if (reason == null) return; try { await api('entries/review', 'POST', { ids: sel(), approve: false, reason }); again(); } catch (e) { fail(e); } };
     el.querySelectorAll('[data-stop]').forEach(b => { b.onclick = async () => { try { await api(`entries/${b.dataset.stop}/stop`, 'POST', {}); toast('Ausgestempelt – bitte bestätigen.'); again(); } catch (e) { fail(e); } }; });
     el.querySelectorAll('[data-ed]').forEach(b => { b.onclick = () => entryDialog(rows.find(x => x.id === +b.dataset.ed), again); });
   }

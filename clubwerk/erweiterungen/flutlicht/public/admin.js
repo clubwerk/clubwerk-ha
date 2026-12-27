@@ -22,7 +22,7 @@
   const bindGo = root => root.querySelectorAll('[data-go]').forEach(a => { a.onclick = e => { e.preventDefault(); GK.go(a.dataset.go); }; });
   function confirmIn(title, text, okLabel, onOk, back) {
     $('dialog').innerHTML = `<h2>${esc(title)}</h2><p class="muted" style="white-space:pre-line">${esc(text)}</p>
-      <div class="btns"><button class="btn" id="flcX">Abbrechen</button><button class="btn danger" id="flcOk">${esc(okLabel)}</button></div>`;
+      <div class="btns"><button class="btn ghost" id="flcX">Abbrechen</button><button class="btn danger" id="flcOk">${esc(okLabel)}</button></div>`;
     $('flcX').onclick = back;
     $('flcOk').onclick = () => GK.busy($('flcOk'), onOk);
   }
@@ -63,7 +63,7 @@
     dialog(`<h2><span translate="no">${esc(l.name)}</span> einschalten</h2>
       <div class="frm"><label class="f">Wie lange?<select id="flMin">${[30, 60, 90, 120, 180, 240, 360, 480].map(m => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${m < 60 ? m + ' Minuten' : m === 60 ? '1 Stunde' : (m / 60) + ' Stunden'}</option>`).join('')}</select></label></div>
       <p class="muted s">Geht danach von selbst aus. Aus der Verwaltung geht das auch nach der Nachtruhe und ohne Lichtgeld.</p>
-      <div class="btns"><button class="btn" id="flX">Abbrechen</button><button class="btn primary" id="flOk">Einschalten</button></div>`);
+      <div class="btns"><button class="btn ghost" id="flX">Abbrechen</button><button class="btn primary" id="flOk">Einschalten</button></div>`);
     $('flX').onclick = closeDialog;
     $('flOk').onclick = () => GK.busy($('flOk'), async () => { const minutes = +$('flMin').value; closeDialog(); await run({ minutes }); });
   }
@@ -105,7 +105,7 @@
         <label class="f w1">Nachlauf (Min.)<input id="flPost" class="num" inputmode="numeric" value="${cur.post}"></label></div>
         <p class="muted s">Schalter: ein Schaltaktor in Home Assistant (switch.* oder light.*), der das Schütz der Strahler schaltet.</p>
         ${isNew ? '' : '<div class="dz"><button class="btn ghost danger" id="flDel">Lichtanlage löschen …</button></div>'}
-        <div class="btns"><button class="btn" id="flX">Abbrechen</button><button class="btn primary" id="flOk">Speichern</button></div>`);
+        <div class="btns"><button class="btn ghost" id="flX">Abbrechen</button><button class="btn primary" id="flOk">Speichern</button></div>`);
       $('flX').onclick = closeDialog;
       if (!isNew) $('flDel').onclick = () => confirmIn(`${cur.name} löschen?`, 'Die Lichtanlage verschwindet aus Verwaltung, App und Tablet. Der Verlauf bleibt.', 'Lichtanlage löschen', async () => {
         c.lights.splice(i, 1);
@@ -161,7 +161,7 @@
         <div class="frm"><label class="f">Von<input type="date" id="flBF" value="${cur.from}"></label><label class="f">Bis<input type="date" id="flBT" value="${cur.to || cur.from}"></label>
         <label class="f wall">Grund (optional)<input id="flBN" maxlength="60" value="${esc(cur.note || '')}" placeholder="z. B. Wartung der Masten"></label></div>
         ${isNew ? '' : '<div class="dz"><button class="btn ghost danger" id="flBDel">Sperrzeitraum aufheben …</button></div>'}
-        <div class="btns"><button class="btn" id="flBX">Abbrechen</button><button class="btn primary" id="flBOk">Speichern</button></div>`);
+        <div class="btns"><button class="btn ghost" id="flBX">Abbrechen</button><button class="btn primary" id="flBOk">Speichern</button></div>`);
       $('flBX').onclick = closeDialog;
       if (!isNew) $('flBDel').onclick = () => confirmIn('Sperrzeitraum aufheben?', `${deD(cur.from)}${cur.to && cur.to !== cur.from ? ' – ' + deD(cur.to) : ''}: Das Licht darf an diesen Tagen wieder an.`, 'Sperrzeitraum aufheben', async () => {
         c.blockDays.splice(i, 1);

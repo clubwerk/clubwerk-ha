@@ -1,5 +1,58 @@
 # Änderungen
 
+## 2026.12.22
+
+### Neu
+- Verkauf am Tablet: Auf schmalen Tablets und Handys bleiben Summe und Buchen-Knopf unten fest sichtbar, solange die Auswahl unter dem Bildschirmrand liegt.
+- Fenster in Tablet und Mitglieder-App lassen sich mit der Tastatur bedienen: Der Fokus springt ins Fenster und danach zurück, Escape schließt, PIN-Fenster nehmen Ziffern an. Vorleseprogramme nennen Beschriftungen und Fehlermeldungen.
+- Verwaltung: Wer ein Fenster mit Eingaben versehentlich schließt (Escape oder Klick daneben), wird gefragt, ob die Eingaben verworfen werden sollen.
+- Verwaltung: Die Suche findet auch Aufgaben wie „Preis eines Artikels ändern“, „Verkaufsbuchung stornieren“ oder „Bankverbindung eines Mitglieds ändern“.
+
+### Verbessert
+- Rückfragen vor wichtigen Schritten nennen einheitlich, was passiert und ob man es zurücknehmen kann. Bei roten Aktionen ist „Abbrechen“ vorausgewählt.
+- Fehlende Pflichtangaben werden alle auf einmal direkt am Feld angezeigt.
+- Löschen steht in allen Fenstern in einer eigenen Zeile über „Abbrechen“ und „Speichern“; „Speichern“ bleibt am Handy immer sichtbar.
+- Einrichtungs-Assistent: Die Schrittleiste bleibt bei jedem Schritt sichtbar, und Knöpfe wie „+ Platz“ oder „+ Mannschaft“ stehen direkt im Schritt.
+- Lastschrift-Einzug: Der hervorgehobene Knopf ist jeweils der nächste Schritt (erst Vorabinformation, dann SEPA-Datei). „Zahlung erfolgt“ nennt die Folgen und warnt vor dem Einzugstag.
+- Abrechnung: Der Knopf je Konto heißt „Abrechnen …“.
+- Plätze: Beim Sperren stehen betroffene Buchungen mit Zeit und Namen in der Rückfrage. Die Tagesleiste beginnt am gewählten Tag.
+- Mitglieder-App: Die Buchungsbestätigung nennt die Mitspieler. Wer mit mehreren Personen zugesagt hat, wird vor dem Absagen gefragt.
+- Tabellen am Handy und Tablet zeigen zu jeder Zahl und jedem Eingabefeld, was sie bedeuten; Kennzahlen, Knöpfe und Felder fluchten.
+- Einnahmen-Überschuss-Rechnung: übersichtlichere Aufstellung je Bereich.
+- Namen stehen überall als „Nachname, Vorname“. In Auswahllisten für Personen ist niemand vorausgewählt.
+- Tablet: Der Knopf „Für mich buchen“ heißt „Andere dürfen buchen“. Das PIN-Fenster vor der Anmeldung schließt bei Untätigkeit von selbst.
+- Protokoll: Geänderte E-Mail-Verteiler und Vorlagen, importierte Konten und eine geänderte Lieferantenadresse werden festgehalten.
+- Protokoll: Geänderte und gelöschte Arbeitsstunden, Einsätze, Dienstpläne und Helfer ohne Mitgliedschaft stehen jetzt mit Name und alten Werten darin, ebenso geänderte Plätze, Abteilungen und Firmen sowie gelöschte Buchungsarten, Beitragsarten und Sonderrechte.
+- Mitglieder: Beim Anonymisieren verschwindet der Name auch aus Gästelisten von Veranstaltungen und aus „gebucht von“ bei Platzbuchungen.
+- Sicherungen: Eine Datenbank mit Bestandteilen, die Clubwerk nie anlegt, wird vor dem Einspielen abgelehnt.
+
+### Behoben
+- Beträge mit Punkt („2.20“) wurden als 220 € gelesen. Jetzt gilt „2.20“ wie „2,20“; was keine Zahl ist, wird mit einem Hinweis abgelehnt.
+- Mitglieder-App: Ein getippter, aber nicht ausgewählter Mitspieler fehlte ohne Hinweis in der Buchung.
+- Mitglieder-App: „noch … Plätze frei“ zählte die eigenen Personen als frei.
+- Mitglieder-App: Ein schon eingelöster Einrichtungs-Link zeigte auf dem eigenen Handy eine Warnung.
+- Tablet: Hatte ein Mitglied gerade erst eine PIN vergeben, öffnete sich kein PIN-Fenster.
+- Bestätigungen wie „Gespeichert.“ verschwanden sofort, wenn danach die Seite wechselte.
+- Mitglied anlegen ohne vorhandene Beitragsart endete in einer Sackgasse; jetzt führt ein Knopf zum Anlegen.
+- Plätze (Mitglieder-App, „Ausführlich“): Bei langen Namen lag die Uhrzeit über dem Namen.
+- Plätze (Mitglieder-App, „Kompakt“): Lange Platznamen wurden in den Spaltenköpfen mitten im Wort getrennt.
+- Verwaltung am Handy: Das Fenster „Neues Mitglied“ ließ sich seitlich verschieben.
+- Sonderdesigns: Am unteren Rand der dunklen Vorschau war ein heller Strich zu sehen.
+- Kurzbeschreibungen der Module waren teils abgeschnitten oder nicht übersetzt; mehrere englische Texte berichtigt.
+- Sicherheit: Abteilungsleitungen sehen und entfernen Profilbilder nur noch bei Mitgliedern ihrer Abteilung und schalten App-Bereiche nur noch dort um.
+- Sicherheit: Wer nur ein Gerätemodul verwaltet, bekommt keine E-Mail-Adressen der Mitglieder mehr mitgeliefert.
+- Sicherheit: Konten mit einer Mitgliedschaft zusammenführen darf nur noch, wer das volle Recht „Mitglieder“ hat.
+- Sicherheit: Beim Import einer Funktion gelten dieselben Rechte und Prüfungen wie beim Eintragen von Hand. Die Sicherung eines Moduls mit Bankdaten bekommt nur, wer diese Daten auch in der Verwaltung sehen darf.
+- Sicherheit: Sehr große oder präparierte Excel-Dateien werden beim Import abgelehnt, statt den Speicher zu füllen.
+- Sicherheit: Abteilungsleitungen holen ausgetretene Mitglieder nicht mehr selbst zurück, und die Bestätigung durch die Vereinsverwaltung lässt sich nicht mehr umgehen. Betrifft ein Austritt Angehörige außerhalb der Abteilung, geht er immer zur Bestätigung an die Vereinsverwaltung. Bankdaten und offene Beträge werden ohne das passende Recht nicht mehr mitgeliefert.
+- Sicherheit: Handys entfernen und Mitglieder aus der App nehmen dürfen Abteilungsleitungen nur noch in ihrer Abteilung.
+- Offene Posten: Eine Teilzahlung zählt jetzt in Mitgliedern, Buchhaltung und Plätzen gleich. Beim Storno wird nur noch der offene Rest storniert, der bezahlte Teil bleibt erhalten.
+- Verkauf am Tablet: „Rückgängig“ gilt nur für Buchungen, die am Tablet entstanden sind.
+- Plätze: Wird eine Buchung in der Verwaltung bearbeitet, bleibt die Platzgebühr erhalten.
+- Plätze (Mitglieder-App): Serien gehen nicht mehr auf Plätzen, die einer anderen Abteilung vorbehalten sind.
+- Spielbetrieb: „Alle beantworten“ lässt Spieltage aus, für die das Mitglied schon aufgestellt ist.
+- Gästebuchung: Ohne Zahlung wird ein reservierter Platz immer nach Ablauf der Frist frei. Storniert ein Gast, bevor Clubwerk die Zahlung gesehen hat, wird der Platz ebenfalls wieder frei. Dafür bitte die Buchungsseite einmal neu hochladen (`npx wrangler deploy`).
+
 ## 2026.12.21
 
 ### Behoben

@@ -228,7 +228,7 @@ function register(sh) {
     const r = validate(b.data, { needBank: true }); if (r.error) return bad(res, r.error);
     if (!r.v.consents || !consentList().filter(c => c.required).every(c => r.v.consents[c.key])) { /* Pflicht-Einwilligungen gibt die Person beim Unterschreiben */ }
     const code = newCode();
-    const auto = b.auto_accept !== false;
+    const auto = b.auto_accept !== false && !(req.mvScope && S('scope_confirm', '1') === '1');   // Anträge der Abteilungsleitung bestätigt die Vereinsverwaltung
     // erstes Jahr gleich mitgeben, wenn nach der Unterschrift automatisch angenommen wird (sonst wählt der Vorstand beim Annehmen)
     const fy = sh.firstYear.fyInput(b.first_year, [r.v.fee_id, ...r.v.persons.slice(1).map(p => p.fee_id)], r.v.persons.flatMap(p => p.departments || []));
     if (auto && fy.error) return bad(res, fy.error);

@@ -229,7 +229,7 @@
     host.querySelector('[data-link]').onclick = async () => {
       keep();
       const sel = saved ? saved.toString() : '';
-      let url = await askText(T('Link einfügen'), sel && /^(https?:|www\.)/i.test(sel) ? sel : 'https://', { ok: T('Einfügen') });
+      let url = await askText(T('Link einfügen'), sel && /^(https?:|www\.)/i.test(sel) ? sel : 'https://', { ok: T('Einfügen'), label: T('Adresse') });
       if (!url) return;
       url = url.trim(); if (/^www\./i.test(url)) url = 'https://' + url; if (okMail(url)) url = 'mailto:' + url;
       if (!/^(https?:\/\/|mailto:)/i.test(url)) return toast(T('Bitte eine Adresse mit https:// eintragen.'), true);
@@ -426,7 +426,7 @@
     };
     $('mlTpl').onclick = async () => {
       if (!ed.el.textContent.trim()) return toast(T('Bitte zuerst einen Text schreiben.'), true);
-      const name = await askText(T('Name der Vorlage'), $('mlSub').value.trim(), { ok: T('Speichern') }); if (!name) return;
+      const name = await askText(T('Name der Vorlage'), $('mlSub').value.trim(), { ok: T('Speichern'), label: T('Name') }); if (!name) return;
       try { await api('mail/templates', 'POST', { name, subject: $('mlSub').value, html: ed.html() }); O = await api('mail/options'); toast(T('Vorlage gespeichert.')); } catch (e) { fail(e); }
     };
     const preview = async sendMode => {
@@ -469,7 +469,7 @@
     const draftBtn = document.querySelector('#mlTabs [data-tab="entwuerfe"]'); if (draftBtn) draftBtn.innerHTML = `${esc(T('Entwürfe'))}${r.drafts ? ` <span class="cnt">${r.drafts}</span>` : ''}`;
     const filt = box === 'gesendet' ? `<div class="seg" role="group" aria-label="${esc(T('Anzeigen'))}" style="margin:0 0 12px;width:fit-content;max-width:100%">${[['alle', 'Alle'], ['rund', 'Rundschreiben'], ['auto', 'Automatisch']].map(([k, l]) => `<button type="button" class="${artFilter === k ? 'on' : ''}" aria-pressed="${artFilter === k}" data-art="${k}">${esc(T(l))}</button>`).join('')}</div>` : '';
     const bindFilt = () => body.querySelectorAll('[data-art]').forEach(b => { b.onclick = () => { artFilter = b.dataset.art; folder(body, box).catch(fail); }; });
-    if (!r.rows.length) { body.innerHTML = `${filt}<div class="card"><p class="muted" style="margin:0">${esc(box === 'entwuerfe' ? T('Keine Entwürfe. Was du in „Neue Nachricht“ schreibst, wird automatisch hier gespeichert.') : artFilter === 'auto' ? T('Noch keine automatische Mail gesendet. Willkommens-E-Mails, Austrittsbestätigungen, App-Einladungen und Mahnungen erscheinen hier mit vollem Text.') : artFilter === 'rund' ? T('Noch kein Rundschreiben gesendet.') : T('Noch keine Nachricht gesendet.'))}</p></div>`; bindFilt(); return; }
+    if (!r.rows.length) { body.innerHTML = `${filt}<div class="card"><p class="empty">${esc(box === 'entwuerfe' ? T('Keine Entwürfe. Was du in „Neue Nachricht“ schreibst, wird automatisch hier gespeichert.') : artFilter === 'auto' ? T('Noch keine automatische Mail gesendet. Willkommens-E-Mails, Austrittsbestätigungen, App-Einladungen und Mahnungen erscheinen hier mit vollem Text.') : artFilter === 'rund' ? T('Noch kein Rundschreiben gesendet.') : T('Noch keine Nachricht gesendet.'))}</p></div>`; bindFilt(); return; }
     const wayPill = m => (m.channels && m.channels.includes('app') ? ` <span class="pill b">${esc(T(m.channels.includes('push') ? 'App + Push' : 'App'))}</span>${m.pinned ? ` <span class="pill">${esc(T('angeheftet'))}</span>` : ''}${m.poll ? ` <span class="pill">${esc(T('Umfrage'))}</span>` : ''}` : '');
     const stPill = m => (m.channels && !m.channels.includes('mail') ? `<span class="pill g">${m.total} ${esc(T('in der App'))}</span>` : m.status === 'sendet' && m.waiting ? `<span class="pill g">${m.sent} ${esc(T('zugestellt'))}</span> <span class="pill a" style="white-space:nowrap" title="${esc(T('nächster Versuch'))} ${m.next_try ? atT(m.next_try) : ''}">${m.waiting} ${esc(T('warten'))}${m.next_try ? ` · ${atShort(m.next_try)}` : ''}</span>` : m.status === 'sendet' ? `<span class="pill a">${esc(T('wird gesendet'))} ${m.sent || ''}</span>` : m.status === 'teilweise' ? `<span class="pill r">${m.failed} ${esc(T('fehlgeschlagen'))}</span>` : m.status === 'gesendet' ? `<span class="pill g">${m.total} ${esc(T('zugestellt'))}</span>` : '');
     const autoStat = m => (m.status === 'gesendet' ? `<span class="pill g">${esc(T('zugestellt'))}</span>` : m.status === 'sendet' ? `<span class="pill a">${esc(T('wartet'))}</span>` : `<span class="pill r">${esc(T('Fehler'))}</span>`);
@@ -540,7 +540,7 @@
     body.innerHTML = `<div class="card"><div class="row" style="align-items:center;margin-bottom:6px"><h3 style="margin:0;flex:1">${esc(T('Verteiler'))} <span class="muted s">(${O.lists.length})</span></h3><button class="btn primary" id="mlLNew">＋ ${esc(T('Neuer Verteiler'))}</button></div>
       <p class="muted s" style="margin:0 0 10px">${esc(T('Gespeicherte Empfängerlisten wie „Vorstand“, „Trainer“ oder „Sponsoren“ – für alle mit dem Recht „Nachrichten“. Gruppen bleiben aktuell: Wer neu in die Abteilung kommt, ist automatisch dabei.'))}</p>
       ${O.lists.length ? `<table class="tbl kompakt"><tr><th>${esc(T('Name'))}</th><th>${esc(T('Inhalt'))}</th><th></th></tr>${O.lists.map(l => `<tr><td><b>${esc(l.name)}</b></td><td class="muted s">${esc(specText(l.spec))}</td>
-        <td class="r" style="white-space:nowrap"><button class="btn small" data-lw="${l.id}">${esc(T('Nachricht schreiben'))}</button> <button class="btn small" data-le="${l.id}">${esc(T('Bearbeiten'))}</button></td></tr>`).join('')}</table>` : `<p class="muted">${esc(T('Noch keine Verteiler.'))}</p>`}</div>`;
+        <td class="r" style="white-space:nowrap"><button class="btn small" data-lw="${l.id}">${esc(T('Nachricht schreiben'))}</button> <button class="btn small" data-le="${l.id}">${esc(T('Bearbeiten'))}</button></td></tr>`).join('')}</table>` : `<p class="empty">${esc(T('Noch keine Verteiler.'))}</p>`}</div>`;
     $('mlLNew').onclick = () => listDialog(null, body);
     body.querySelectorAll('[data-le]').forEach(b => { b.onclick = () => listDialog(O.lists.find(l => l.id === +b.dataset.le), body); });
     body.querySelectorAll('[data-lw]').forEach(b => { b.onclick = async () => { try { const r = await api('mail/drafts', 'POST', { spec: { ...emptySpec(), lists: [+b.dataset.lw] } }); openDraft = r.id; goTabForce('neu'); } catch (e) { fail(e); } }; });
@@ -553,7 +553,8 @@
       <label class="f" style="margin-top:10px">${esc(T('Empfänger'))}</label><div class="ml-chips" id="lTo" style="border:1px solid var(--line);border-radius:12px;padding:6px 10px;min-height:44px"></div>
       <p class="muted s">${esc(T('Gruppen, Mitglieder oder Adressen (auch „Name <adresse@beispiel.de>“). Mehrere Adressen mit Komma einfügen.'))}</p>
       <div class="err" id="lErr"></div>
-      <div class="btns">${l ? `<button class="btn danger" id="lDel" style="margin-right:auto">${esc(T('Löschen'))}</button>` : ''}<button class="btn ghost" id="c">${esc(T('Abbrechen'))}</button><button class="btn primary" id="ok">${esc(T('Speichern'))}</button></div>`);
+      ${l ? `<div class="dz"><button class="btn ghost danger" id="lDel">${esc(T('Löschen'))}</button></div>` : ''}
+      <div class="btns"><button class="btn ghost" id="c">${esc(T('Abbrechen'))}</button><button class="btn primary" id="ok">${esc(T('Speichern'))}</button></div>`);
     picker($('lTo'), spec, { lists: false });
     $('c').onclick = closeDialog;
     $('ok').onclick = async () => { try { if (l) await api('mail/lists/' + l.id, 'PUT', { name: $('lN').value, spec }); else await api('mail/lists', 'POST', { name: $('lN').value, spec }); closeDialog(); toast(T('Gespeichert.')); O = await api('mail/options'); showLists(body); } catch (e) { $('lErr').textContent = e.message; } };
@@ -565,7 +566,7 @@
     body.innerHTML = `<div class="card"><div class="row" style="align-items:center;margin-bottom:6px"><h3 style="margin:0;flex:1">${esc(T('Vorlagen'))} <span class="muted s">(${O.templates.length})</span></h3><button class="btn primary" id="mlTNew">＋ ${esc(T('Neue Vorlage'))}</button></div>
       <p class="muted s" style="margin:0 0 10px">${esc(T('Wiederkehrende Mails wie Einladung zur Mitgliederversammlung oder Saisonstart – beim Schreiben über „Vorlage …“ einsetzen. Platzhalter wie {briefanrede} werden je Empfänger ersetzt.'))}</p>
       ${O.templates.length ? `<table class="tbl kompakt"><tr><th>${esc(T('Name'))}</th><th>${esc(T('Betreff'))}</th><th></th></tr>${O.templates.map(t => `<tr><td><b>${esc(t.name)}</b></td><td class="muted s" translate="no">${esc(t.subject || '–')}</td>
-        <td class="r" style="white-space:nowrap"><button class="btn small" data-tu="${t.id}">${esc(T('Verwenden'))}</button> <button class="btn small" data-te="${t.id}">${esc(T('Bearbeiten'))}</button></td></tr>`).join('')}</table>` : `<p class="muted">${esc(T('Noch keine Vorlagen.'))}</p>`}</div>`;
+        <td class="r" style="white-space:nowrap"><button class="btn small" data-tu="${t.id}">${esc(T('Verwenden'))}</button> <button class="btn small" data-te="${t.id}">${esc(T('Bearbeiten'))}</button></td></tr>`).join('')}</table>` : `<p class="empty">${esc(T('Noch keine Vorlagen.'))}</p>`}</div>`;
     $('mlTNew').onclick = () => tplDialog(null, body);
     body.querySelectorAll('[data-te]').forEach(b => { b.onclick = () => tplDialog(O.templates.find(t => t.id === +b.dataset.te), body); });
     body.querySelectorAll('[data-tu]').forEach(b => { b.onclick = async () => { const t = O.templates.find(x => x.id === +b.dataset.tu); try { const r = await api('mail/drafts', 'POST', { subject: t.subject, html: t.html, spec: emptySpec() }); openDraft = r.id; goTabForce('neu'); } catch (e) { fail(e); } }; });
@@ -575,7 +576,8 @@
       <div class="row"><label class="f" style="flex:1;min-width:180px">${esc(T('Name'))}<input id="tN" maxlength="60" value="${esc(t ? t.name : '')}"></label><label class="f" style="flex:2;min-width:220px">${esc(T('Betreff'))}<input id="tS" maxlength="200" value="${esc(t ? t.subject : '')}"></label></div>
       <div class="card ml-card" style="margin-top:12px;box-shadow:none;border:1px solid var(--line)"><div id="tEd"></div></div>
       <div class="err" id="tErr"></div>
-      <div class="btns">${t ? `<button class="btn danger" id="tDel" style="margin-right:auto">${esc(T('Löschen'))}</button>` : ''}<button class="btn ghost" id="c">${esc(T('Abbrechen'))}</button><button class="btn primary" id="ok">${esc(T('Speichern'))}</button></div>`, true);
+      ${t ? `<div class="dz"><button class="btn ghost danger" id="tDel">${esc(T('Löschen'))}</button></div>` : ''}
+      <div class="btns"><button class="btn ghost" id="c">${esc(T('Abbrechen'))}</button><button class="btn primary" id="ok">${esc(T('Speichern'))}</button></div>`, true);
     const ed = editor($('tEd'), t ? t.html : `<p>{briefanrede},</p><p><br></p>`);
     ed.el.style.minHeight = '220px';
     $('c').onclick = closeDialog;

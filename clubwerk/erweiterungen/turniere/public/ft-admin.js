@@ -243,8 +243,8 @@
         ${dec ? `<b>${c.decider === 'nm' ? 'Neunmeter' : 'Tiebreak'}</b><input inputmode="numeric" id="frDA" value="${esc(val(m.decider, 'a'))}" aria-label="${c.decider === 'nm' ? 'Neunmeter' : 'Tiebreak'}: ${esc(m.a)}"><span class="c">:</span><input inputmode="numeric" id="frDB" value="${esc(val(m.decider, 'b'))}" aria-label="${c.decider === 'nm' ? 'Neunmeter' : 'Tiebreak'}: ${esc(m.b)}">` : ''}</div>
         ${dec ? `<p class="muted s" style="margin:8px 0 0">${c.decider === 'nm' ? 'Neunmeterschießen nur bei Gleichstand – ohne Verlängerung. Zählt nicht für Tabellen.' : 'Tiebreak bis 7 (2 Punkte Abstand) nur bei Gleichstand.'}</p>` : m.ko ? '' : '<p class="muted s" style="margin:8px 0 0">Unentschieden ist möglich.</p>'}`;
     GK.dialog(`<h2>${pair(m)}</h2><p class="muted" style="margin-top:-4px">${esc(m.label)}${m.court ? ` · ${esc(m.court)}` : ''}${m.entered_by ? ` · eingetragen von <span translate="no">${esc(m.entered_by)}</span>` : ''}</p>${body}
-      <div class="btns"><button class="btn ghost" id="frX">Abbrechen</button><button class="btn primary" id="frOk">Speichern</button></div>
-      ${m.done ? '<div class="btns" style="margin-top:8px;border-top:1px solid var(--line);padding-top:12px"><button class="btn danger" id="frDel">Ergebnis löschen</button></div>' : ''}`, true);
+      ${m.done ? '<div class="dz"><button class="btn ghost danger" id="frDel">Ergebnis löschen …</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="frX">Abbrechen</button><button class="btn primary" id="frOk">Speichern</button></div>`, true);
     if (sets) { const show = (id, on) => { $(id).style.display = on ? '' : 'none'; }; const sync = () => { const k = $('frK').value; show('frWL', k === 'wo'); show('frRL', k === 'aufgabe'); show('frS', k !== 'wo'); }; sync(); $('frK').onchange = sync; }
     setTimeout(() => { const f = $(sets ? 'frA0' : 'frA'); if (f) f.focus(); }, 50);
     $('frX').onclick = GK.closeDialog;
@@ -370,8 +370,8 @@
       ${t && !closed(d) ? `<div class="btns" style="justify-content:flex-start">${t.checked_in ? '<button class="btn" id="ftOut">Nicht mehr da</button>' : '<button class="btn" id="ftIn">Ist da</button>'}
         ${c.fee ? (t.paid ? '<button class="btn" id="ftUnpay">Zahlung zurücknehmen</button>' : `<button class="btn" id="ftBar">${GK.euro(c.fee)} bar</button><button class="btn" id="ftDig">${GK.euro(c.fee)} digital</button>`) : ''}
         <button class="btn" id="ftQr">QR-Code</button></div><div id="ftQrBox" class="ft-qr"></div>` : ''}
-      <div class="btns"><button class="btn ghost" id="ftX">${closed(d) ? 'Schließen' : 'Abbrechen'}</button>${closed(d) ? '' : '<button class="btn primary" id="ftOk">Speichern</button>'}</div>
-      ${t && !lock ? '<div class="btns" style="margin-top:8px;border-top:1px solid var(--line);padding-top:12px"><button class="btn danger" id="ftDel">Entfernen</button></div>' : ''}`, true);
+      ${t && !lock ? '<div class="dz"><button class="btn ghost danger" id="ftDel">Entfernen …</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="ftX">${closed(d) ? 'Schließen' : 'Abbrechen'}</button>${closed(d) ? '' : '<button class="btn primary" id="ftOk">Speichern</button>'}</div>`, true);
     $('ftX').onclick = GK.closeDialog;
     setTimeout(() => { if (!t && $('ftN')) $('ftN').focus(); }, 50);
     const body = () => ({ name: $('ftN').value, players: $('ftP') ? $('ftP').value.split('\n') : [], seed: $('ftSd') ? $('ftSd').value : '' });
@@ -481,7 +481,7 @@
     el.querySelectorAll('[data-res]').forEach(x => { x.onchange = async () => { try { await api('/platz/' + x.dataset.res, 'PUT', { resource_id: x.value ? +x.value : null }); toast('Gespeichert.'); } catch (e) { fail(e); again(); } }; });
     el.querySelectorAll('[data-cdel]').forEach(b => { b.onclick = async () => { if (!await GK.ask('Entfernen?', { ok: 'Entfernen', danger: true })) return; try { await api('/platz/' + b.dataset.cdel, 'DELETE'); again(); } catch (e) { fail(e); } }; });
     if ($('fsCAdd')) $('fsCAdd').onclick = async () => {
-      const name = await GK.askText(`${c.court} anlegen\n\nz. B. „${c.court} ${d.courts.length + 1}“ oder „Halle“.`, `${c.court} ${d.courts.length + 1}`, { ok: 'Anlegen' }); if (!name) return;
+      const name = await GK.askText(`${c.court} anlegen\n\nz. B. „${c.court} ${d.courts.length + 1}“ oder „Halle“.`, `${c.court} ${d.courts.length + 1}`, { ok: 'Anlegen', label: 'Name' }); if (!name) return;
       try { await api(`/${ft.id}/platz`, 'POST', { name }); again(); } catch (e) { fail(e); }
     };
     if ($('fsUnlock')) $('fsUnlock').onclick = async () => { if (!await GK.ask('Sperre aufheben?\n\nDie Plätze sind im Buchungssystem dann wieder frei buchbar.', { ok: 'Aufheben' })) return; try { await api(`/${ft.id}/sperre`, 'POST', { off: true }); toast('Sperre aufgehoben.'); again(); } catch (e) { fail(e); } };

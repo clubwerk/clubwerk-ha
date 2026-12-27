@@ -46,7 +46,7 @@
 
   function askPin(s) {
     const goingOut = Boolean(s.in_since) && !s.forgotten;
-    GKPin.ask({ show: html => { $('dialog').className = 'dialog'; GKTab.dlg(html); }, close: closeDialog, title: esc(s.name), sub: `Bitte deine PIN eingeben – ${goingOut ? 'Gehen' : 'Kommen'}`,
+    GKPin.ask({ show: html => { $('dialog').className = 'dialog'; GKTab.dlg(html); }, close: closeDialog, title: esc(window.CWNames.lastFirst(s.name)), sub: `Bitte deine PIN eingeben – ${goingOut ? 'Gehen' : 'Kommen'}`,
       min: 4, minText: 'Die PIN hat mindestens 4 Ziffern.' }, async pin => {
       try { done(await api('../../api/tablet/x/zeiterfassung/stamp', { staffId: s.id, pin })); }
       catch (e) { if (e.gate) return closeDialog(); return e.message; }

@@ -92,7 +92,6 @@
       .bk-plan .pastsh { position: absolute; left: 0; right: 0; top: 0; background: color-mix(in srgb, var(--hover) 70%, transparent); pointer-events: none; }
       .bk-plan .now { position: absolute; left: 0; right: 0; height: 2px; background: var(--red); z-index: 1; pointer-events: none; }
       .bk-blk { position: absolute; border-radius: 10px; padding: 5px 8px; box-sizing: border-box; overflow: hidden; font-size: 12.5px; line-height: 1.3; cursor: pointer; border: 1px solid transparent; text-align: left; font: inherit; }
-      .bk-blk .bk-pk { display: inline-block; white-space: nowrap; }
       .bk-blk b { display: block; font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; white-space: normal; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; } .bk-blk span { display: block; font-size: 12.5px; width: 100%; white-space: normal; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }   /* Planblock: Silbentrennung, kein „…“, nur ganze Zeilen (02.11.2026) */
       .bk-blk.buchung { background: var(--brand-soft); color: var(--brand-ink); border-color: color-mix(in srgb, var(--brand) 30%, transparent); }
       .bk-blk.serie { background: color-mix(in srgb, var(--blue, #2f6fd6) 14%, var(--card)); color: var(--ink); border-color: color-mix(in srgb, var(--blue, #2f6fd6) 35%, transparent); }
@@ -251,8 +250,6 @@
   const blkText = b => (b.type === 'buchung'
     ? [b.label ? b.label.name : null, whoTxt(b) || (b.title && (!b.label || b.title !== b.label.name) ? b.title : '')].filter(Boolean)
     : [b.title || (b.label && b.label.name) || '', b.label && b.title && b.title !== b.label.name ? b.label.name : null].filter(Boolean));
-  /** Trennpunkt „·“ bleibt beim letzten Zeichen des Namens davor – auch wenn ein schmaler Block mitten im Wort umbricht, steht „·“ nie allein am Zeilenanfang */
-  const dotSafe = h => h.replace(/(&[a-z#0-9]+;|[^\s>;])( · )/g, '<span class="bk-pk">$1&nbsp;·</span> ');
   const monday = d => addDays(d, 1 - dow(d));
   async function showPlan(el) {
     st.view = st.view || 'tag';
@@ -308,9 +305,12 @@
             ${c.date === td && nowM > from ? `<div class="pastsh" style="height:${Math.min(H, y(nowM))}px"></div>` : ''}${c.date === td && nowM > from && nowM < to ? `<div class="now" style="top:${y(nowM)}px"></div>` : ''}
             ${L.list.map(({ b, l }) => { const w = 100 / L.n; const h = Math.max(22, y(tm(b.end)) - y(tm(b.start)) - 2); const t = blkText(b);
               const time = `${b.start}–${b.end}`, n = Math.max(1, Math.floor((h - 8) / 15));
-              let ln = t[0] ? [[t[0], 'b'], ...(t[1] ? [[t[1], '']] : []), [time, 'tm']] : [[time, 'tm']];
-              if (ln.length > n) ln = n === 1 ? [[t[0] ? `${t[0]} · ${time}` : time, 'b']] : ln.slice(0, n);
-              return `<button lang="de" class="bk-blk ${b.type}${b.label ? ' lab' : ''}" data-b="${b.id}" title="${esc([...t, time].join(' · '))}" style="top:${y(tm(b.start)) + 1}px;height:${h}px;left:calc(${l * w}% + 3px);width:calc(${w}% - 6px);${blkStyle(b)}">${ln.map(([x, c]) => (c === 'b' ? `<b>${dotSafe(esc(x))}</b>` : `<span class="${c}">${dotSafe(esc(x))}</span>`)).join('')}</button>`; }).join('')}
+              // je Name eine Zeile wie am Tablet und in der App; was nicht passt, zählt „+2 weitere“
+              let ln = t.flatMap((x, i) => x.split(' · ').map(z => [z, i ? '' : 'b']));
+              if (ln.length < n) ln.push([time, 'tm']);
+              else if (n === 1 && ln.length === 1) ln = [[`${ln[0][0]} · ${time}`, 'b']];   // kurze Buchung: Zeit hinter dem Namen
+              else if (ln.length > n) ln = n === 1 ? [[[...ln.map(x => x[0]), time].join(' · '), 'b']] : [...ln.slice(0, n - 1), [`+${ln.length - n + 1} weitere`, 'tm']];
+              return `<button lang="de" class="bk-blk ${b.type}" data-b="${b.id}" title="${esc([...t, time].join(' · '))}" style="top:${y(tm(b.start)) + 1}px;height:${h}px;left:calc(${l * w}% + 3px);width:calc(${w}% - 6px);${blkStyle(b)}">${ln.map(([x, c]) => (c === 'b' ? `<b>${esc(x)}</b>` : `<span class="${c}">${esc(x)}</span>`)).join('')}</button>`; }).join('')}
           </div>`; }).join('')}
       </div></div>
       <div class="bk-legend">${[...used].map(([n, c]) => `<span><i style="background:${c}"></i>${esc(n)}</span>`).join('')}<span><i style="background:var(--brand-soft);border:1px solid var(--brand)"></i>Buchung</span><span><i style="background:var(--red-soft);border:1px solid var(--red)"></i>Sperre</span><span><i style="background:repeating-linear-gradient(135deg, var(--hover) 0 3px, transparent 3px 6px);border:1px solid var(--line)"></i>nicht buchbar</span></div>`
@@ -320,6 +320,7 @@
     el.querySelectorAll('#bkV [data-v]').forEach(b => { b.onclick = () => { st.view = b.dataset.v; again(); }; });
     if ($('bkRes')) $('bkRes').onchange = () => { st.res = +val('bkRes'); again(); };
     $('bkPrev').onclick = () => go(addDays(st.day, -7)); $('bkNext').onclick = () => go(addDays(st.day, 7));   // Tagesansicht: Pfeile blättern wochenweise, die Tage wählt man direkt (wie in App und Tablet)
+    { const an = el.querySelector('#bkDays .on'), z = $('bkDays'); if (an) z.scrollLeft = an.offsetLeft - (z.clientWidth - an.offsetWidth) / 2; }   // am Handy ist die Tagesleiste breiter als der Bildschirm: gewählter Tag in die Mitte
     el.querySelectorAll('#bkDays [data-d]').forEach(b => { b.onclick = () => go(b.dataset.d); });
     $('bkDay').onchange = () => { if (val('bkDay')) go(val('bkDay')); };
     if ($('bkToday')) $('bkToday').onclick = () => go(td);
@@ -366,7 +367,8 @@
           <label class="f wall" id="bdNL">Notiz (intern)<input id="bdN" value="${esc(ed ? ed.note || '' : '')}" placeholder="nur für die Verwaltung sichtbar"></label>
         </div></div>
       </div>
-      <div class="btns">${ed && !ed.series_id && (type === 'sperre' ? can('buchung_serien') || can('buchung_stornieren') : can('buchung_stornieren')) ? `<button class="btn ghost danger" type="button" id="bdCx">${type === 'sperre' ? 'Sperre aufheben' : 'Stornieren'}</button><span style="flex:1"></span>` : ''}<button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="bdOk">Speichern</button></div>`, true);
+      ${ed && !ed.series_id && (type === 'sperre' ? can('buchung_serien') || can('buchung_stornieren') : can('buchung_stornieren')) ? `<div class="dz"><button class="btn ghost danger" type="button" id="bdCx">${type === 'sperre' ? 'Sperre aufheben' : 'Stornieren'}</button></div>` : ''}
+      <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="bdOk">Speichern</button></div>`, true);
     const paint = () => {
       $('dialog').querySelectorAll('#bdT [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === type));
       $('dialog').querySelector('h2').textContent = head();
@@ -402,7 +404,10 @@
       try { if (ed) await api('bookings/' + ed.id, 'PUT', body); else await api('bookings', 'POST', body); closeDialog(); toast(ed ? 'Gespeichert.' : type === 'sperre' ? 'Gesperrt.' : 'Gebucht.'); after(); }
       catch (e) {
         if (e.status === 409 || /liegen in dieser Zeit/.test(e.message)) {
-          if (await ask(`${e.message}\n\nTrotzdem sperren? Die Buchungen werden storniert und die Mitglieder per E-Mail informiert.`, { ok: 'Sperren und stornieren', danger: true })) send(true);
+          const p = await api('day?date=' + body.date).catch(() => null);   // wen trifft es? Namen und Zeiten in die Rückfrage
+          const wen = (p ? p.bookings : []).filter(b => b.resource_id === body.resource_id && b.id !== (ed && ed.id) && b.start < body.end && b.end > body.start).map(b => `${b.start}–${b.end} · ${blkText(b).join(' · ')}`);
+          const frage = `${wen.length === 1 ? GK.T('In dieser Zeit ist schon gebucht') : GK.T('In dieser Zeit gibt es schon Buchungen')}\n\n${wen.join('\n')}${wen.length ? '\n\n' : ''}${GK.T('Trotzdem sperren? Was hier steht, wird storniert und kommt nicht zurück, wenn die Sperre später aufgehoben wird. Die Mitglieder bekommen eine E-Mail, wenn das unter „Einstellungen“ eingeschaltet ist.')}`;
+          if (await ask(frage, { ok: 'Sperren und stornieren', danger: true })) send(true);
         } else fail(e);
       }
     };
@@ -413,9 +418,9 @@
   /** Einzelbuchung oder -sperre stornieren (aus „Bearbeiten“ und aus den Einzelheiten) */
   async function cancelBooking(b, after) {
     if (b.type === 'buchung' && b.member_id) return cancelWithMail(b, after);
-    const why = await askText(b.type === 'sperre' ? 'Sperre aufheben?\nOptional ein Hinweis fürs Protokoll:' : `Buchung stornieren?\n${b.member_id ? 'Das Mitglied bekommt eine E-Mail. ' : ''}Grund (optional):`, '', { ok: b.type === 'sperre' ? 'Aufheben' : 'Stornieren' });
+    const why = await askText(b.type === 'sperre' ? 'Sperre aufheben?\nDer Platz ist danach wieder frei. Buchungen, die für die Sperre storniert wurden, kommen nicht zurück.' : `Buchung stornieren?${b.member_id ? '\nDas Mitglied bekommt eine E-Mail.' : ''}`, '', { ok: b.type === 'sperre' ? 'Aufheben' : 'Stornieren', label: b.type === 'sperre' ? 'Hinweis fürs Protokoll (optional)' : 'Grund (optional)' });
     if (why == null) return;
-    try { await api(`bookings/${b.id}/cancel`, 'POST', { reason: why }); closeDialog(); toast('Erledigt.'); after(); } catch (e) { fail(e); }
+    try { await api(`bookings/${b.id}/cancel`, 'POST', { reason: why }); closeDialog(); toast(b.type === 'sperre' ? 'Sperre aufgehoben.' : 'Buchung storniert.'); after(); } catch (e) { fail(e); }
   }
 
   /** Buchung eines Mitglieds stornieren: Grund, Vorschau der Storno-Mail (dieselbe wie beim Versand) und Stornieren in einem Fenster */
@@ -654,7 +659,8 @@
           </div></div></div>
         <label class="chk wall"><input type="checkbox" id="lbF" ${l && l.free_rules ? 'checked' : ''}> Vereinstermin: ohne Höchstdauer, Kontingent, Vorlauf und Gebühren (z. B. Training, Medenspiel)</label>
         ${l ? `<label class="chk wall"><input type="checkbox" id="lbA" ${l.active ? 'checked' : ''}> Aktiv (inaktive Buchungsarten sind nicht mehr wählbar, bestehende Termine behalten sie)</label>` : ''}</div>
-      <div class="btns">${l ? '<button class="btn ghost danger" id="lbDel">Löschen</button><span style="flex:1"></span>' : ''}<button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="lbOk">Speichern</button></div>`, true);
+      ${l ? '<div class="dz"><button class="btn ghost danger" id="lbDel">Löschen</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="lbOk">Speichern</button></div>`, true);
     const HINT = { verwaltung: 'Nur in der Verwaltung wählbar (Recht „Für andere buchen“) – Mitglieder sehen es in der App nicht.',
       alle: 'Jedes Mitglied, das buchen darf, kann die Buchungsart in der App wählen (z. B. „Clubmeisterschaft“).',
       auswahl: 'Nur Mitglieder mit einem der Ämter oder einzeln ausgewählte – in der App und in der Verwaltung (mit verknüpftem Mitglied). Wer „Plätze, Buchungsarten & Einstellungen“ darf, kann es immer.' };
@@ -704,7 +710,7 @@
         <td><b>${esc(r.resource)}</b>${tags ? `<div class="bk-lgt">${tags}</div>` : ''}${r.title && r.people.length && (!r.label || r.title !== r.label.name) ? `<div class="muted s k-weg">${esc(r.title)}</div>` : ''}</td>
         <td class="nw"><b class="num">${r.start}–${r.end}</b><div class="muted s">${esc(new Date(r.date + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }))}</div></td>
         <td${r.status === 'storniert' ? ' class="k-neben"' : ''}>${pill(s0)}${r.status === 'storniert' ? ` <span class="muted s">${esc([r.cancelled_by, r.cancelled_at && ago(r.cancelled_at)].filter(Boolean).join(' · '))}${r.cancel_reason ? `<span translate="no">${r.cancelled_by || r.cancelled_at ? ' · ' : ''}${esc(r.cancel_reason)}</span>` : ''}</span>` : ''}</td>
-        <td class="r k-weg hide-md"><span title="${esc(deDate(String(r.created_at).slice(0, 10)) + ' ' + String(r.created_at).slice(11, 16))}">${ago(r.created_at)}</span><div class="muted s">${esc(SRC[r.source] || '')}${r.created_by ? ` · ${esc(r.created_by)}` : ''}</div></td></tr>`;
+        <td class="r k-weg hide-md"><span title="${esc(deDate(String(r.created_at).slice(0, 10)) + ' ' + String(r.created_at).slice(11, 16))}">${ago(r.created_at)}</span><div class="muted s">${[SRC[r.source], r.created_by].filter(Boolean).map(esc).join(' · ')}</div></td></tr>`;
     }).join('');
     const csv = `<a class="btn" href="${BASE}log.csv?${qs}" download>Excel</a>`;
     el.innerHTML = `<div class="filterbar"><div class="chips" id="lgF" role="group" aria-label="Filter">${[['alle', 'Alle'], ['mitglieder', 'Mitglieder'], ['gast', 'Mit Gast'], ['label', 'Buchungsarten'], ['sperre', 'Sperren'], ['storniert', 'Storniert']].map(([k, t]) => `<button type="button" data-f="${k}" class="${g.f === k ? 'on' : ''}" aria-pressed="${g.f === k}">${t}</button>`).join('')}</div>
@@ -852,7 +858,7 @@
     };
     el.querySelectorAll('[data-fc]').forEach(b => { b.onclick = async () => {
       const x = d.rows.find(y => y.manual && String(y.fee_id) === b.dataset.fc);
-      if (!await ask(`Gebühr „${x.text}“ stornieren?\n\n${x.member}: ${euro(x.fee_cents)} vom ${deDate(x.date)}. Der offene Posten wird zurückgenommen.`, { ok: 'Stornieren', danger: true })) return;
+      if (!await ask(`Gebühr „${x.text}“ stornieren?\n\n${GK.lastFirst(x.member)}: ${euro(x.fee_cents)} vom ${deDate(x.date)}. Der offene Posten wird zurückgenommen.`, { ok: 'Stornieren', danger: true })) return;
       try { await api(`fees/manual/${b.dataset.fc}/cancel`, 'POST', {}); toast('Storniert.'); again(); } catch (e) { fail(e); }
     }; });
     el.querySelectorAll('tr[data-b]').forEach(tr => { tr.onclick = async () => { const day = await api('day?date=' + tr.dataset.d); const b = day.bookings.find(x => x.id === +tr.dataset.b); if (b) detail(b, again); }; });
@@ -894,7 +900,7 @@ Kontaktdaten löschen wir auf der Buchungsseite 30 Tage nach dem Termin, beim Ve
       <div class="bk-kpis three">${kpi('k', 'Kommende Gastbuchungen', d.counts.kommend, GK.T('Buchungen'))}${kpi('e', 'Einnahmen diesen Monat', euro(d.month.cents), GK.T('{0} Buchungen', [d.month.count]), 'b')}${kpi('w', 'Offene Abweichungen', diffs, diffs ? GK.T('bitte klären') : GK.T('alles in Ordnung'), diffs ? 'r' : '')}</div>
       ${diffs ? `<div class="card" data-card="abweichungen"><h3>Offene Abweichungen</h3><p class="muted s" style="margin-top:0">Clubwerk prüft jede Zahlung selbst bei PayPal und gleicht einmal am Tag alle Zahlungen ab. Hier steht, was nicht zusammenpasst.</p>
         <table class="tbl kompakt">${d.problems.map(g => `<tr><td><b class="num">${esc(g.ref)}</b><div class="muted s k-weg">${esc(g.resource)} · ${when(g)}</div></td><td>${esc(g.problem)}</td>
-          <td class="r" style="white-space:nowrap">${canG ? `${g.status === 'pruefen' ? `<button class="btn small" type="button" data-gin="${g.id}">Trotzdem eintragen</button>` : ''}<button class="btn small" type="button" data-gpd="${g.id}">Erledigt</button>` : ''}</td></tr>`).join('')}
+          <td class="r" style="white-space:nowrap">${canG ? `${g.status === 'pruefen' ? `<button class="btn small" type="button" data-gin="${g.id}">Trotzdem eintragen</button> ` : ''}<button class="btn small" type="button" data-gpd="${g.id}">Erledigt</button>` : ''}</td></tr>`).join('')}
         ${d.diffs.map(x => `<tr><td><b class="num">${esc(x.ref || '–')}</b><span class="muted s" style="display:block">${esc(GK.T('Abgleich {0}', [deDate(x.found_at.slice(0, 10))]))}</span></td><td>${esc(x.text)}</td><td class="r">${canG ? `<button class="btn small" type="button" data-gdd="${x.id}">Erledigt</button>` : ''}</td></tr>`).join('')}</table></div>` : ''}
       <div class="filterbar"><div class="chips" id="gsF" role="group" aria-label="Filter">${[['kommend', 'Kommend'], ['alle', 'Alle'], ['storniert', 'Storniert'], ['abweichung', 'Mit Abweichung']].map(([k, t]) => `<button type="button" data-f="${k}" class="${st.gs.f === k ? 'on' : ''}" aria-pressed="${st.gs.f === k}">${esc(GK.T(t))}</button>`).join('')}</div></div>
       <div class="card" style="padding:0 20px;overflow:auto">${d.list.length ? `<table class="tbl kompakt bk-fees"><tr><th>Gast</th><th>Wann</th><th class="k-weg">Platz</th><th class="k-weg">Nummer</th><th class="r">Betrag</th><th>Status</th></tr>
@@ -1082,7 +1088,8 @@ Kontaktdaten löschen wir auf der Buchungsseite 30 Tage nach dem Termin, beim Ve
         <label class="f rs-dep">Platzgebühr je Person<input id="rsOF" inputmode="decimal" value="${centsToInput(d.outsider_fee_cents != null ? d.outsider_fee_cents : 500)}"></label>` : ''}
         ${isNew ? '' : `<label class="chk wall"><input type="checkbox" id="rsAc" ${d.active ? 'checked' : ''}> Aktiv (inaktive Plätze sind nicht buchbar und nicht im Plan)</label>`}
       </div>
-      <div class="btns">${isNew ? '' : '<button class="btn ghost danger" id="rsDel">Löschen</button><span style="flex:1"></span>'}<button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="rsOk">Speichern</button></div>`, true);
+      ${isNew ? '' : '<div class="dz"><button class="btn ghost danger" id="rsDel">Löschen</button></div>'}
+      <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="rsOk">Speichern</button></div>`, true);
     const depPaint = () => { if (!$('rsD')) return; const on = Boolean(val('rsD')); $('dialog').querySelectorAll('.rs-dep').forEach(x => { x.style.visibility = on ? '' : 'hidden'; }); if ($('rsOF')) $('rsOF').disabled = val('rsO') === 'gesperrt'; };
     if ($('rsD')) { $('rsD').onchange = depPaint; $('rsO').onchange = depPaint; } depPaint();
     // Platz: Mitspieler-Pflicht und Allein-Training · Gerät: „als Mitspieler buchbar“ – je nach Art nur die passenden Felder

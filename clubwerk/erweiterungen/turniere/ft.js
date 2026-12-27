@@ -642,8 +642,7 @@ CREATE INDEX IF NOT EXISTS ix_tu_ftmatch ON tu_ftmatch(ft_id);
     if (buf.length > 2 * 1024 * 1024) throw err('Die Datei ist zu groß (höchstens 2 MB).');
     let rows;
     if (/\.xlsx$/i.test(String(b.name || ''))) {
-      const wb = new (ctx.require('exceljs').Workbook)();
-      try { await wb.xlsx.load(buf); } catch (e) { throw err('Die Excel-Datei ist nicht lesbar.'); }
+      const wb = await ctx.require('./util').excelLaden(buf).catch(e => { throw err(e.message); });
       const ws = wb.worksheets[0]; rows = [];
       if (ws) ws.eachRow({ includeEmpty: false }, r => { rows.push(r.values.slice(1).map(v => (v && typeof v === 'object' ? (v.text || v.result || (v.richText ? v.richText.map(x => x.text).join('') : '')) : v))); });
     } else {

@@ -10,6 +10,7 @@
 const pdf = require('./pdf');
 
 /** Vorgabe für den Verwendungszweck der Lastschrift (Beiträge & Zahlungen › Einstellungen › Lastschrift) */
+const MAX_CENTS = 10000000;   // Obergrenze je Posten (100.000 €) – ein Tippfehler darf nicht in die SEPA-Datei
 const ZWECK_VORGABE = 'Mitgliedsbeitrag {Jahr}: {Posten} · Mitgl.-Nr. {Nr}';
 function register(sh) {
   const { C, store, sepa, fees, personRow, bankRow, mandateState, one, euro, deD, uname, ar } = sh;
@@ -310,7 +311,7 @@ function register(sh) {
     const p = personRow(int(b.member_id)); if (!p) return bad(res, 'Mitglied nicht gefunden.', 404);
     const text = one(b.text, 140), cents = Math.round(Number(b.cents));
     if (text.length < 3) return bad(res, 'Bitte einen Buchungstext eintragen.');
-    if (!Number.isFinite(cents) || cents === 0 || Math.abs(cents) > 10000000) return bad(res, 'Bitte einen Betrag eintragen (Gutschrift mit Minus).');
+    if (!Number.isFinite(cents) || cents === 0 || Math.abs(cents) > MAX_CENTS) return bad(res, 'Bitte einen Betrag eintragen (Gutschrift mit Minus).');
     if (!isDate(b.due_date)) return bad(res, 'Bitte das Fälligkeitsdatum angeben.');
     const payer = b.direct ? p.id : store.payerOf(p.id);
     const id = Number(db.prepare('INSERT INTO mv_charge(member_id, for_member_id, kind, text, cents, due_date, created_by) VALUES (?,?,?,?,?,?,?)')
@@ -324,7 +325,7 @@ function register(sh) {
     if (c.status !== 'offen') return bad(res, 'Nur offene Posten lassen sich ändern.');
     const b = req.body || {};
     const text = b.text !== undefined ? one(b.text, 140) : c.text, cents = b.cents !== undefined ? Math.round(Number(b.cents)) : c.cents, due = b.due_date !== undefined ? b.due_date : c.due_date;
-    if (text.length < 3 || !Number.isFinite(cents) || cents === 0 || !isDate(due)) return bad(res, 'Bitte Text, Betrag und Fälligkeit prüfen.');
+    if (text.length < 3 || !Number.isFinite(cents) || cents === 0 || Math.abs(cents) > MAX_CENTS || !isDate(due)) return bad(res, 'Bitte Text, Betrag und Fälligkeit prüfen.');
     db.prepare('UPDATE mv_charge SET text = ?, cents = ?, due_date = ? WHERE id = ?').run(text, cents, due, c.id);
     C.audit(req.user, 'Forderung geändert', `${payerName(c.member_id)}: ${c.text} ${euro(c.cents)} → ${text} ${euro(cents)}`);
     res.json({ ok: true });
@@ -338,8 +339,8 @@ function register(sh) {
     let rest = null;
     db.transaction(() => {
       if (c.cents > 0 && paid < c.cents) {   // Teilzahlung: Rest bleibt als neuer Posten offen
-        rest = Number(db.prepare('INSERT INTO mv_charge(member_id, for_member_id, kind, text, period_from, period_to, cents, due_date, run_id, created_by, note, member_fee_id, member_dept_id, invoice_no, dunning_level, dunned_at, dunning_block, dunning_block_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(c.member_id, c.for_member_id, c.kind, `Rest: ${c.text}`.slice(0, 140), c.period_from, c.period_to, c.cents - paid, c.due_date, c.run_id, user, `Teilzahlung ${euro(paid)} am ${deD(date)}`, c.member_fee_id, c.member_dept_id, c.invoice_no, c.dunning_level, c.dunned_at, c.dunning_block, c.dunning_block_until).lastInsertRowid);
+        rest = Number(db.prepare('INSERT INTO mv_charge(member_id, for_member_id, kind, text, period_from, period_to, cents, due_date, run_id, created_by, note, member_fee_id, member_dept_id, invoice_no, dunning_level, dunned_at, dunning_block, dunning_block_until, rest_of) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(c.member_id, c.for_member_id, c.kind, `Rest: ${c.text}`.slice(0, 140), c.period_from, c.period_to, c.cents - paid, c.due_date, c.run_id, user, `Teilzahlung ${euro(paid)} am ${deD(date)}`, c.member_fee_id, c.member_dept_id, c.invoice_no, c.dunning_level, c.dunned_at, c.dunning_block, c.dunning_block_until, c.id).lastInsertRowid);
         db.prepare("UPDATE mv_charge SET cents = ?, status = 'bezahlt', paid_at = ?, paid_via = ? WHERE id = ?").run(paid, date, via, c.id);
       } else db.prepare("UPDATE mv_charge SET status = 'bezahlt', paid_at = ?, paid_via = ? WHERE id = ?").run(date, via, c.id);
     })();
@@ -368,8 +369,10 @@ function register(sh) {
     if (paidIn && !['guthaben', 'zurueck'].includes(refund))
       return res.status(409).json({ error: `Dieser Posten ist schon bezahlt (${euro(c.cents)}). Bitte wählen: Betrag als Guthaben behalten oder Geld wurde zurücküberwiesen.`, refund: true });
     // Verkaufs-Posten aus einem Lauf: die Verkaufsbuchungen wieder öffnen, sonst blieben sie „abgerechnet“, ohne dass etwas eingezogen wird
+    // … nicht beim Rest einer Teilzahlung: der andere Teil ist bezahlt und würde sonst noch einmal berechnet – der Rest ist dann erlassen
     let reopened = 0;
-    if (c.kind === 'getraenke' && c.run_id && c.status === 'offen' && C.drinks.active()) {
+    const geteilt = () => db.prepare("SELECT 1 FROM mv_charge WHERE run_id = ? AND kind = 'getraenke' AND COALESCE(for_member_id, member_id) = ? AND id != ? AND status != 'storniert'").get(c.run_id, c.for_member_id || c.member_id, c.id);
+    if (c.kind === 'getraenke' && c.run_id && c.status === 'offen' && C.drinks.active() && !geteilt()) {
       const run = db.prepare('SELECT drinks_batch FROM mv_run WHERE id = ?').get(c.run_id);
       if (run && run.drinks_batch) { const r = C.drinks.reopen(run.drinks_batch, c.for_member_id || c.member_id); if (!r.ok) return bad(res, r.error); reopened = r.n; }
     }
@@ -597,6 +600,7 @@ function register(sh) {
    *  → { cents, charges: [{ id, status, collection_id, paid_at, paid_via, note }] (Stand davor), feeId, revoked: vorheriges mandate_revoked | undefined,
    *      blocked: jetzt ausgenommen, debit: { returns, blocked } (Stand davor – für das Zurücknehmen) } */
   function debitReturn(k, payer, { fee, reason, revoke, user }) {
+    if (fee > MAX_CENTS) throw fachlich('Die Gebühr ist zu hoch.');
     const list = db.prepare("SELECT * FROM mv_charge WHERE collection_id = ? AND member_id = ? AND status IN ('eingezogen','bezahlt')").all(k.id, payer);
     if (!list.length) throw fachlich('Für dieses Mitglied gibt es in diesem Einzug nichts zurückzubuchen.');
     let feeId = null, revoked, blocked = false;
@@ -782,7 +786,7 @@ function register(sh) {
   C.hooks.drinksSettlementInfo = ({ batch, memberId }) => {
     const run = db.prepare('SELECT * FROM mv_run WHERE drinks_batch = ?').get(String(batch || ''));
     if (!run) return null;
-    const c = db.prepare("SELECT * FROM mv_charge WHERE run_id = ? AND kind = 'getraenke' AND COALESCE(for_member_id, member_id) = ? ORDER BY id DESC LIMIT 1").get(run.id, int(memberId));
+    const c = db.prepare("SELECT * FROM mv_charge WHERE run_id = ? AND kind = 'getraenke' AND COALESCE(for_member_id, member_id) = ? ORDER BY status = 'storniert', id DESC LIMIT 1").get(run.id, int(memberId));
     const coll = c && c.collection_id ? db.prepare('SELECT collection_date FROM mv_collection WHERE id = ?').get(c.collection_id) : null;
     const state = !c ? '' : c.status === 'offen' ? 'Posten noch offen, nichts eingezogen' : c.status === 'eingezogen' ? `in der Lastschrift zum ${deD(coll.collection_date)}` : c.status === 'bezahlt' ? `bezahlt am ${deD(c.paid_at)}` : 'Posten storniert';
     const free = !db.prepare("SELECT 1 FROM mv_charge WHERE run_id = ? AND status != 'offen'").get(run.id);

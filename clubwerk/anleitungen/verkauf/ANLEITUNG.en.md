@@ -106,7 +106,7 @@ This card only exists with member management and the “Fees & collection” per
 
 #### List of open accounts
 
-The table shows for each account: **Account**, **open since**, the piece counts per **category** (in your order), **Amount** and – with the “Billing” permission – the **billed** button. The total is at the bottom. Teams carry the label “Team”. Red marks what is additionally still open on an event list. With **billed** you close a single account; Clubwerk asks first.
+The table shows for each account: **Account**, **open since**, the piece counts per **category** (in your order), **Amount** and – with the “Billing” permission – the **Settle up …** button. The total is at the bottom. Teams carry the label “Team”. Red marks what is additionally still open on an event list. With **Settle up …** you close a single account; Clubwerk asks first.
 
 ![Confirmation when billing an account.](bild: seite=abrechnung; klick=[data-settle]; ziel=#askBox)
 
@@ -423,7 +423,7 @@ After 60 seconds without input the tablet returns to the start page, and nothing
 
 ![The PIN entry.](bild: tablet=start; klick=#names button[data-id])
 
-More buttons on the booking page: **My account** shows date, item and amount of your own bookings and the open amount, only with a PIN. **Change PIN** also applies immediately in the member app. **Book for me** switches “Others may book for me” on or off: when it is on, someone can book for you – for example bring you a drink – without knowing your PIN. The name then also offers **Book without PIN**; your open amount, your history and your PIN stay hidden, and court booking and volunteer duties stay protected by the PIN. It is off by default; only you switch it on, at the tablet (after entering your PIN), and the committee can switch it off under Accounts. **Back to overview** cancels and goes back to the start page with the list of names.
+More buttons on the booking page: **My account** shows date, item and amount of your own bookings and the open amount, only with a PIN. **Change PIN** also applies immediately in the member app. **Others may book** switches “Others may book for me” on or off: when it is on, someone can book for you – for example bring you a drink – without knowing your PIN. The name then also offers **Book without PIN**; your open amount, your history and your PIN stay hidden, and court booking and volunteer duties stay protected by the PIN. It is off by default; only you switch it on, at the tablet (after entering your PIN), and the committee can switch it off under Accounts. **Back to overview** cancels and goes back to the start page with the list of names.
 
 ### Free amount {#tablet-betrag}
 

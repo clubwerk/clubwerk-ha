@@ -126,9 +126,10 @@ async function syncMemberInvoices() {
   if (!r || !r.result) return;
   for (const x of rows) {
     const st = r.result[x.charge_id];
-    if (x.status === 'bezahlt') { if (st && (st.status === 'offen' || st.status === 'eingezogen')) db.prepare("UPDATE bh_invoice SET status = 'offen', paid_at = NULL, paid_via = NULL WHERE id = ?").run(x.id); continue; }
-    if (st && st.status === 'bezahlt') db.prepare("UPDATE bh_invoice SET status = 'bezahlt', paid_at = ?, paid_via = 'Mitgliederverwaltung' WHERE id = ?").run(st.paid_at || today(), x.id);
-    else if (st && st.status === 'storniert') db.prepare("UPDATE bh_invoice SET status = 'storniert', cancel_reason = 'in der Mitgliederverwaltung storniert' WHERE id = ?").run(x.id);
+    if (!st || x.status === st.status) continue;
+    if (st.status === 'offen' || st.status === 'eingezogen') { if (x.status === 'bezahlt') db.prepare("UPDATE bh_invoice SET status = 'offen', paid_at = NULL, paid_via = NULL WHERE id = ?").run(x.id); }
+    else if (st.status === 'bezahlt') db.prepare("UPDATE bh_invoice SET status = 'bezahlt', paid_at = ?, paid_via = 'Mitgliederverwaltung' WHERE id = ?").run(st.paid_at || today(), x.id);
+    else if (st.status === 'storniert') db.prepare("UPDATE bh_invoice SET status = 'storniert', cancel_reason = 'in der Mitgliederverwaltung storniert' WHERE id = ?").run(x.id);
   }
 }
 function pdfInvoice(inv, { title } = {}) {
@@ -262,6 +263,7 @@ function activate(ctx) {
     const r = partnerInput(req.body || {}, cur); if (r.error) return bad(res, r.error);
     const k = Object.keys(r.v);
     db.prepare(`UPDATE bh_partner SET ${k.map(x => `${x} = ?`).join(', ')} WHERE id = ?`).run(...k.map(x => r.v[x]), cur.id);
+    if (k.some(x => (r.v[x] ?? null) !== (cur[x] ?? null))) ctx.audit(req.user, 'Buchhaltung: Firma geändert', cur.name === r.v.name ? cur.name : `${cur.name} → ${r.v.name}`);
     res.json({ ok: true });
   });
   admin.delete('/partners/:id', P, (req, res) => {
@@ -367,6 +369,8 @@ function activate(ctx) {
   admin.post('/invoices/:id/remind', P, ar(async (req, res) => {
     const r = invOr404(req, res); if (!r) return;
     if (r.status !== 'offen') return bad(res, 'Nur offene Rechnungen lassen sich anmahnen.');
+    if (r.charge_id) { const st = ((await ctx.callHooks('chargeStatus', [r.charge_id])).find(x => x.id === 'mitglieder') || {}).result || {};
+      if ((st[r.charge_id] || {}).teil) return bad(res, 'Ein Teil dieser Rechnung ist schon bezahlt – die Erinnerung würde den vollen Betrag nennen. Den Rest bitte in den Mitgliedern unter „Offene Posten“ anmahnen.'); }
     try { res.json(await sendInvoice(r.id, req, { reminder: true })); } catch (e) { bad(res, e.message); }
   }));
   /* Rechnung an ein Mitglied mit Posten in der Mitgliederverwaltung: bezahlt wird dort mitgebucht. Steckt der Posten schon in einer
@@ -656,7 +660,7 @@ function activate(ctx) {
   ctx.hooks.exportConfig = () => ({ settings: Object.fromEntries(Object.keys(DEF).filter(k => k !== 'cash_map').map(k => [k, S(k)])),   // Zuordnung der Bareinnahmen zu Kassen gilt nur in dieser Installation
     partners: db.prepare('SELECT name, contact, street, zip, city, country, email, phone, vat_id, customer_no, items, note, active FROM bh_partner').all(), ...K.hooks.exportConfig() });
   /* Import: gleicher Firmenname (ohne Groß-/Kleinschreibung) → aktualisieren, sonst neu anlegen, nie löschen */
-  ctx.hooks.importConfig = data => {
+  ctx.hooks.importConfig = (data, { user } = {}) => {
     if (!data || typeof data !== 'object') throw new Error('Leere Funktionsdatei.');
     const z = konfigio.zaehler(); let ungueltig = 0;
     db.transaction(() => {
@@ -672,7 +676,9 @@ function activate(ctx) {
         z('Firmen', konfigio.schreibe(db, 'bh_partner', r.v, found));
         if (!found) have.set(r.v.name.toLowerCase(), { ...r.v, id: Number(db.prepare('SELECT id FROM bh_partner WHERE name = ?').pluck().get(r.v.name)) });
       }
-      ungueltig += K.hooks.importConfig(data, z, konfigio);   // Ausgabearten und Kassen
+      // Ausgabearten und Kassen: wie in der Verwaltung nur mit dem Recht „Ausgaben & Kasse“
+      if (!user || user.perms.includes('ausgaben')) ungueltig += K.hooks.importConfig(data, z, konfigio);
+      else if ((data.expenseTypes || []).length || (data.cashes || []).length) z.hinweis('Ausgabearten und Kassen nicht übernommen – dafür fehlt dir das Recht „Ausgaben & Kasse“');
     })();
     if (ungueltig) z.hinweis(`${ungueltig} ungültige Einträge übersprungen`);
     z.hinweis('Bankkonten stehen unter Einstellungen → Bankkonten');

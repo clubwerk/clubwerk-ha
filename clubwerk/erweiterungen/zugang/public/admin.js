@@ -1,6 +1,7 @@
 'use strict';
 /* Verwaltungsseite der Erweiterung „Zugang“ */
 (() => {
+  const werTxt = w => (/PIN|Code|Assistant|Automat|unbekannt/i.test(w || '') ? w || '' : GK.lastFirst(w || ''));   // Personen „Nachname, Vorname“; „Vereins-PIN“, „Codetastatur“ usw. bleiben
   const GK = window.GK;
   const { $, esc, toast, fail, dialog, closeDialog } = GK;
   const api = (url, method, body) => GK.api('x/zugang/' + url, method, body);
@@ -42,7 +43,7 @@
   /** Rückfrage im selben Fenster: ersetzt den Inhalt des offenen Fensters durch Frage und Knöpfe „Abbrechen | <ok>“ */
   function confirmIn(title, text, okLabel, onOk, back) {
     $('dialog').innerHTML = `<h2>${esc(title)}</h2><p class="muted" style="white-space:pre-line">${esc(text)}</p>
-      <div class="btns"><button class="btn" id="zcX">Abbrechen</button><button class="btn danger" id="zcOk">${esc(okLabel)}</button></div>`;
+      <div class="btns"><button class="btn ghost" id="zcX">Abbrechen</button><button class="btn danger" id="zcOk">${esc(okLabel)}</button></div>`;
     $('zcX').onclick = back;
     $('zcOk').onclick = () => GK.busy($('zcOk'), onOk);
   }
@@ -97,14 +98,14 @@
         <label class="f">Mitglied (bekommt das Standardprofil „${esc(def ? def.name : '')}“)<select id="zMemSel"><option value="">– Mitglied wählen –</option>
           ${r.members.map(m => `<option value="${m.id}">${esc(GK.lastFirst(m.name))}${m.kind === 'nichtmitglied' ? ' (Trainer)' : ''}</option>`).join('')}</select></label>
         <p class="muted s">Danach erscheint der QR-Code für die Mitglieder-App. Wer schon ein freigeschaltetes Handy hat, braucht keinen neuen.</p>
-        <div class="btns"><button class="btn" id="zMemX">Abbrechen</button><button class="btn primary" id="zMemOk">Freischalten</button></div>`);
+        <div class="btns"><button class="btn ghost" id="zMemX">Abbrechen</button><button class="btn primary" id="zMemOk">Freischalten</button></div>`);
       $('zMemX').onclick = closeDialog;
       $('zMemOk').onclick = () => GK.busy($('zMemOk'), async () => {
         const id = +$('zMemSel').value; if (!id) return toast('Bitte zuerst ein Mitglied wählen.', true);
         try { await GK.api(`app/member/${id}/access`, 'PUT', { module: 'zugang', grant: true });
           const info = await GK.api('app/member/' + id);
           closeDialog();
-          if (info.device && info.device.status === 'gekoppelt') { toast(`${info.name} freigeschaltet – das Handy ist schon gekoppelt.`); reload(); } else GK.invite(id, reload);
+          if (info.device && info.device.status === 'gekoppelt') { toast(`${GK.lastFirst(info.name)} freigeschaltet – das Handy ist schon gekoppelt.`); reload(); } else GK.invite(id, reload);
         } catch (e) { fail(e); }
       });
     };
@@ -119,7 +120,7 @@
         <label class="chk" style="margin-top:12px"><input type="checkbox" id="zmA" ${x.away ? 'checked' : ''}> Auch von unterwegs öffnen (sonst nur im Vereinsnetz)</label>
         <label class="chk" style="margin-top:8px"><input type="checkbox" id="zmB" ${x.blocked ? 'checked' : ''}> Gesperrt (die Freischaltung bleibt, öffnen geht nicht)</label>
         <div class="row" style="margin-top:18px"><button class="btn danger" id="zmDel">Zugang entziehen …</button></div>
-        <div class="btns"><button class="btn" id="zmX">Abbrechen</button><button class="btn primary" id="zmOk">Speichern</button></div>`);
+        <div class="btns"><button class="btn ghost" id="zmX">Abbrechen</button><button class="btn primary" id="zmOk">Speichern</button></div>`);
       $('zmX').onclick = closeDialog;
       $('zmDel').onclick = () => confirmIn(`${GK.lastFirst(x.name)}: Zugang entziehen?`, 'Die Türen verschwinden sofort aus der App. Andere Bereiche (z. B. Beregnung) bleiben.', 'Zugang entziehen', async () => {
         try { await put({ grant: false }); closeDialog(); toast('Zugang entzogen.'); reload(); } catch (e) { fail(e); }
@@ -172,7 +173,7 @@
         <p class="muted s" style="margin:8px 0 0">Ein neues Gerät bestätigst du mit deinem Passwort; der Vorstand bekommt eine Sicherheitswarnung.</p>
         <div class="row" style="margin-top:12px${cur.type === 'impulse' ? '' : ';display:none'}" id="zdPw"><label class="f" style="width:160px">Impuls (Sekunden)<input id="zdP" inputmode="numeric" value="${cur.pulseSec || 3}"></label></div>
         ${isNew ? '' : '<div class="row" style="margin-top:18px"><button class="btn danger" id="zdDel">Tür entfernen …</button></div>'}
-        <div class="btns"><button class="btn" id="zdX">Abbrechen</button><button class="btn primary" id="zdOk">Speichern</button></div>`);
+        <div class="btns"><button class="btn ghost" id="zdX">Abbrechen</button><button class="btn primary" id="zdOk">Speichern</button></div>`);
       $('zdX').onclick = closeDialog;
       $('zdT').onchange = () => { cur.name = $('zdN').value; cur.type = $('zdT').value; cur.ref = ''; cur.sensor = $('zdS').value; cur.keypad = $('zdK').value; cur.pulseSec = +$('zdP').value || 3; form(); };
       if (!isNew) $('zdDel').onclick = () => confirmIn(`„${cur.name}“ entfernen?`, 'Die Tür verschwindet aus der App und aus den Zeitprofilen.', 'Tür entfernen', async () => {
@@ -277,7 +278,7 @@
         <div class="row"><label class="f" style="flex:1;min-width:150px">Von<input type="date" id="zbF" value="${cur.from}"></label><label class="f" style="flex:1;min-width:150px">Bis<input type="date" id="zbT" value="${cur.to || cur.from}"></label></div>
         <label class="f" style="margin-top:12px">Grund (optional)<input id="zbN" maxlength="60" value="${esc(cur.note || '')}" placeholder="z. B. Platzsanierung"></label>
         ${isNew ? '' : '<div class="row" style="margin-top:18px"><button class="btn danger" id="zbDel">Sperrzeitraum aufheben …</button></div>'}
-        <div class="btns"><button class="btn" id="zbX">Abbrechen</button><button class="btn primary" id="zbOk">Speichern</button></div>`);
+        <div class="btns"><button class="btn ghost" id="zbX">Abbrechen</button><button class="btn primary" id="zbOk">Speichern</button></div>`);
       $('zbX').onclick = closeDialog;
       if (!isNew) $('zbDel').onclick = () => confirmIn('Sperrzeitraum aufheben?', `${deD(cur.from)}${cur.to && cur.to !== cur.from ? ' – ' + deD(cur.to) : ''}: Die App öffnet an diesen Tagen wieder.`, 'Sperrzeitraum aufheben', async () => {
         c.blockDays.splice(i, 1);
@@ -352,7 +353,7 @@
     const mName = m => new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1).toLocaleString('de-DE', { month: 'long', year: 'numeric' });
     $('zLog').innerHTML = `<div class="row" style="margin-bottom:10px"><label class="f">Monat<select id="zMonth" data-nodirty>${r.months.map(m => `<option value="${m}" ${m === r.month ? 'selected' : ''}>${mName(m)}</option>`).join('')}</select></label></div>
       ${r.rows.length ? `<table class="tbl kompakt"><tr><th>Zeitpunkt</th><th>Aktion</th><th>Tür</th><th>Wer</th><th>Hinweis</th></tr>
-        ${r.rows.map(x => { const a = A[x.action] || ['', x.action]; return `<tr><td class="k-1z num">${dt(x.at)}</td><td><span class="pill ${a[0]}">${a[1]}</span></td><td>${esc(x.door || '')}</td><td>${esc(x.who || '')}</td><td class="muted s" title="${esc(x.detail || '')}">${esc(x.detail || '')}</td></tr>`; }).join('')}</table>`
+        ${r.rows.map(x => { const a = A[x.action] || ['', x.action]; return `<tr><td class="k-1z num">${dt(x.at)}</td><td><span class="pill ${a[0]}">${a[1]}</span></td><td>${esc(x.door || '')}</td><td>${esc(werTxt(x.who))}</td><td class="muted s" title="${esc(x.detail || '')}">${esc(x.detail || '')}</td></tr>`; }).join('')}</table>`
         : '<p class="empty">Keine Einträge in diesem Monat.</p>'}`;
     GK.tabTools(`<a class="btn" href="api/admin/x/zugang/log.xlsx?month=${r.month}">Excel</a>`, $('zLog'));
     $('zMonth').onchange = () => { st.month = $('zMonth').value; loadLog().catch(fail); };

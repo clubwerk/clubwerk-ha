@@ -133,6 +133,7 @@ function migrate() {
   add('mv_member_department', 'fee_id', 'INTEGER');                   // fest gewählter Zusatzbeitrag (sonst nach Alter)
   add('mv_member_department', 'fee_free', 'INTEGER NOT NULL DEFAULT 0');   // vom Zusatzbeitrag befreit (z. B. Trainer)
   add('mv_charge', 'member_dept_id', 'INTEGER');
+  add('mv_charge', 'rest_of', 'INTEGER');              // Rest einer Teilzahlung → Posten, der den bezahlten Teil trägt
   add('mv_collection', 'kind', 'TEXT');                 // 'getraenke' = Verkaufs-Einzug (nur Verkauf), sonst alle fälligen Posten
   add('mv_person', 'first_year', 'TEXT');             // erstes Jahr je Mitglied: NULL = wie Beitragsart | frei (Anfänger) | anteilig | voll (z. B. Vereinswechsler)
   add('mv_change', 'created_by', 'TEXT');               // Meldungen von Abteilungsleitungen (Eintritt, Austritt, Rückkehr)
@@ -147,6 +148,7 @@ function migrate() {
   db.exec('CREATE INDEX IF NOT EXISTS ix_mvp_family ON mv_person(family_of) WHERE family_of IS NOT NULL');
   db.exec('CREATE INDEX IF NOT EXISTS ix_mvch_member ON mv_change(member_id)');   // offene Änderungswünsche je Mitglied (Mitgliederliste)
   db.exec("CREATE INDEX IF NOT EXISTS ix_mvc_open ON mv_charge(due_date) WHERE status = 'offen'");   // offene Posten (Finanzübersicht, Mahnwesen) – nur die wenigen offenen statt aller Jahre
+  db.exec('CREATE INDEX IF NOT EXISTS ix_mvc_rest ON mv_charge(rest_of) WHERE rest_of IS NOT NULL');   // Reste einer Teilzahlung
   if (S('family_of_migrated') !== '1') {   // Bestand: wer bisher über einen Zahler mit Familienbeitrag lief, gehört zu dessen Familie – heutiges Verhalten bleibt
     familyFromPayers();
     SET('family_of_migrated', '1');

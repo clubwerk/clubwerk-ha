@@ -1006,7 +1006,9 @@ admin.put('/settings/order', need('bestellung'), (req, res) => {
   if (orderMailChange(req, b)) return bad(res, 'Die E-Mail-Adresse des Lieferanten darf nur ändern, wer das Recht „Einstellungen“ hat.', 403);
   // Adressen schon beim Speichern prüfen (leer ist erlaubt) – nicht erst beim Senden
   for (const k of ORDER_MAIL_KEYS) if (b[k] !== undefined && String(b[k]).trim() && !mail.mailOk(String(b[k]).trim())) return bad(res, k === 'order_email' ? 'Die E-Mail-Adresse des Lieferanten sieht nicht gültig aus.' : 'Die Adresse bei „Kopie an“ sieht nicht gültig aus.');
+  const vorher = ORDER_MAIL_KEYS.map(k => getSetting(k, ''));
   for (const k of Object.keys(ORDER_KEYS)) if (b[k] !== undefined) setSetting(k, String(b[k]).trim().slice(0, 200));
+  if (ORDER_MAIL_KEYS.some((k, i) => getSetting(k, '') !== vorher[i])) audit(req.user, 'Bestellung: Adresse des Lieferanten geändert', getSetting('order_email', '') || 'leer');
   res.json({ ok: true });
 });
 /* Bestellung direkt über das Vereinspostfach senden */
@@ -1084,6 +1086,8 @@ admin.post('/members/:id/merge', need('konten'), (req, res) => {
   const from = live.get(int(req.params.id));
   const into = live.get(int((req.body || {}).intoId));
   if (!from || !into || from.id === into.id) return bad(res, 'Bitte das richtige Zielkonto wählen (ein Mitglied oder eine Mannschaft, nicht gelöscht).');
+  // Zusammenführen löscht das eine Konto: hängt daran eine Mitgliedschaft (Beitrag, Mannschaft, Buchungen …), braucht es wie beim Löschen das volle Recht „Mitglieder“
+  if (mvActive() && from.kind === 'mitglied' && !from.pending && !fullPerm(req, 'mitglieder') && moduleLinks(from.id).length) return bad(res, 'Mitglieder zusammenführen dürfen nur Benutzer mit vollem Recht „Mitglieder“.', 403);
   let moved = 0;
   const err = memberTx(() => {
     moved = db.prepare('UPDATE bookings SET member_id = ? WHERE member_id = ?').run(into.id, from.id).changes;
@@ -1198,6 +1202,7 @@ admin.post('/members/import', need('konten'), (req, res) => {
       ins.run(name.slice(0, 80), kind); existing.add(name.toLowerCase()); added++;
     }
   })();
+  if (added) audit(req.user, 'Konten importiert', `${added} angelegt${skipped ? `, ${skipped} schon vorhanden` : ''}`);
   res.json({ added, skipped });
 });
 
@@ -1611,7 +1616,10 @@ admin.get('/extensions/backups/:file', need('deinstallieren'), (req, res) => {
   const f = modules.backupPath(req.params.file);
   if (!f) return bad(res, 'Sicherung nicht gefunden.', 404);
   const p = plugins.get(String(req.params.file).split('_')[0]);
-  if (p) { const perm = modPerm(p); if (perm && !fullPerm(req, perm) && !req.user.perms.includes('einstellungen')) return bad(res, `Dafür brauchst du zusätzlich das Recht für „${p.meta.name}“.`, 403); }
+  if (p) { const perm = modPerm(p); if (perm && !fullPerm(req, perm) && !req.user.perms.includes('einstellungen')) return bad(res, `Dafür brauchst du zusätzlich das Recht für „${p.meta.name}“.`, 403);
+    // Die Datei enthält alles aus dem Modul – auch, was dort Teilrechte schützen (z. B. Bankdaten, Zahlungen, Dokumente)
+    const fehlt = ((p.meta.verwaltung || {}).sicherungRechte || []).filter(r => !req.user.perms.includes(r) && !req.user.perms.includes('einstellungen'));
+    if (fehlt.length) return bad(res, `Die Sicherung enthält auch geschützte Daten. Zum Herunterladen fehlt dir das Recht: ${fehlt.map(r => (p.meta.perms[r] || {}).label || r).join(', ')}.`, 403); }
   res.download(f, path.basename(f));
 });
 admin.post('/extensions/:id/uninstall', need('deinstallieren'), (req, res) => {
@@ -1669,6 +1677,9 @@ admin.post('/extensions/:id/import', express.json({ limit: '24mb' }), async (req
   const p = plugins.get(String(req.params.id));
   if (!p || !plugins.isActive(p.meta.id) || typeof p.hooks.importConfig !== 'function') return bad(res, 'Für dieses Modul gibt es keinen Import.', 404);
   if (!mayConfig(req, p)) return bad(res, 'Dafür fehlt dir die Berechtigung.', 403);
+  // Import ändert die Einstellungen des Moduls: gibt es dafür ein eigenes Recht, gilt es auch hier
+  const rechtE = (p.meta.verwaltung || {}).einstellungenRecht;
+  if (rechtE && !req.user.perms.includes(rechtE) && !req.user.perms.includes('einstellungen')) return bad(res, `Zum Importieren fehlt dir das Recht: ${(p.meta.perms[rechtE] || {}).label || rechtE}.`, 403);
   const b = req.body || {};
   // eigenes Passwort (Zugang, Beregnung: Geräte neu zuordnen) – falsche Versuche je Benutzer gebremst (src/geraete.js)
   const pw = await require('./geraete').bestaetigt(req, res, ownPwOk); if (!pw) return;

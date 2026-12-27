@@ -253,25 +253,27 @@
       function wantSheet(g, forOther) {
         const sh = sheet(), list = forOther ? people(g, g.rides.wants.map(w => w.id)) : [];
         sh.innerHTML = `<div class="vh-box"><h2>${forOther ? 'Mitfahrgesuch eintragen' : 'Ich brauche eine Mitfahrt'}</h2><p>${esc(title(g))} · ${esc(wd(g.date, true))}, ${esc(deD(g.date))}</p>
-          ${forOther ? `<label for="fzM">Wer?</label><select class="vh-select" id="fzM">${list.map(p => `<option value="${p.id}" translate="no">${esc(p.ln)}</option>`).join('')}</select>` : ''}
+          ${forOther ? `<label for="fzM">Wer?</label><select class="vh-select" id="fzM"><option value="">– bitte wählen –</option>${list.map(p => `<option value="${p.id}" translate="no">${esc(p.ln)}</option>`).join('')}</select>` : ''}
           <label>Wohin</label>${segHtml('dir', [['hin', 'Hinfahrt'], ['rueck', 'Rückfahrt'], ['beide', 'Beides']], 'hin')}
           <label for="fzC">Wie viele Personen (${forOther ? 'mit Begleitung' : 'du eingeschlossen'})?</label><select class="vh-select" id="fzC">${[1, 2, 3, 4].map(n => `<option value="${n}">${n}</option>`).join('')}</select>
           <div class="vh-err" id="fzE"></div><div class="vh-row"><button class="no" id="fzX">Abbrechen</button><button class="ok" id="fzOk" ${forOther && !list.length ? 'disabled' : ''}>Eintragen</button></div></div>`;
         sh.classList.add('show'); segWire(sh);
         sh.querySelector('#fzX').onclick = close;
-        sh.querySelector('#fzOk').onclick = () => fz('want', { ref_id: g.id, dir: segVal(sh, 'dir'), persons: +sh.querySelector('#fzC').value, ...(forOther ? { member_id: +sh.querySelector('#fzM').value } : {}) }, 'Eingetragen – wer fährt, sieht dein Gesuch.');
+        sh.querySelector('#fzOk').onclick = () => !gewaehlt(sh) || fz('want', { ref_id: g.id, dir: segVal(sh, 'dir'), persons: +sh.querySelector('#fzC').value, ...(forOther ? { member_id: +sh.querySelector('#fzM').value } : {}) }, 'Eingetragen – wer fährt, sieht dein Gesuch.');
       }
+      /** Auswahl „Wer?“ beginnt leer – ohne Wahl ein Hinweis statt des ersten Namens der Liste */
+      function gewaehlt(sh) { const s = sh.querySelector('#fzM'); if (!s || s.value) return true; sh.querySelector('#fzE').textContent = 'Bitte auswählen, wer mitfährt.'; return false; }
       function peopleSheet(g, r) {
         const sh = sheet(), skip = [r.driver.id, ...r.passengers.map(p => p.id)], list = people(g, skip);
         sh.innerHTML = `<div class="vh-box"><h2>Mitfahrer verwalten</h2><p><span translate="no">${esc(r.driver.ln)}</span> · ${nums(r.depart)} Uhr · ${r.free} von ${r.seats} Plätzen frei</p>
           ${r.passengers.length ? `<div class="vh-rows">${r.passengers.map(p => `<div><span class="vh-tx"><strong translate="no">${esc(p.ln)}${plus(p.persons)}</strong></span><button class="vh-btn sm sec" data-pl="${p.id}" aria-label="${esc(p.ln)} austragen">Austragen</button></div>`).join('')}</div>` : '<p class="vh-none">Noch niemand eingetragen.</p>'}
-          ${r.free > 0 && list.length ? `<label for="fzM" style="margin-top:10px">Eintragen</label><select class="vh-select" id="fzM">${list.map(p => `<option value="${p.id}" translate="no">${esc(p.ln)}</option>`).join('')}</select>
+          ${r.free > 0 && list.length ? `<label for="fzM" style="margin-top:10px">Eintragen</label><select class="vh-select" id="fzM"><option value="">– bitte wählen –</option>${list.map(p => `<option value="${p.id}" translate="no">${esc(p.ln)}</option>`).join('')}</select>
             <label for="fzC">Personen (mit Begleitung)</label><select class="vh-select" id="fzC">${Array.from({ length: r.free }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select>` : ''}
-          <div class="vh-err" id="fzE"></div><div class="vh-row"><button class="no" id="fzX">Schließen</button>${r.free > 0 && list.length ? '<button class="ok" id="fzOk">Eintragen</button>' : ''}</div></div>`;
+          <div class="vh-err" id="fzE"></div><div class="vh-row" style="margin-top:14px"><button class="no" id="fzX">Schließen</button>${r.free > 0 && list.length ? '<button class="ok" id="fzOk">Eintragen</button>' : ''}</div></div>`;
         sh.classList.add('show');
         sh.querySelector('#fzX').onclick = close;
         sh.querySelectorAll('[data-pl]').forEach(b => { b.onclick = () => fz('leave', { ride_id: r.id, member_id: +b.dataset.pl }, 'Ausgetragen.'); });
-        if (sh.querySelector('#fzOk')) sh.querySelector('#fzOk').onclick = () => fz('join', { ride_id: r.id, member_id: +sh.querySelector('#fzM').value, persons: +sh.querySelector('#fzC').value }, 'Eingetragen.');
+        if (sh.querySelector('#fzOk')) sh.querySelector('#fzOk').onclick = () => !gewaehlt(sh) || fz('join', { ride_id: r.id, member_id: +sh.querySelector('#fzM').value, persons: +sh.querySelector('#fzC').value }, 'Eingetragen.');
       }
       function fzClick(b) {
         const k = b.dataset.fz, g = d.games.find(x => x.id === +b.dataset.g), f = b.dataset.r ? findRide(+b.dataset.r) : null;

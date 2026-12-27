@@ -51,8 +51,8 @@
         <label class="f" style="flex:1 1 180px">Frist Endspiele + Relegation<input type="date" id="tsF" value="${esc(s ? s.due_final || '' : '')}"></label></div>
       ${!s && closed.length ? `<label class="f" style="margin-top:12px">Einteilung übernehmen<select id="tsC"><option value="">– nicht übernehmen –</option>${closed.map((x, i) => `<option value="${x.id}" ${i ? '' : 'selected'}>aus „${esc(x.name)}“ (mit Relegation)</option>`).join('')}</select></label>` : ''}
       <p class="muted s" style="margin:10px 0 0">Jede Liga wird in zwei Gruppen gelost (ab 6 Spielern, sonst eine). Die Endrunde spielt im Einzel nur die oberste Liga, im Doppel jede Doppel-Liga; die Relegation entscheidet über Auf- und Abstieg.</p>
-      <div class="btns"><button class="btn ghost" id="tsX">Abbrechen</button><button class="btn primary" id="tsOk">${s ? 'Speichern' : 'Anlegen'}</button></div>
-      ${s ? '<div class="btns" style="margin-top:8px;border-top:1px solid var(--line);padding-top:12px"><button class="btn danger" id="tsDel">Saison löschen</button></div>' : ''}`, true);
+      ${s ? '<div class="dz"><button class="btn ghost danger" id="tsDel">Saison löschen …</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="tsX">Abbrechen</button><button class="btn primary" id="tsOk">${s ? 'Speichern' : 'Anlegen'}</button></div>`, true);
     let auto = !s;
     $('tsL').onchange = () => { if (auto) $('tsD').value = st.meta.defaults[$('tsL').value]; };
     $('tsD').oninput = () => { auto = false; };
@@ -198,7 +198,7 @@
     const upd = async (mid, body, msg) => { try { await api(`saison/${st.sid}/spieler/${mid}`, 'PUT', body); toast(msg); await season(); showPlayers(el); } catch (e) { fail(e); await season(); showPlayers(el); } };
     el.querySelectorAll('[data-lg]').forEach(x => { x.onchange = () => upd(x.dataset.lg, { league: x.value }, 'Umgesetzt.'); });
     el.querySelectorAll('[data-ck]').forEach(x => { x.onchange = () => upd(x.dataset.m, { [x.dataset.ck]: x.checked }, 'Gespeichert.'); });
-    el.querySelectorAll('[data-rm]').forEach(b => { b.onclick = async () => { const p = d.players.find(x => x.member_id === +b.dataset.rm); if (!await GK.ask(`${p.name} austragen?`, { ok: 'Austragen', danger: true })) return; try { await api(`saison/${st.sid}/spieler/${p.member_id}`, 'DELETE'); await season(); showPlayers(el); } catch (e) { fail(e); } }; });
+    el.querySelectorAll('[data-rm]').forEach(b => { b.onclick = async () => { const p = d.players.find(x => x.member_id === +b.dataset.rm); if (!await GK.ask(`„${p.name}“ austragen?`, { ok: 'Austragen', danger: true })) return; try { await api(`saison/${st.sid}/spieler/${p.member_id}`, 'DELETE'); await season(); showPlayers(el); } catch (e) { fail(e); } }; });
     if ($('tuDraw2')) $('tuDraw2').onclick = () => draw(null);
     if ($('tuRedraw')) $('tuRedraw').onclick = redrawDialog;
     if ($('tuSwap')) $('tuSwap').onclick = swapDialog;
@@ -328,8 +328,8 @@
         <label class="f" style="flex:1 1 200px" id="trRL">Hat aufgegeben<select id="trR"><option value="a" translate="no">${esc(m.a)}</option><option value="b" translate="no" ${m.retired !== 'a' ? 'selected' : ''}>${esc(m.b)}</option></select></label></div>
       <div class="tu-sets" id="trS"><span></span><span class="h" translate="no">${esc(m.a.split(',')[0])}</span><span></span><span class="h" translate="no">${esc(m.b.split(',')[0])}</span>
         ${['Satz 1', 'Satz 2', 'Match-Tiebreak'].map((l, i) => `<b>${l}</b><input inputmode="numeric" id="trA${i}" value="${m.sets[i] ? m.sets[i][0] : ''}" aria-label="${l}: ${esc(m.a)}"><span class="c">:</span><input inputmode="numeric" id="trB${i}" value="${m.sets[i] ? m.sets[i][1] : ''}" aria-label="${l}: ${esc(m.b)}">`).join('')}</div>
-      <div class="btns">${m.done ? '' : '<button class="btn" id="trRem">Erinnerung schicken</button><button class="btn" id="trRemPrev">Vorschau</button>'}<button class="btn ghost" id="trX">Abbrechen</button><button class="btn primary" id="trOk">Speichern</button></div>
-      ${m.done ? '<div class="btns" style="margin-top:8px;border-top:1px solid var(--line);padding-top:12px"><button class="btn danger" id="trDel">Ergebnis löschen</button></div>' : ''}`, true);
+      ${m.done ? '<div class="dz"><button class="btn ghost danger" id="trDel">Ergebnis löschen …</button></div>' : ''}
+      <div class="btns">${m.done ? '' : '<button class="btn" id="trRem">Erinnerung schicken</button><button class="btn" id="trRemPrev">Vorschau</button>'}<button class="btn ghost" id="trX">Abbrechen</button><button class="btn primary" id="trOk">Speichern</button></div>`, true);
     const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
     const sync = () => { const k = $('trK').value; show('trWL', k === 'wo'); show('trRL', k === 'aufgabe'); show('trS', k !== 'wo' && k !== 'ausgefallen'); };
     sync(); $('trK').onchange = sync;

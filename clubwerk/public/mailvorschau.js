@@ -87,7 +87,7 @@
       else if (b.dataset.mvTest != null) {
         let email;
         if (!st.d.me) {
-          email = await askText(T('An welche Adresse sollen deine Testmails gehen?\nSie wird in deinem Benutzerkonto gespeichert (auch als Antwortadresse für Nachrichten).'), '', { ok: T('Speichern und senden') });
+          email = await askText(T('An welche Adresse sollen deine Testmails gehen?\nSie wird in deinem Benutzerkonto gespeichert (auch als Antwortadresse für Nachrichten).'), '', { ok: T('Speichern und senden'), label: T('E-Mail') });
           if (email == null) return;
         }
         await busy(b, async () => {

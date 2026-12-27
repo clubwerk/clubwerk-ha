@@ -54,6 +54,7 @@
   .names button:active { transform: scale(.98); }
   .names button .nm { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .names button b { font-size: 17px; line-height: 22px; font-weight: 700; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }   /* lange Namen („Gastmannschaft SV Musterdorf“, „von Hohenstein-Waldeck“) brechen um, die Kachel wächst – nie gekürzt (3.101) */
+  @media (max-width: 560px) { .names { gap: 10px; } .names button { gap: 10px; padding: 8px 10px; } }   /* Handy: übliche Nachnamen („Ostermann“) stehen in einer Zeile */
   .names button .nm > span { color: var(--muted); font-size: 14px; line-height: 20px; overflow-wrap: break-word; }
   /* Gerade oft hier: Hauptkarten in der Vereinsfarbe – Nachname oben, Vorname unten */
   .names.quick button { min-height: 96px; padding: 14px 16px; border-radius: 20px; align-items: stretch; background: var(--hero-bg); color: var(--on-hero); border-color: transparent; box-shadow: var(--shadow-hero); }
@@ -81,6 +82,8 @@
   :root[data-theme="dark"] .letters button.on { color: var(--bg); }
   .letters button.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
   .letters button.all { padding: 0 14px; font-size: 14px; }
+  @media (min-width: 561px) and (max-width: 900px) { .letters:not(.few) { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); } .letters:not(.few) button { width: 100%; } .letters:not(.few) button.all { padding: 0; } }   /* Hochformat: zweite Zeile im selben Raster statt auseinandergezogen */
+  @media (max-width: 560px) { .letters:not(.few) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); } .letters:not(.few) button { width: 100%; } .letters:not(.few) button.all { padding: 0; } }   /* Handy: festes Raster, damit die Buchstaben in jeder Zeile untereinanderstehen */
   /* untere Reihe: vier gleich breite Knöpfe auf dem Raster der Namenskacheln */
   .bottomrow { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
   .bottomrow .special { display: contents; }
@@ -214,10 +217,10 @@
   .pin-dots span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--brand); }
   .pin-dots span.f { background: var(--brand); }
   .pin-dots span.opt { opacity: .3; }
-  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .pad button { height: 68px; border-radius: 14px; background: var(--hover); font-size: 26px; font-weight: 700; }
   .pad button:active { background: var(--brand-soft); }
-  .pad button.fn { font-size: 17px; background: transparent; border: 1px solid var(--line); }
+  .pad button.fn { padding: 0; font-size: 17px; background: transparent; border: 1px solid var(--line); }
   .pinchoice { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
   .pinchoice .btn { min-height: 64px; font-size: 18px; justify-content: center; }
   .err { color: var(--red); min-height: 24px; text-align: center; margin-top: 10px; font-weight: 700; }
@@ -235,8 +238,14 @@
   table.acc td.r { font-family: var(--num); font-size: 19px; font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   table.acc td:only-child { text-align: center; color: var(--muted); }
 
+  .cartbar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }   /* Summe und Buchen-Knopf, solange die Auswahl unter dem Bildschirmrand liegt (tablet.js) */
+  .cartbar > span { display: flex; flex-direction: column; font-size: 13px; line-height: 16px; font-weight: 600; color: var(--muted); }
+  .cartbar b { font-family: var(--num); font-size: 24px; line-height: 28px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .cartbar .btn { min-height: 52px; font-size: 17px; font-weight: 700; padding: 0 24px; }
+
   @media (max-width: 900px) {
     .bk { grid-template-columns: 1fr; height: auto; }
+    .cartbar:not(.hidden) { display: flex; }
     .bkmain { overflow: visible; }
     .cart { margin: 4px 12px 16px; }
     .cart ul { max-height: none; }
@@ -316,12 +325,13 @@
           <div class="sub-actions">
             <button class="btn" id="accBtn">Mein Konto</button>
             <button class="btn" id="pinBtn">PIN</button>
-            <button class="btn" id="offenBtn">Für mich buchen</button>
+            <button class="btn" id="offenBtn">Andere dürfen buchen</button>
             <button class="btn" id="cancelBtn">Zurück zur Übersicht</button>
           </div>
         </div>
         <div id="cats"></div>
       </div>
+      <div class="cartbar hidden" id="cartBar"><span><span id="cbN"></span><b id="cbS"></b></span><button class="btn primary" id="cbGo" type="button">Buchen</button></div>
       <aside class="cart" aria-label="Deine Auswahl">
         <h3>Deine Auswahl<span id="cartCount"></span></h3>
         <ul id="cartList"></ul>
@@ -344,7 +354,7 @@
   <span class="logo-badge hidden" id="gateLogoBox"><img id="gateLogo" alt="Vereinslogo"></span>
   <div class="gateclub" id="gateClub"></div>
   <h2 id="gateTitle">Seite gesperrt</h2>
-  <p id="gateText">Bitte das Passwort des Vereins eingeben. Dieses Gerät bleibt danach freigeschaltet.</p>
+  <p id="gateText">Bitte das Tablet-Passwort des Vereins eingeben. Dieses Gerät bleibt danach freigeschaltet.</p>
   <input type="text" name="username" autocomplete="username" value="Vereinsheim" tabindex="-1" aria-hidden="true" readonly style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
   <input type="password" id="gatePw" placeholder="Passwort" autocomplete="current-password" enterkeyhint="go">
   <div class="gerr" id="gateErr"></div>

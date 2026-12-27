@@ -73,8 +73,8 @@
       </div>
       <label class="f" style="margin-top:12px">Antwort an den Melder (erscheint in der Mitglieder-App)<textarea id="mgAn" maxlength="500" placeholder="z. B. Danke! Das Netz wird am Samstag getauscht.">${esc(r.answer || '')}</textarea></label>
       <label class="f" style="margin-top:12px">Interne Notiz (sehen nur Benutzer mit diesem Recht)<textarea id="mgNo" maxlength="1000">${esc(r.note || '')}</textarea></label>
-      <div class="btns"><button class="btn ghost" id="mgX">Abbrechen</button><button class="btn primary" id="mgOk">Speichern</button></div>
-      <div class="btns" style="margin-top:8px;border-top:1px solid var(--line);padding-top:12px"><button class="btn danger" id="mgDel">Meldung löschen</button></div>`, true);
+      <div class="dz"><button class="btn ghost danger" id="mgDel">Meldung löschen …</button></div>
+      <div class="btns"><button class="btn ghost" id="mgX">Abbrechen</button><button class="btn primary" id="mgOk">Speichern</button></div>`, true);
     $('dialog').querySelectorAll('[data-big]').forEach(a => { a.onclick = e => { e.preventDefault(); big(+a.dataset.big, id); }; });
     $('mgX').onclick = GK.closeDialog;
     $('mgDel').onclick = async () => {
@@ -92,7 +92,7 @@
     $('mgBack').onclick = () => edit(id);
   }
   function reload() { meta().then(() => { if (st.tabs) st.tabs.reload(); refreshTabLabel(); }).catch(() => {}); }
-  function refreshTabLabel() { const b = document.querySelector('#mgTabs [data-tab="offen"]'); if (b && st.meta) b.textContent = `Offen${st.meta.counts.offen ? ` (${st.meta.counts.offen})` : ''}`; }
+  function refreshTabLabel() { const b = document.querySelector('#mgTabs [data-tab="offen"]'); if (b && st.meta) b.innerHTML = `${esc(GK.T('Offen'))}${st.meta.counts.offen ? ` <span class="badge">${st.meta.counts.offen}</span>` : ''}`; }
 
   function showSettings(el) {
     const c = st.meta.cfg, places = [...st.meta.places];
@@ -134,10 +134,11 @@
     await meta();
     $('main').innerHTML = `<h2 class="page">Mängel</h2>
       <p class="lead">Mitglieder melden Defekte in der App oder am Tablet – hier setzt du Status, Antwort und Zuständige.</p><div id="mgTabs"></div>`;
-    st.tabs = GK.tabs($('mgTabs'), 'maengel', [['offen', `Offen${st.meta.counts.offen ? ` (${st.meta.counts.offen})` : ''}`], ['erledigt', 'Erledigt'], ['einstellungen', 'Einstellungen']], async (k, el) => {
+    st.tabs = GK.tabs($('mgTabs'), 'maengel', [['offen', 'Offen'], ['erledigt', 'Erledigt'], ['einstellungen', 'Einstellungen']], async (k, el) => {
       if (k === 'einstellungen') return showSettings(el);
       return showList(el, k === 'erledigt');
     });
+    refreshTabLabel();
   }
   GK.registerPage({ key: 'maengel', title: 'Mängel', perm: 'maengel', render, icon: 'maengel', order: 6.5 });
   // Suche (Strg/⌘ K): Karten, Felder und Aktionen der Mängel

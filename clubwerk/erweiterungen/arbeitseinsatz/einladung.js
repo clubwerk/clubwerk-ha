@@ -114,7 +114,7 @@ function activate(ctx, sh) {
   function template(e) {
     const posts = openPosts(e);
     const text = [`Hallo {Vorname},`, '',
-      `wir laden dich herzlich zu unserer ${e.title} ein: ${when(e)}${e.place ? `, ${e.place}` : ''}.`, '',
+      `wir laden dich herzlich ein: „${e.title}“ am ${when(e)}${e.place ? `, ${e.place}` : ''}.`, '',
       e.deadline ? `Bitte sag uns bis zum ${deD(e.deadline)} Bescheid, ob du kommst.` : 'Bitte sag uns Bescheid, ob du kommst.',
       ...(posts.length ? ['', `Jeder bringt etwas mit – gesucht werden noch: ${posts.map(p => `${p.label} (${p.need - p.taken})`).join(', ')}. Was du mitbringst, trägst du bei „Ich komme“ ein.`] : []),
       ...(e.note ? ['', e.note] : []),
@@ -181,7 +181,7 @@ function activate(ctx, sh) {
   function muster() {
     const e = { id: 0, title: 'Weihnachtsfeier', date: '2026-12-12', start: '18:00', end: '23:00', place: 'Vereinsheim', deadline: '2026-12-05', note: '' };
     const posts = [{ label: 'Salat', need: 4, taken: 2 }, { label: 'Kuchen', need: 2, taken: 1 }];
-    const t = { subject: `Einladung: ${e.title} am ${deD(e.date)}`, text: ['Hallo {Vorname},', '', `wir laden dich herzlich zu unserer ${e.title} ein: ${when(e)}, ${e.place}.`, '', `Bitte sag uns bis zum ${deD(e.deadline)} Bescheid, ob du kommst.`, '', 'Viele Grüße', '{Verein}'].join('\n') };
+    const t = { subject: `Einladung: ${e.title} am ${deD(e.date)}`, text: ['Hallo {Vorname},', '', `wir laden dich herzlich ein: „${e.title}“ am ${when(e)}, ${e.place}.`, '', `Bitte sag uns bis zum ${deD(e.deadline)} Bescheid, ob du kommst.`, '', 'Viele Grüße', '{Verein}'].join('\n') };
     return { ...inviteMsg(e, t, { id: 0, first: 'Max', name: 'Max Mustermann', email: 'max.mustermann@beispiel.de' }, `https://app.dein-verein.de/p/arbeitseinsatz/${PLATZHALTER}`, posts, null), platzhalter: true };
   }
   /* Einladen läuft als Hintergrundauftrag (ctx.versand, src/versand.js): die Anfrage antwortet sofort mit der Auftragsnummer, das Fenster zeigt den Fortschritt.
@@ -236,7 +236,7 @@ function activate(ctx, sh) {
     },
   });
   /** Text der Erinnerung („Ohne Antwort erinnern“, Antwortfrist) – {Vorname} und {Verein} setzt Clubwerk je Person ein */
-  const remindDefault = e => ({ subject: `Erinnerung: ${e.title} am ${deD(e.date)}`, text: ['Hallo {Vorname},', '', `von dir fehlt uns noch die Antwort zu unserer ${e.title}: ${when(e)}${e.place ? `, ${e.place}` : ''}.`, '',
+  const remindDefault = e => ({ subject: `Erinnerung: ${e.title} am ${deD(e.date)}`, text: ['Hallo {Vorname},', '', `von dir fehlt uns noch die Antwort zu „${e.title}“ am ${when(e)}${e.place ? `, ${e.place}` : ''}.`, '',
     e.deadline ? `Bitte sag uns bis zum ${deD(e.deadline)} Bescheid, ob du kommst.` : 'Bitte sag uns Bescheid, ob du kommst.', '', 'Viele Grüße', '{Verein}'].join('\n') });
   /** Text der Erinnerung eines Auftrags oder einer Vorschau: angepasst (mode custom) oder Standardtext */
   const remindText = (e, p) => (p && p.mode === 'custom' && p.subject && p.text ? { subject: p.subject, text: p.text } : remindDefault(e));

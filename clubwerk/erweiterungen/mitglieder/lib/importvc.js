@@ -62,13 +62,11 @@ function register(sh) {
     if (!buf || !buf.length) throw new Error('Die Datei ist leer.');
     let rows;
     if (buf[0] === 0x50 && buf[1] === 0x4b) {   // ZIP → Excel .xlsx
-      const ExcelJS = C.require('exceljs');
-      const wb = new ExcelJS.Workbook();
-      try { await wb.xlsx.load(buf); } catch (e) { throw new Error('Die Excel-Datei lässt sich nicht lesen (bitte als .xlsx oder CSV speichern).'); }
+      const wb = await C.require('./util').excelLaden(buf, 'Die Excel-Datei lässt sich nicht lesen (bitte als .xlsx oder CSV speichern).');
       const ws = wb.worksheets.find(w => w.actualRowCount > 1) || wb.worksheets[0];
       if (!ws) throw new Error('Die Excel-Datei enthält keine Tabelle.');
       rows = [];
-      const width = ws.columnCount;
+      const width = Math.min(ws.columnCount, 300);   // eine einzelne Zelle ganz rechts darf nicht jede Zeile auf 16.384 Spalten dehnen
       ws.eachRow({ includeEmpty: false }, row => { const r = []; for (let c = 1; c <= width; c++) r.push(cellText(row.getCell(c).value).trim()); if (r.some(x => x)) rows.push(r); });
     } else if (buf[0] === 0xd0 && buf[1] === 0xcf) {
       throw new Error('Alte Excel-Dateien (.xls) bitte in Excel als .xlsx oder CSV speichern und erneut wählen.');

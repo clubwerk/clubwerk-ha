@@ -340,6 +340,7 @@ function activate(ctx) {
     const e = db.prepare('SELECT * FROM aw_event WHERE id = ?').get(int(req.params.id)); if (!e) return bad(res, 'Nicht gefunden.', 404);
     if (db.prepare('SELECT 1 FROM aw_entry WHERE event_id = ?').get(e.id)) return bad(res, 'Zu diesem Einsatz gibt es schon Stunden – stattdessen deaktivieren.');
     dropBring(e.id); inv.dropEvent(e.id); db.prepare('DELETE FROM aw_signup WHERE event_id = ?').run(e.id); db.prepare('DELETE FROM aw_extern WHERE event_id = ?').run(e.id); db.prepare('DELETE FROM aw_event WHERE id = ?').run(e.id);
+    ctx.audit(req.user, e.kind === 'termin' ? 'Termin gelöscht' : 'Einsatz gelöscht', `${e.title} ${deD(e.date)}`);
     res.json({ ok: true });
   });
   admin.post('/events/:id/signup', P, (req, res) => {
@@ -459,6 +460,7 @@ function activate(ctx) {
     db.prepare(`UPDATE aw_plan SET ${k.map(x => `${x} = ?`).join(', ')} WHERE id = ?`).run(...k.map(x => r.v[x]), p.id);
     if (r.v.counts !== p.counts) db.prepare('UPDATE aw_event SET counts = ? WHERE plan_id = ?').run(r.v.counts, p.id);
     calSave(req, 'plan', p, cal, r.v);
+    { const d = ctx.auditDiff({ title: 'Titel', from_date: 'Von', to_date: 'Bis', place: 'Ort', note: ['Hinweis', 'text'], counts: ['Zählt als Arbeitsstunden', 'bool'] }, { ...p, from_date: deD(p.from_date), to_date: deD(p.to_date) }, { ...r.v, from_date: deD(r.v.from_date), to_date: deD(r.v.to_date) }); if (d) ctx.audit(req.user, 'Dienstplan geändert', `${p.title}: ${d}`); }
     res.json({ ok: true });
   });
   admin.delete('/plans/:id', P, (req, res) => {
@@ -498,9 +500,15 @@ function activate(ctx) {
     const e = db.prepare('SELECT * FROM aw_event WHERE id = ?').get(int(req.params.id)); if (!e) return bad(res, 'Nicht gefunden.', 404);
     const name = txt((req.body || {}).name, 60); if (name.length < 2) return bad(res, 'Bitte einen Namen eintragen.');
     db.prepare('INSERT INTO aw_extern(event_id, name, note, created_by) VALUES (?,?,?,?)').run(e.id, name, txt((req.body || {}).note, 120) || null, uname(req));
+    ctx.audit(req.user, 'Helfer ohne Mitgliedschaft eingetragen', `${name}: ${e.title} ${deD(e.date)}`);
     res.json({ ok: true });
   });
-  admin.delete('/extern/:id', P, (req, res) => { db.prepare('DELETE FROM aw_extern WHERE id = ?').run(int(req.params.id)); res.json({ ok: true }); });
+  admin.delete('/extern/:id', P, (req, res) => {
+    const x = db.prepare('SELECT x.name, e.title, e.date FROM aw_extern x JOIN aw_event e ON e.id = x.event_id WHERE x.id = ?').get(int(req.params.id));
+    db.prepare('DELETE FROM aw_extern WHERE id = ?').run(int(req.params.id));
+    if (x) ctx.audit(req.user, 'Helfer ohne Mitgliedschaft entfernt', `${x.name}: ${x.title} ${deD(x.date)}`);
+    res.json({ ok: true });
+  });
   admin.get('/plans/:id/xlsx', P, ar(async (req, res) => {
     const p = db.prepare('SELECT * FROM aw_plan WHERE id = ?').get(int(req.params.id)); if (!p) return bad(res, 'Nicht gefunden.', 404);
     const wb = ctx.xlsx.book(); const ws = ctx.xlsx.sheet(wb, 'Dienstplan', [{ width: 18 }, { width: 28 }, { width: 10 }, { width: 40 }, { width: 40 }]);
@@ -546,11 +554,14 @@ function activate(ctx) {
     ctx.audit(req.user, 'Arbeitsstunden nachgetragen', `${ids.length} ${ids.length === 1 ? 'Mitglied' : 'Mitglieder'}, ${hm(r.v.minutes)} am ${deD(r.v.date)}`);
     res.json({ ok: true });
   });
+  const mName = id => (db.prepare('SELECT name FROM members WHERE id = ?').get(id) || {}).name || '–';
+  const fuers = e => ({ date: deD(e.date), minutes: hm(e.minutes), text: e.text, event: e.event_id ? (db.prepare('SELECT title FROM aw_event WHERE id = ?').get(e.event_id) || {}).title : null });   // lesbar fürs Protokoll
   admin.put('/entries/:id', P, (req, res) => {
     const e = db.prepare('SELECT * FROM aw_entry WHERE id = ?').get(int(req.params.id)); if (!e) return bad(res, 'Nicht gefunden.', 404);
     if (e.status === 'laeuft') return bad(res, 'Dieser Einsatz läuft noch – erst ausstempeln.');
     const r = entryInput(req.body || {}, e); if (r.error) return bad(res, r.error);
     db.prepare('UPDATE aw_entry SET date = ?, minutes = ?, text = ?, event_id = ? WHERE id = ?').run(r.v.date, r.v.minutes, r.v.text, r.v.event_id, e.id);
+    { const d = ctx.auditDiff({ date: 'Datum', minutes: 'Dauer', text: 'Tätigkeit', event: 'Einsatz' }, fuers(e), fuers(r.v)); if (d) ctx.audit(req.user, 'Arbeitsstunden geändert', `${mName(e.member_id)}: ${d}`); }
     res.json({ ok: true });
   });
   admin.post('/entries/review', P, (req, res) => {
@@ -561,10 +572,15 @@ function activate(ctx) {
     ctx.audit(req.user, b.approve ? 'Arbeitsstunden bestätigt' : 'Arbeitsstunden abgelehnt', `${n} Einträge`);
     res.json({ ok: true, count: n });
   });
-  admin.delete('/entries/:id', P, (req, res) => { db.prepare('DELETE FROM aw_entry WHERE id = ?').run(int(req.params.id)); res.json({ ok: true }); });
+  admin.delete('/entries/:id', P, (req, res) => {
+    const e = db.prepare('SELECT * FROM aw_entry WHERE id = ?').get(int(req.params.id));
+    db.prepare('DELETE FROM aw_entry WHERE id = ?').run(int(req.params.id));
+    if (e) ctx.audit(req.user, 'Arbeitsstunden gelöscht', `${mName(e.member_id)}: ${e.status === 'laeuft' ? 'eingestempelt' : hm(e.minutes)} am ${deD(e.date)}`);
+    res.json({ ok: true });
+  });
   admin.post('/entries/:id/stop', P, (req, res) => {
     const e = db.prepare("SELECT * FROM aw_entry WHERE id = ? AND status = 'laeuft'").get(int(req.params.id)); if (!e) return bad(res, 'Läuft nicht.', 404);
-    stop(e, 'offen'); res.json({ ok: true });
+    stop(e, 'offen'); ctx.audit(req.user, 'Arbeitsstunden ausgestempelt', `${mName(e.member_id)} am ${deD(e.date)}`); res.json({ ok: true });
   });
 
   const SET_LABELS = { default_minutes: 'Minuten je Mitglied und Jahr', rate_cents: ['Stundensatz für fehlende Stunden', 'euro'], min_age: 'Ab Alter', max_age: 'Bis Alter', year_mode: 'Abrechnungsjahr',

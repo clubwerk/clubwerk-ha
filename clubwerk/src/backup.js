@@ -52,14 +52,18 @@ function validate(file) {
   let d;
   try {
     d = new Database(file, { readonly: true, fileMustExist: true });
+    // Trigger und Views liefen später bei jedem Schreiben mit – Clubwerk legt nur bookings_snapshot an; Namen nur aus einfachen Zeichen.
+    // Virtuelle Tabellen (Volltextsuche …) und berechnete Spalten ebenso: über sie laufen die meisten Lücken, die eine präparierte Datei ausnutzt – deshalb vor integrity_check
+    const foreign = d.prepare("SELECT type, name FROM sqlite_master WHERE (type = 'view' OR (type = 'trigger' AND name != 'bookings_snapshot')) OR (type = 'table' AND COALESCE(rootpage, 0) = 0) OR name GLOB '*[^A-Za-z0-9_]*'").all()
+      .filter(o => !/^sqlite_autoindex_/.test(o.name));
+    const berechnet = () => d.prepare("SELECT 1 FROM sqlite_master m JOIN pragma_table_xinfo(m.name) x WHERE m.type = 'table' AND x.hidden IN (2, 3) LIMIT 1").get();
+    // nach dem Aufbau statt nach dem Text: der steht in der Datei und lässt sich umschreiben
+    const virtuell = () => d.prepare("SELECT 1 FROM pragma_table_list WHERE schema = 'main' AND type != 'table' LIMIT 1").get();
+    if (foreign.length || virtuell() || berechnet()) return 'Die Datenbank enthält Bestandteile, die Clubwerk nie anlegt (Trigger, Views, besondere Tabellen oder ungewöhnliche Namen) – aus Sicherheitsgründen wird sie nicht übernommen.';
     const ok = d.prepare('PRAGMA integrity_check').get();
     if (!ok || Object.values(ok)[0] !== 'ok') return 'Die Datenbank ist beschädigt.';
     const tables = new Set(d.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name));
     for (const t of ['members', 'articles', 'bookings', 'deliveries']) if (!tables.has(t)) return `Tabelle „${t}“ fehlt – das ist keine Sicherung von Clubwerk.`;
-    // Trigger und Views liefen später bei jedem Schreiben mit – Clubwerk legt nur bookings_snapshot an; Namen nur aus einfachen Zeichen
-    const foreign = d.prepare("SELECT type, name FROM sqlite_master WHERE (type = 'view' OR (type = 'trigger' AND name != 'bookings_snapshot')) OR name GLOB '*[^A-Za-z0-9_]*'").all()
-      .filter(o => !/^sqlite_autoindex_/.test(o.name));
-    if (foreign.length) return 'Die Datenbank enthält Bestandteile, die Clubwerk nie anlegt (Trigger, Views oder ungewöhnliche Namen) – aus Sicherheitsgründen wird sie nicht übernommen.';
     return null;
   } catch (e) { return 'Datei lässt sich nicht öffnen: ' + e.message; }
   finally {

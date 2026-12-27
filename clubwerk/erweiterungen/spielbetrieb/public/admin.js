@@ -167,7 +167,7 @@
           <div class="sp-d"><b>${esc(g.date.slice(8, 10))}.${esc(g.date.slice(5, 7))}.</b><span>${esc(wd(g.date))}${g.start ? ' ' + esc(g.start) : ''}</span></div>
           <div style="min-width:0"><h4><span translate="no">${esc(g.team)}</span> ${g.home ? 'gegen' : 'bei'} <span translate="no">${esc(g.opponent)}</span></h4>
             <div class="muted">${g.home ? 'Heimspiel' : 'Auswärtsspiel'}${g.league ? ' · ' + esc(g.league) : ''}${g.captain ? ' · MF ' + esc(g.captain) : ''}${g.sent ? ' · Aufstellung verschickt' : ''}</div></div>
-          <div class="sp-nums">${nums(g, st.past)}</div></div>`).join('') : `<div class="empty">${st.past ? 'Keine vergangenen Spieltage.' : m.teams.length ? 'Keine kommenden Spieltage – mit „+ Spieltag“ anlegen oder den Spielplan importieren.' : 'Keine kommenden Spieltage.'}</div>`}</div>`;
+          <div class="sp-nums">${nums(g, st.past)}</div></div>`).join('') : `<p class="empty">${st.past ? 'Keine vergangenen Spieltage.' : m.teams.length ? 'Keine kommenden Spieltage – mit „+ Spieltag“ anlegen oder den Spielplan importieren.' : 'Keine kommenden Spieltage.'}</p>`}</div>`;
     $('spT').onchange = () => { st.team = +$('spT').value; showGames(el).catch(fail); };
     // Knöpfe rechts in die Reiterzeile (Baustein GK.tabTools); ohne Reiterzeile in der Filterleiste
     if (!GK.tabTools(acts, el.firstElementChild)) el.insertAdjacentHTML('afterbegin', `<div class="toolbar">${acts}</div>`);
@@ -194,20 +194,21 @@
     dialog(`<h2>${g.id ? 'Spieltag ändern' : 'Neuer Spieltag'}</h2>
       <div class="sp-grid" style="--c:2">
         <label class="f">Mannschaft<select id="egT">${m.teams.filter(t => t.active || t.id === g.team_id).map(t => opt(t.id, t.name, g.team_id)).join('')}</select></label>
-        <label class="f">Gegner<input id="egO" required value="${esc(g.opponent || '')}" placeholder="z. B. TC Hadamar II"></label>
+        <label class="f">Gegner<input id="egO" required value="${esc(g.opponent || '')}" placeholder="z. B. TC Nachbarort II"></label>
         <label class="f">Datum<input id="egD" type="date" value="${esc(g.date)}"></label>
         <label class="f">Beginn<input id="egS" type="time" value="${esc(g.start || '')}"></label>
         <label class="f">Ort<select id="egH">${opt(1, 'Heimspiel', g.home ? 1 : 0)}${opt(0, 'Auswärtsspiel', g.home ? 1 : 0)}</select></label>
         <label class="f">Spielort (bei Auswärtsspielen)<input id="egV" value="${esc(g.venue || '')}" placeholder="Anlage, Straße, Ort"></label>
         ${g.id ? `<label class="f">Status<select id="egSt">${opt('geplant', 'geplant', g.status)}${opt('abgesagt', 'abgesagt', g.status)}</select></label><label class="f">Ergebnis<input id="egR" value="${esc(g.result || '')}" placeholder="z. B. 5:4"></label>` : ''}
       </div>
-      <div class="btns">${g.id ? '<button class="btn danger" id="egDel" type="button" style="margin-right:auto">Löschen</button>' : ''}<button class="btn ghost" id="egC" type="button">Abbrechen</button><button class="btn primary" id="egOk" type="button">Speichern</button></div>`);
+      ${g.id ? '<div class="dz"><button class="btn ghost danger" id="egDel" type="button">Löschen …</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="egC" type="button">Abbrechen</button><button class="btn primary" id="egOk" type="button">Speichern</button></div>`);
     $('egC').onclick = closeDialog;
     $('egOk').onclick = () => GK.busy($('egOk'), async () => {
       const body = { team_id: +val('egT'), opponent: val('egO'), date: val('egD'), start: val('egS'), home: val('egH') === '1', venue: val('egV'), ...(g.id ? { status: val('egSt'), result: val('egR') } : {}) };
       try { if (g.id) await api('games/' + g.id, 'PUT', body); else await api('games', 'POST', body); closeDialog(); toast('Gespeichert.'); after(); } catch (e) { fail(e); }
     });
-    if ($('egDel')) $('egDel').onclick = async () => { if (!await ask('Spieltag löschen? Verfügbarkeiten und Aufstellung dazu gehen verloren.', { ok: 'Löschen', danger: true })) return; try { await api('games/' + g.id, 'DELETE'); closeDialog(); toast('Gelöscht.'); after(); } catch (e) { fail(e); } };
+    if ($('egDel')) $('egDel').onclick = async () => { if (!await ask('Spieltag löschen?\n\nVerfügbarkeiten und Aufstellung dazu gehen verloren.', { ok: 'Löschen', danger: true })) return; try { await api('games/' + g.id, 'DELETE'); closeDialog(); toast('Gelöscht.'); after(); } catch (e) { fail(e); } };
   }
 
   /** Spieltag: Verfügbarkeit aller Spieler, Aufstellung, Absage-Anfragen, Treffpunkt, Aufgaben */
@@ -245,11 +246,11 @@
       $('dialog').querySelectorAll('[data-tkx]').forEach(x => { x.onclick = () => call(() => api(`games/${id}/task`, 'POST', { task_id: +x.dataset.tkx, remove: true })); });
       $('dialog').querySelectorAll('[data-tka]').forEach(x => { x.onclick = () => call(() => api(`games/${id}/task`, 'POST', { kind: x.dataset.tka })); });
       const fzDo = async (path, body, msg) => { try { fz = await api(`rides/${id}/${path}`, 'POST', body); draw(); if (msg) toast(msg); } catch (e) { fail(e); } };
-      $('dialog').querySelectorAll('[data-fzc]').forEach(x => { x.onclick = async () => { if (await ask('Diese Fahrt entfernen? Die Mitfahrenden bekommen eine Nachricht.', { ok: 'Entfernen', danger: true })) fzDo('cancel', { ride_id: +x.dataset.fzc }, 'Fahrt entfernt.'); }; });
+      $('dialog').querySelectorAll('[data-fzc]').forEach(x => { x.onclick = async () => { if (await ask('Diese Fahrt entfernen?\n\nDie Mitfahrenden bekommen eine Nachricht.', { ok: 'Entfernen', danger: true })) fzDo('cancel', { ride_id: +x.dataset.fzc }, 'Fahrt entfernt.'); }; });
       $('dialog').querySelectorAll('[data-fzw]').forEach(x => { x.onclick = () => fzDo('unwant', { member_id: +x.dataset.fzw }, 'Gesuch gestrichen.'); });
-      if ($('fzAdd')) $('fzAdd').onclick = () => { if (!val('fzR') || !val('fzM')) return; fzDo('join', { ride_id: +val('fzR'), member_id: +val('fzM'), persons: +val('fzC') }, 'Eingetragen.'); };
-      if ($('fzOut')) $('fzOut').onclick = () => { const [r, m] = val('fzO').split(':'); if (r) fzDo('leave', { ride_id: +r, member_id: +m }, 'Ausgetragen.'); };
-      if ($('gdHa')) $('gdHa').onclick = () => { if (!val('gdH')) return; call(() => api(`games/${id}/lineup`, 'POST', { member_id: +val('gdH'), role: 'ersatz' })); };
+      if ($('fzAdd')) $('fzAdd').onclick = () => { if (!val('fzR') || !val('fzM')) { toast(val('fzR') ? 'Bitte eine Person auswählen.' : 'Bitte zuerst eine Fahrt auswählen.', true); return; } fzDo('join', { ride_id: +val('fzR'), member_id: +val('fzM'), persons: +val('fzC') }, 'Eingetragen.'); };
+      if ($('fzOut')) $('fzOut').onclick = () => { const [r, m] = val('fzO').split(':'); if (!r) { toast('Bitte eine Person auswählen.', true); return; } fzDo('leave', { ride_id: +r, member_id: +m }, 'Ausgetragen.'); };
+      if ($('gdHa')) $('gdHa').onclick = () => { if (!val('gdH')) { toast('Bitte eine Person auswählen.', true); return; } call(() => api(`games/${id}/lineup`, 'POST', { member_id: +val('gdH'), role: 'ersatz' })); };
       $('gdSave').onclick = () => GK.busy($('gdSave'), async () => { try { await api('games/' + id, 'PUT', { meet_time: val('gdMt'), meet_place: val('gdMp'), note: val('gdN'), result: val('gdR') }); v = await api('games/' + id); toast('Gespeichert.'); draw(); } catch (e) { fail(e); } });
       if ($('gdPrev')) $('gdPrev').onclick = () => GK.mailVorschau({ art: 'spielbetrieb.aufstellung', params: { id }, titel: 'Aufstellung per E-Mail', zurueck: () => gameDialog(id, after) }).catch(fail);
       $('gdSend').onclick = () => GK.busy($('gdSend'), async () => { if (!await ask(`Aufstellung an ${s.playing + s.reserve} Spieler schicken (Push${st.meta.mitglieder ? ' und E-Mail' : ''})?`, { ok: 'Verschicken' })) return; await call(() => api(`games/${id}/send`, 'POST', {}), 'Aufstellung verschickt.'); });
@@ -274,9 +275,9 @@
         <button class="btn ghost" data-fzc="${r.id}" type="button">entfernen</button></div>`).join('')}</div>` : '<p class="muted">Noch keine Fahrt angeboten. Teilnehmende bieten sie in der Mitglieder-App an.</p>'}
       ${fz.wants.length ? `<h4 style="margin:16px 0 6px">Suchen noch eine Mitfahrt</h4><div class="sp-fz">${fz.wants.map(w => `<div><span><b translate="no">${esc(w.ln)}</b> · ${w.persons} ${w.persons === 1 ? 'Person' : 'Personen'} · ${DIRT[w.dir]}</span><button class="btn ghost" data-fzw="${w.id}" type="button">entfernen</button></div>`).join('')}</div>` : ''}
       ${open.length && ppl.length ? `<p class="muted s" style="margin:10px 0 6px">Mitfahrer eintragen</p><div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1;min-width:200px">Fahrt<select id="fzR">${open.map(r => opt(r.id, `${r.driver.ln} · ${r.depart} Uhr`, '')).join('')}</select></label>
-        <label class="f" style="flex:1;min-width:200px">Person<select id="fzM">${ppl.map(p => opt(p.id, p.ln, '')).join('')}</select></label>
+        <label class="f" style="flex:1;min-width:200px">Person<select id="fzM"><option value="">– bitte wählen –</option>${ppl.map(p => opt(p.id, p.ln, '')).join('')}</select></label>
         <label class="f" style="width:110px">Personen<select id="fzC">${[1, 2, 3, 4].map(n => opt(n, n, 1)).join('')}</select></label><button class="btn" id="fzAdd" type="button">Eintragen</button></div>` : ''}
-      ${seated.length ? `<p class="muted s" style="margin:10px 0 6px">Mitfahrer austragen</p><div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1;min-width:260px">Mitfahrer<select id="fzO">${seated.map(({ r, p }) => opt(`${r.id}:${p.id}`, `${p.ln}${plusN(p.persons)} – bei ${r.driver.ln}`, '')).join('')}</select></label><button class="btn" id="fzOut" type="button">Austragen</button></div>` : ''}`;
+      ${seated.length ? `<p class="muted s" style="margin:10px 0 6px">Mitfahrer austragen</p><div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1;min-width:260px">Mitfahrer<select id="fzO"><option value="">– bitte wählen –</option>${seated.map(({ r, p }) => opt(`${r.id}:${p.id}`, `${p.ln}${plusN(p.persons)} – bei ${r.driver.ln}`, '')).join('')}</select></label><button class="btn" id="fzOut" type="button">Austragen</button></div>` : ''}`;
   }
   function rahmenGame(v, after) {
     const id = v.id;
@@ -288,10 +289,11 @@
         <p class="muted" style="margin:-4px 0 12px">${esc(wd(v.date))} ${esc(deDate(v.date))} · vorläufig aus dem Rahmenterminplan – Gegner, Uhrzeit und Heim/Auswärts kommen mit dem Spielplan-Import, die Rückmeldungen bleiben dabei erhalten.${v.released ? '' : ' <b>Noch nicht abgefragt.</b>'}</p>
         <div class="row" style="gap:8px;margin-bottom:10px"><span class="pill ${s.ok ? 'g' : 'r'}">${s.yes} von mindestens ${s.min} können</span><span class="pill">${s.no} ${s.no === 1 ? 'kann' : 'können'} nicht</span><span class="pill">${s.open} offen</span>${s.elsewhere ? `<span class="pill">${s.elsewhere} in anderer Mannschaft</span>` : ''}</div>
         <div class="scroll" style="max-height:50vh"><table class="tbl sp-ros"><tr><th class="r" style="width:36px">Nr.</th><th>Spieler</th><th>Verfügbarkeit</th></tr>${v.people.filter(p => p.inRoster).map(row).join('') || '<tr><td colspan="3" class="muted">Noch keine Spieler in dieser Mannschaft.</td></tr>'}</table></div>
-        <div class="btns"><button class="btn danger" id="rgDel" type="button" style="margin-right:auto">Termin löschen</button><button class="btn" id="rgRem" type="button" ${s.open && v.released ? '' : 'disabled'}>Offene erinnern</button><button class="btn ghost" id="rgC" type="button">Schließen</button></div>`, true);
+        <div class="dz"><button class="btn ghost danger" id="rgDel" type="button">Termin löschen …</button></div>
+        <div class="btns"><button class="btn" id="rgRem" type="button" ${s.open && v.released ? '' : 'disabled'}>Offene erinnern</button><button class="btn ghost" id="rgC" type="button">Schließen</button></div>`, true);
       $('dialog').querySelectorAll('[data-av]').forEach(x => { x.onchange = async () => { try { v = await api(`games/${id}/avail`, 'POST', { member_id: +x.dataset.av, state: x.value }); } catch (e) { fail(e); } draw(); }; });
       $('rgRem').onclick = () => GK.busy($('rgRem'), async () => { if (!await ask('Alle Spieler dieses Termins ohne Rückmeldung per Push erinnern?', { ok: 'Erinnern' })) return; try { const r = await api(`games/${id}/remind`, 'POST', {}); toast(`${r.n} Spieler erinnert.`); } catch (e) { fail(e); } });
-      $('rgDel').onclick = async () => { if (!await ask('Vorläufigen Termin löschen? Die Rückmeldungen dazu gehen verloren.', { ok: 'Löschen', danger: true })) return; try { await api('games/' + id, 'DELETE'); closeDialog(); toast('Gelöscht.'); after(); } catch (e) { fail(e); } };
+      $('rgDel').onclick = async () => { if (!await ask('Vorläufigen Termin löschen?\n\nDie Rückmeldungen dazu gehen verloren.', { ok: 'Löschen', danger: true })) return; try { await api('games/' + id, 'DELETE'); closeDialog(); toast('Gelöscht.'); after(); } catch (e) { fail(e); } };
       $('rgC').onclick = () => { closeDialog(); after(); };
     };
     draw();
@@ -407,7 +409,7 @@
           <div class="muted s">${[t.age_class ? `Altersklasse ${t.age_class}` : '', t.league, t.season, `mindestens ${t.min_players} Spieler/innen`, t.captain ? `Mannschaftsführer: ${t.captain}` : 'noch kein Mannschaftsführer', t.vice ? `Stellvertreter: ${t.vice}` : ''].filter(Boolean).map(esc).join('\u00a0· ')}</div>
           <div class="sp-pl" translate="no">${t.players.length ? t.players.map(p => `<span><b>${esc(p.rank)}</b>${esc(p.ln)}${p.ext ? ' <i class="sp-gast">Gast</i>' : ''}${fitHint(t, p) ? ` <i class="sp-gast sp-warn">${esc(fitHint(t, p))}</i>` : ''}</span>`).join('') : '<span class="muted">noch keine Spieler/innen</span>'}</div></div>
         <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn small" data-pl="${t.id}" type="button">Spieler verwalten</button><button class="btn small" data-ed="${t.id}" type="button">Bearbeiten</button></div></div>`).join('')
-        : '<div class="empty">Noch keine Mannschaften – mit „+ Mannschaft“ anlegen. Tipp: Beim Spielplan-Import entstehen sie automatisch.</div>'}</div>`;
+        : '<p class="empty">Noch keine Mannschaften – mit „+ Mannschaft“ anlegen. Tipp: Beim Spielplan-Import entstehen sie automatisch.</p>'}</div>`;
     if (!GK.tabTools(tools, el.firstElementChild)) el.insertAdjacentHTML('afterbegin', `<div class="toolbar">${tools}</div>`);
     const again = reload;
     $('tmNew').onclick = () => editTeam(null, again);
@@ -429,7 +431,8 @@
         <label class="chk wall"><input type="checkbox" id="etA" ${t.active ? 'checked' : ''}> Aktiv (nicht aktive Mannschaften verschwinden aus der App)</label>
       </div>
       <p class="muted s">Mannschaftsführer und Stellvertreter stellen in der Mitglieder-App unter „Spieltage“ auf – dafür brauchen sie kein Konto in der Verwaltung.</p>
-      <div class="btns">${t.id ? '<button class="btn danger" id="etDel" type="button" style="margin-right:auto">Löschen</button>' : ''}<button class="btn ghost" id="etX" type="button">Abbrechen</button><button class="btn primary" id="etOk" type="button">Speichern</button></div>`);
+      ${t.id ? '<div class="dz"><button class="btn ghost danger" id="etDel" type="button">Löschen …</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="etX" type="button">Abbrechen</button><button class="btn primary" id="etOk" type="button">Speichern</button></div>`);
     $('etX').onclick = closeDialog;
     $('etOk').onclick = () => GK.busy($('etOk'), async () => {
       const body = { name: val('etN'), age_class: val('etK'), league: val('etL'), season: val('etS'), min_players: +val('etM'), captain_id: +val('etC') || null, vice_id: +val('etV') || null, active: $('etA').checked };
@@ -452,7 +455,7 @@
     const pool = () => [...m.members.map(x => ({ ...x, ext: false })), ...(m.externs || []).map(x => ({ ...x, ext: true }))];
     const copy = async (link, name) => {
       if (!link) return fail(new Error('Für den Link muss die Mitglieder-App eine Adresse haben (Mitglieder-App › Einstellungen).'));
-      try { await navigator.clipboard.writeText(link); toast(`Link für ${name} kopiert – z. B. per WhatsApp schicken.`); } catch (e) { await GK.askText('Link zum Kopieren:', link, { ok: 'Schließen' }); }
+      try { await navigator.clipboard.writeText(link); toast(`Link für ${name} kopiert – z. B. per WhatsApp schicken.`); } catch (e) { await GK.askText('Link zum Kopieren', link, { ok: 'Schließen', label: 'Link', okOnly: true }); }
     };
     // Schilder (Gast, Hinweise) in eigener Zeile unter Name und Knöpfen über die volle Breite – neben drei Knöpfen bliebe dem Namen am Handy zu wenig Platz (02.11.2026)
     const hw = (x, kurz) => { const h = fitHint(t, x), c = !kurz && x.ext && x.club ? ' · ' + esc(x.club) : ''; return x.ext || h ? `<span class="sp-hw">${x.ext ? `<span class="pill">Gast${c}</span>` : ''}${h ? `<span class="pill a">${esc(h)}</span>` : ''}</span>` : ''; };
@@ -555,7 +558,7 @@
     const kinds = s.taskKinds.map(k => ({ ...k }));
     const read = () => { el.querySelectorAll('[data-tl]').forEach(x => { kinds[+x.dataset.tl].l = x.value; }); el.querySelectorAll('[data-tw]').forEach(x => { kinds[+x.dataset.tw].when = x.value; }); };
     const drawKinds = () => {
-      $('tkList').innerHTML = kinds.length ? kinds.map((k, i) => `<div><label class="f"><input data-tl="${i}" value="${esc(k.l)}" aria-label="Name der Aufgabe" placeholder="z. B. Kuchen mitbringen"></label><label class="f"><select data-tw="${i}" aria-label="Wann">${opt('immer', 'bei jedem Spiel', k.when)}${opt('heim', 'nur bei Heimspielen', k.when)}${opt('auswaerts', 'nur bei Auswärtsspielen', k.when)}</select></label><button class="btn ghost" data-tr="${i}" type="button">Entfernen</button></div>`).join('') : '<div class="empty">Noch keine Aufgaben – mit „+ Aufgabe“ anlegen.</div>';
+      $('tkList').innerHTML = kinds.length ? kinds.map((k, i) => `<div><label class="f"><input data-tl="${i}" value="${esc(k.l)}" aria-label="Name der Aufgabe" placeholder="z. B. Kuchen mitbringen"></label><label class="f"><select data-tw="${i}" aria-label="Wann">${opt('immer', 'bei jedem Spiel', k.when)}${opt('heim', 'nur bei Heimspielen', k.when)}${opt('auswaerts', 'nur bei Auswärtsspielen', k.when)}</select></label><button class="btn ghost" data-tr="${i}" type="button">Entfernen</button></div>`).join('') : '<p class="empty">Noch keine Aufgaben – mit „+ Aufgabe“ anlegen.</p>';
       $('tkList').querySelectorAll('[data-tr]').forEach(b => { b.onclick = () => { read(); kinds.splice(+b.dataset.tr, 1); drawKinds(); }; });
     };
     drawKinds();

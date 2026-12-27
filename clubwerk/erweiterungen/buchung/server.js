@@ -86,6 +86,7 @@ function activate(ctx) {
       label_id: 'INTEGER',
       partner_device_id: 'INTEGER',                    // verknüpfte Gerätebuchung (id in bk_booking)
       solo: 'INTEGER NOT NULL DEFAULT 0',
+      platzfee_cents: 'INTEGER',                       // davon Platzgebühr (NULL = Buchung von früher, dann aus der Gastgebühr geschätzt)
       ext_key: 'TEXT' });                              // 3.20: Spielplan-Import (Schlüssel je Spiel)
     add('bk_series', { label_id: 'INTEGER', rule: 'TEXT' });   // 3.20: Wiederholungsregel je Serie (täglich, wöchentlich, alle n Wochen, monatlich)
     add('bk_label', {
@@ -106,7 +107,7 @@ function activate(ctx) {
   const hook = async (name, ...a) => { const r = await ctx.callHooks(name, ...a); const x = r.find(y => y.id === 'mitglieder'); return x ? x.result : null; };
   /* Gebühr (Forderung in den Mitgliedern) schon eingezogen oder bezahlt? Dann lässt sie sich hier nicht mehr zurücknehmen –
      die Mitgliederverwaltung lehnt das ab (Geld darf nicht still verschwinden). Vorher prüfen statt hinterher „storniert“ anzeigen. */
-  const chargeLocked = id => { if (!id || !mv()) return false; const r = ctx.callHooksSync('chargeStatus', [id]).find(y => y.id === 'mitglieder'); const st = r && r.result && r.result[id]; return Boolean(st && ['eingezogen', 'bezahlt'].includes(st.status)); };
+  const chargeLocked = id => { if (!id || !mv()) return false; const r = ctx.callHooksSync('chargeStatus', [id]).find(y => y.id === 'mitglieder'); const st = r && r.result && r.result[id]; return Boolean(st && (st.teil || ['eingezogen', 'bezahlt'].includes(st.status))); };
   const LOCKED = 'Die Gebühr dieser Buchung ist schon eingezogen oder bezahlt – die Buchung lässt sich deshalb nicht mehr ändern. Stornieren geht; die Gebühr klärt dann der Vorstand in den Mitgliedern.';
   /** Gebühr zurücknehmen → true, wenn die Mitgliederverwaltung sie storniert hat (oder es keine gibt) */
   const dropCharge = async (id, reason, by) => !id || (await ctx.callHooks('cancelCharge', id, reason, by)).some(y => y.id === 'mitglieder' && y.result);
@@ -372,6 +373,22 @@ function activate(ctx) {
     return out;
   }
 
+  /** Wer von ids (ohne Trainer) nicht zur Abteilung des Platzes gehört – diese zahlen Platzgebühr oder dürfen nicht */
+  async function nichtInAbteilung(r, ids) {
+    const out = [];
+    if (r.department_id && mv()) for (const p of ids) { if (isTrainer(p)) continue; const i = await info(p); if (!i || !(i.departments || []).includes(r.department_id)) out.push(p); }
+    return out;
+  }
+  /** Platz einer Abteilung für mid und Mitspieler: wirft, wenn er vorbehalten ist → wer Platzgebühr zahlt. club = Vereinstermin (ausgenommen) */
+  async function abteilungsfremde(r, mid, partners, club) {
+    if (club || !r.department_id || !mv()) return [];
+    // Trainer: nur mit der Abteilung des Platzes – sonst gar nicht (auch nicht gegen Gebühr)
+    for (const p of [mid, ...partners]) if (isTrainer(p) && !trainerDepts(p).includes(r.department_id)) throw new Error(`${r.name} gehört zur Abteilung ${deptName(r.department_id)} – ${p === mid ? 'als Trainer kannst du hier nur buchen' : `${nameOf(p)} kann hier als Trainer nur mitspielen`}, wenn die Abteilung bei den Sonderrechten eingetragen ist.`);
+    const out = await nichtInAbteilung(r, [mid, ...partners]);
+    if (out.length && r.outsiders === 'gesperrt') throw new Error(`${r.name} ist der Abteilung ${deptName(r.department_id)} vorbehalten${out.includes(mid) ? '' : ` – ${out.map(nameOf).join(', ')} ${out.length > 1 ? 'sind' : 'ist'} nicht dabei`}.`);
+    return out;
+  }
+
   /**
    * Prüft eine Buchung (alle Regeln) und berechnet die Gebühren → { r, date, s, e, partners, guests, fee, lines }
    * dry: für die Preisvorschau (ohne Platzordnung)
@@ -417,18 +434,7 @@ function activate(ctx) {
       }
     }
     // Platz einer Abteilung: Abteilungsmitglieder frei, andere zahlen Platzgebühr (oder dürfen gar nicht)
-    let outsiders = [];
-    if (r.department_id && mv()) {
-      for (const p of [mid, ...partners]) {
-        if (isTrainer(p)) {   // Trainer: nur mit der Abteilung des Platzes – sonst gar nicht (auch nicht gegen Gebühr)
-          if (!club && !trainerDepts(p).includes(r.department_id)) throw new Error(`${r.name} gehört zur Abteilung ${deptName(r.department_id)} – ${p === mid ? 'als Trainer kannst du hier nur buchen' : `${nameOf(p)} kann hier als Trainer nur mitspielen`}, wenn die Abteilung bei den Sonderrechten eingetragen ist.`);
-          continue;
-        }
-        const i = await info(p); if (!i || !(i.departments || []).includes(r.department_id)) outsiders.push(p);
-      }
-      if (club) outsiders = [];
-      if (outsiders.length && r.outsiders === 'gesperrt') throw new Error(`${r.name} ist der Abteilung ${deptName(r.department_id)} vorbehalten${outsiders.includes(mid) ? '' : ` – ${outsiders.map(nameOf).join(', ')} ${outsiders.length > 1 ? 'sind' : 'ist'} nicht dabei`}.`);
-    }
+    let outsiders = await abteilungsfremde(r, mid, partners, club);
     const lines = [];
     const trainer = isTrainer(mid);   // Trainer zahlen keinerlei Gebühren (Gast- und Platzgebühr) – der Vorstand kann unter „Gebühren“ von Hand buchen
     if (trainer && !club) outsiders = [];
@@ -437,7 +443,8 @@ function activate(ctx) {
     else if (trainer) lines.push({ text: 'Trainer – ohne Gebühr', cents: 0 });
     else if (paying && feeOf(r)) lines.push({ text: `Gastgebühr ${paying} × ${euro(feeOf(r))}`, cents: paying * feeOf(r) });
     if (!club && !trainer && guests.length > paying) lines.push({ text: guests.length - paying === 1 ? 'Gast aus Partnerverein – ohne Gebühr' : `Gäste aus Partnerverein (${guests.length - paying}) – ohne Gebühr`, cents: 0 });
-    if (outsiders.length && r.outsider_fee_cents) lines.push({ text: `Platzgebühr ${outsiders.length} × ${euro(r.outsider_fee_cents)} (nicht in der Abteilung ${deptName(r.department_id)}: ${outsiders.map(p => nameOf(p).split(' ')[0]).join(', ')})`, cents: outsiders.length * r.outsider_fee_cents });
+    const platzfee = outsiders.length * (r.outsider_fee_cents || 0);
+    if (platzfee) lines.push({ text: `Platzgebühr ${outsiders.length} × ${euro(r.outsider_fee_cents)} (nicht in der Abteilung ${deptName(r.department_id)}: ${outsiders.map(p => nameOf(p).split(' ')[0]).join(', ')})`, cents: platzfee });
     const fee = lines.reduce((x, l) => x + l.cents, 0);
     const max = r.kind === 'artikel' ? c.max_open_artikel : c.max_open_platz;
     // Meldungen zu Mitspielern nennen Namen nur, wenn die Belegung Namen zeigt (show_names) – sonst ließe sich abfragen, wer wann spielt
@@ -445,7 +452,7 @@ function activate(ctx) {
       if (max && !wasIn(p, r.kind, exceptId) && openCount(p, r.kind, exceptId) >= max) throw new Error(p === mid ? `Du hast schon die höchste Zahl offener Buchungen (${max}) – erst wenn eine vorbei ist, geht die nächste.` : (c.show_names ? `${nameOf(p)} hat schon die höchste Zahl offener Buchungen (${max}).` : 'Ein Mitspieler hat schon die höchste Zahl offener Buchungen.'));
     }
     for (const p of [mid, ...partners]) if (personBusy(p, r.kind, date, s, e, exceptId)) throw new Error(p === mid ? 'Du hast zu dieser Zeit schon gebucht.' : (c.show_names ? `${nameOf(p)} hat zu dieser Zeit schon gebucht.` : 'Ein Mitspieler hat zu dieser Zeit schon gebucht.'));
-    return { r, date, s, e, partners, guests, fee, lines, label, club, title: label ? txt(b.title, 80) || null : null, device, solo };
+    return { r, date, s, e, partners, guests, fee, platzfee, lines, label, club, title: label ? txt(b.title, 80) || null : null, device, solo };
   }
 
   /**
@@ -470,7 +477,7 @@ function activate(ctx) {
       if (!canCancelNow(old)) throw new Error('Diese Buchung kann nicht mehr geändert werden.');
       if (chargeLocked(old.charge_id)) throw new Error(LOCKED);
     }
-    const { r, date, s, e, partners, guests, fee, lines, label, title, club, device, solo } = await check(mid, b, { exceptId: editId });
+    const { r, date, s, e, partners, guests, fee, platzfee, lines, label, title, club, device, solo } = await check(mid, b, { exceptId: editId });
     let id = editId;
     db.transaction(() => {   // Prüfen und Eintragen in einem Schritt: zwei gleichzeitige Buchungen können sich nicht überholen
       if (old && !db.prepare("SELECT 1 FROM bk_booking WHERE id = ? AND status = 'aktiv'").get(old.id)) throw new Error('Diese Buchung wurde inzwischen storniert.');   // gleichzeitig storniert
@@ -489,10 +496,10 @@ function activate(ctx) {
         else devId = Number(db.prepare("INSERT INTO bk_booking(resource_id, date, start, end, type, member_id, fee_cents, source, created_by) VALUES (?,?,?,?,'buchung',?,0,?,?)").run(device.id, date, hhmm(s), hhmm(e), mid, source, nameOf(mid)).lastInsertRowid);
       }
       if (devOld && devOld.booking.id !== devId) db.prepare("UPDATE bk_booking SET status = 'storniert', cancelled_at = ?, cancelled_by = ?, cancel_reason = 'Buchung geändert' WHERE id = ?").run(nowTs(), nameOf(mid), devOld.booking.id);
-      if (old) db.prepare('UPDATE bk_booking SET resource_id = ?, date = ?, start = ?, end = ?, partners = ?, guests = ?, fee_cents = ?, label_id = ?, title = ?, charge_id = NULL, partner_device_id = ?, solo = ? WHERE id = ?')
-        .run(r.id, date, hhmm(s), hhmm(e), JSON.stringify(partners), JSON.stringify(guests), fee, label ? label.id : null, title, devId, solo ? 1 : 0, id);
-      else id = Number(db.prepare('INSERT INTO bk_booking(resource_id, date, start, end, type, member_id, partners, guests, fee_cents, source, created_by, label_id, title, partner_device_id, solo, booked_by_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        .run(r.id, date, hhmm(s), hhmm(e), 'buchung', mid, JSON.stringify(partners), JSON.stringify(guests), fee, source, nameOf(by || mid), label ? label.id : null, title, devId, solo ? 1 : 0, by || null).lastInsertRowid);
+      if (old) db.prepare('UPDATE bk_booking SET resource_id = ?, date = ?, start = ?, end = ?, partners = ?, guests = ?, fee_cents = ?, platzfee_cents = ?, label_id = ?, title = ?, charge_id = NULL, partner_device_id = ?, solo = ? WHERE id = ?')
+        .run(r.id, date, hhmm(s), hhmm(e), JSON.stringify(partners), JSON.stringify(guests), fee, platzfee, label ? label.id : null, title, devId, solo ? 1 : 0, id);
+      else id = Number(db.prepare('INSERT INTO bk_booking(resource_id, date, start, end, type, member_id, partners, guests, fee_cents, platzfee_cents, source, created_by, label_id, title, partner_device_id, solo, booked_by_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(r.id, date, hhmm(s), hhmm(e), 'buchung', mid, JSON.stringify(partners), JSON.stringify(guests), fee, platzfee, source, nameOf(by || mid), label ? label.id : null, title, devId, solo ? 1 : 0, by || null).lastInsertRowid);
     })();
     // alte Gebühr zurücknehmen, neue anlegen (Gast- und Platzgebühr: offener Posten beim buchenden Mitglied)
     if (old && old.charge_id) await dropCharge(old.charge_id, 'Buchung geändert', nameOf(mid));
@@ -711,16 +718,16 @@ function activate(ctx) {
       die Buchenden bekommen Bescheid (Push „Mitspieler ausgetragen“ und E-Mail). */
   async function partnerLeave(b, me) {
     const rest = J(b.partners, []).filter(x => x !== me);
-    let fee = b.fee_cents, lines = null;
+    let fee = b.fee_cents, platzfee = b.platzfee_cents, lines = null;
     try {   // Gebühr ohne diese Person (wie die Preisvorschau); greifen die Regeln nicht mehr (z. B. Mitspieler-Pflicht), bleibt sie
       const dev = deviceOf(b);
       const q = await check(b.member_id, { resource_id: b.resource_id, date: b.date, start: b.start, minutes: tm(b.end) - tm(b.start), partners: rest, guests: J(b.guests, []), label_id: b.label_id || null, title: b.title || '',
         partner_device: dev ? dev.booking.resource_id : null, solo: Boolean(b.solo) }, { dry: true, exceptId: b.id });
-      fee = q.fee; lines = q.lines;
+      fee = q.fee; platzfee = q.platzfee; lines = q.lines;
     } catch (e) { /* Regeln greifen ohne diese Person nicht mehr – Gebühr bleibt unverändert */ }
     // nur sinken (in der Verwaltung erlassene Gebühren bleiben erlassen); schon eingezogen/bezahlt: Geld klärt der Vorstand
-    if (fee > b.fee_cents || chargeLocked(b.charge_id)) fee = b.fee_cents;
-    const u = db.prepare("UPDATE bk_booking SET partners = ?, fee_cents = ? WHERE id = ? AND status = 'aktiv' AND partners = ?").run(JSON.stringify(rest), fee, b.id, b.partners);
+    if (fee > b.fee_cents || chargeLocked(b.charge_id)) { fee = b.fee_cents; platzfee = b.platzfee_cents; }
+    const u = db.prepare("UPDATE bk_booking SET partners = ?, fee_cents = ?, platzfee_cents = ? WHERE id = ? AND status = 'aktiv' AND partners = ?").run(JSON.stringify(rest), fee, platzfee, b.id, b.partners);
     if (!u.changes) throw new Error('Die Buchung wurde inzwischen geändert – bitte neu laden.');
     if (fee !== b.fee_cents) {
       if (b.charge_id) await dropCharge(b.charge_id, 'Mitspieler ausgetragen', nameOf(me));
@@ -754,7 +761,7 @@ function activate(ctx) {
   const feeText = (b, r) => {
     const paying = normGuests(J(b.guests, [])).filter(g => !g.partner).length, parts = [];
     if (paying) parts.push(`Gastgebühr (${paying} ${paying === 1 ? 'Gast' : 'Gäste'})`);
-    if (b.fee_cents - paying * feeOf(r) > 0) parts.push('Platzgebühr');
+    if (b.platzfee_cents != null ? b.platzfee_cents > 0 : b.fee_cents - paying * feeOf(r) > 0) parts.push('Platzgebühr');
     return parts.join(', ') || 'Gebühr';
   };
   /** Gebührenposten eines Zeitraums → { rows, tracked } · rows: { id, member_id, member, date, start, end, resource, text, fee_cents, status, paid_at, charge_id } */
@@ -769,21 +776,24 @@ function activate(ctx) {
       AND (@mid IS NULL OR member_id = @mid) ORDER BY date DESC, id DESC LIMIT 2000`).all({ from: from || null, to: to || null, mid: memberId || null });
     const st = tracked ? (await hook('chargeStatus', [...rows.map(b => b.charge_id), ...man.map(f => f.charge_id)].filter(Boolean)).catch(() => null)) || {} : {};
     const sales = ctx.drinks && man.some(f => f.sale_id) ? ctx.drinks.chargeStatus(man.map(f => f.sale_id).filter(Boolean)) : {};
+    // bezahlter Betrag: bei geteilten Posten nur, was wirklich ankam (ein stornierter Rest zählt nicht)
+    const bezahltCents = (c, status, cents) => (c && c.paid_cents != null ? c.paid_cents : status === 'bezahlt' ? cents : 0);
     const manRows = man.map(f => {
       const c = f.charge_id ? st[f.charge_id] : null, sv = f.sale_id ? sales[f.sale_id] : null;
       const status = sv ? (sv === 'abgerechnet' ? 'bezahlt' : sv) : !tracked ? 'unbekannt' : c && c.status === 'bezahlt' ? 'bezahlt' : c && c.status === 'storniert' ? 'storniert' : 'offen';
-      return { id: 'f' + f.id, fee_id: f.id, manual: true, member_id: f.member_id, member: lastFirst(f.name), date: f.date, start: null, end: null, resource: f.sale_id ? 'aufs Verkaufskonto' : '', text: f.text, fee_cents: f.cents, status, paid_at: c ? c.paid_at || null : null, charge_id: f.charge_id };
+      return { id: 'f' + f.id, fee_id: f.id, manual: true, member_id: f.member_id, member: lastFirst(f.member_id ? nameOf(f.member_id) : f.name), date: f.date, start: null, end: null, resource: f.sale_id ? 'aufs Verkaufskonto' : '', text: f.text, fee_cents: f.cents, open_cents: c && c.teil ? c.open_cents : f.cents, paid_cents: bezahltCents(c, status, f.cents), status, paid_at: c ? c.paid_at || null : null, charge_id: f.charge_id };
     });
     const lk = lookups();
     return { tracked, rows: [...rows.map(b => {
       const c = b.charge_id ? st[b.charge_id] : null;
       // offen = Forderung weder bezahlt noch storniert (keine Forderung angelegt → ebenfalls offen); ohne Mitgliederverwaltung: unbekannt (zählt als offen)
       const status = !tracked ? 'unbekannt' : c && c.status === 'bezahlt' ? 'bezahlt' : c && c.status === 'storniert' ? 'storniert' : 'offen';
-      return { id: b.id, member_id: b.member_id, member: b.member_id ? lastFirst(lk.name(b.member_id)) : 'Verein', date: b.date, start: b.start, end: b.end, resource: b.rname, text: feeText(b, lk.res(b.resource_id) || {}), fee_cents: b.fee_cents, status, paid_at: c ? c.paid_at || null : null, charge_id: b.charge_id || null };
+      return { id: b.id, member_id: b.member_id, member: b.member_id ? lastFirst(lk.name(b.member_id)) : 'Verein', date: b.date, start: b.start, end: b.end, resource: b.rname, text: feeText(b, lk.res(b.resource_id) || {}), fee_cents: b.fee_cents, open_cents: c && c.teil ? c.open_cents : b.fee_cents, paid_cents: bezahltCents(c, status, b.fee_cents), status, paid_at: c ? c.paid_at || null : null, charge_id: b.charge_id || null };
     }), ...manRows].sort((a, b) => String(b.date).localeCompare(String(a.date))) };
   }
   const isOpenFee = x => x.status === 'offen' || x.status === 'unbekannt';
   const sumOf = rows => rows.reduce((x, r) => x + r.fee_cents, 0);
+  const openSum = rows => rows.reduce((x, r) => x + r.open_cents, 0);   // bei Teilzahlung nur der Rest
   const NO_TRACK = 'Ohne das Modul Mitglieder gibt es keine Zahlungsverfolgung – die Gebühren werden nur aufgelistet.';
 
   /* ---------- Kalender (.ics) – Link mit Prüfsumme, damit das Handy ihn ohne Anmeldung öffnen kann ---------- */
@@ -895,6 +905,7 @@ function activate(ctx) {
     const sx = { type: 'serie', title, resources: JSON.stringify([r.id]), weekdays: ri.weekdays, start: hhmm(s), end: hhmm(e), from_date: b.date, to_date: b.until, member_id: mid, note: null, label_id: label ? label.id : null, rule: JSON.stringify(ri.rule) };
     const days = seriesDays(sx);
     if (!days.length) return bad(res, 'In diesem Zeitraum liegt kein Termin – bitte Zeitraum oder Wiederholung prüfen.');
+    try { await abteilungsfremde(r, mid, [], Boolean(label && label.free_rules)); } catch (x) { return bad(res, x.message); }   // Platz einer Abteilung: dieselbe Regel wie bei Einzelbuchungen
     const busy = d => db.prepare("SELECT 1 FROM bk_booking WHERE resource_id = ? AND date = ? AND status = 'aktiv' AND start < ? AND end > ?").get(r.id, d, hhmm(e), hhmm(s));
     if (b.preview) return res.json({ days: days.length, rule: ruleText(sx), busy: days.filter(busy).map(deD) });
     let id, made = 0; const skipped = [];
@@ -1026,7 +1037,7 @@ function activate(ctx) {
     const f = String(req.query.status || 'alle');
     const open = rows.filter(isOpenFee), paid = rows.filter(x => x.status === 'bezahlt');
     res.json({ from, to, tracked, note: tracked ? null : NO_TRACK, rows: f === 'offen' ? open : f === 'bezahlt' ? paid : rows,
-      totals: { all: { count: rows.length, cents: sumOf(rows) }, open: { count: open.length, cents: sumOf(open) }, paid: { count: paid.length, cents: sumOf(paid) } },
+      totals: { all: { count: rows.length, cents: sumOf(rows) }, open: { count: open.length, cents: openSum(open) }, paid: { count: paid.length, cents: [...paid, ...open].reduce((x, r) => x + r.paid_cents, 0) } },
       year: gy, label: G.label(gy), years: G.yearsOf(db.prepare('SELECT DISTINCT substr(date,1,7) m FROM bk_booking WHERE fee_cents > 0').all().map(r => r.m), today()).map(v => ({ y: v, label: G.label(v) })), fiscal: G.month() });
   }));
   /* Gebühr von Hand buchen (Vorstand): Mitglied → Forderung in der Mitgliederverwaltung; Trainer („Kein Mitglied“) oder ohne
@@ -1083,8 +1094,16 @@ function activate(ctx) {
     const conflicts = db.prepare("SELECT * FROM bk_booking WHERE resource_id = ? AND date = ? AND status = 'aktiv' AND start < ? AND end > ? AND id != ?").all(r.id, b.date, hhmm(e), hhmm(s), editId);
     // Gastgebühr: bei Änderung neu berechnen (alte zurücknehmen, neue anlegen) – geht nicht, wenn die alte schon eingezogen/bezahlt ist
     const paying = label && label.free_rules ? 0 : guests.filter(g => !g.partner).length;
-    const fee = paying && mid && b.fee !== false && mv() && !isTrainer(mid.id) ? paying * feeOf(r) : 0;   // Trainer: ohne Gebühr
-    const feeChanges = old && (old.charge_id || old.fee_cents) && (fee !== old.fee_cents || !mid || old.member_id !== mid.id);
+    // Ändert sich nichts, wovon die Gebühr abhängt (Platz, Mitglied, Mitspieler, Gäste, Buchungsart), bleibt sie, wie sie ist. Sonst: Gastgebühr neu,
+    // dazu die Platzgebühr, wenn die Buchung schon eine hatte – beim Neuanlegen in der Verwaltung gibt es sie nicht.
+    const gastListe = g => JSON.stringify(normGuests(g).map(x => [x.name, Boolean(x.partner)]));
+    const gleich = old && old.resource_id === r.id && old.member_id === (mid ? mid.id : null) && (old.label_id || null) === (label ? label.id : null)
+      && String(J(old.partners, []).map(Number).sort()) === String([...partners].sort()) && gastListe(J(old.guests, [])) === gastListe(guests);
+    const zahlt = mid && b.fee !== false && mv() && !(label && label.free_rules) && !isTrainer(mid.id);   // Trainer: ohne Gebühr
+    const hatte = old && old.member_id && old.charge_id && old.fee_cents && (old.platzfee_cents != null ? old.platzfee_cents > 0 : old.fee_cents > normGuests(J(old.guests, [])).filter(g => !g.partner).length * feeOf(resource(old.resource_id) || r));
+    const platzfee = zahlt && !gleich && hatte ? (await nichtInAbteilung(r, [mid.id, ...partners])).length * (r.outsider_fee_cents || 0) : 0;
+    const fee = gleich ? old.fee_cents : zahlt ? paying * feeOf(r) + platzfee : 0;
+    const feeChanges = old && (old.charge_id || old.fee_cents) && !gleich && (fee !== old.fee_cents || !mid || old.member_id !== mid.id);
     if (feeChanges && chargeLocked(old.charge_id)) return bad(res, 'Die Gebühr dieser Buchung ist schon eingezogen oder bezahlt – Gäste oder Mitglied lassen sich deshalb nicht mehr ändern. Bitte die Gebühr zuerst in den Mitgliedern stornieren.');
     let id = editId;
     try {
@@ -1106,12 +1125,12 @@ function activate(ctx) {
     }
     if (feeChanges) {
       if (old.charge_id) await dropCharge(old.charge_id, 'Buchung geändert', uname(req));
-      db.prepare('UPDATE bk_booking SET fee_cents = 0, charge_id = NULL WHERE id = ?').run(id);
+      db.prepare('UPDATE bk_booking SET fee_cents = 0, platzfee_cents = 0, charge_id = NULL WHERE id = ?').run(id);
     }
     const cur = db.prepare('SELECT fee_cents FROM bk_booking WHERE id = ?').get(id);
     if (fee && !cur.fee_cents) {
-      const cid = await hook('createCharge', { member_id: mid.id, text: `Gastgebühr ${r.name} ${deD(b.date)} ${hhmm(s)} (Gäste: ${paying})`, cents: fee, due_date: b.date, kind: 'sonstiges', ext_key: `bk-${id}${old ? '-' + Date.now() : ''}`, by: uname(req) });
-      db.prepare('UPDATE bk_booking SET fee_cents = ?, charge_id = ? WHERE id = ?').run(fee, cid || null, id);
+      const cid = await hook('createCharge', { member_id: mid.id, text: platzfee ? `${paying ? 'Gast- und ' : ''}Platzgebühr ${r.name} ${deD(b.date)} ${hhmm(s)}${paying ? ` (Gäste: ${paying})` : ''}` : `Gastgebühr ${r.name} ${deD(b.date)} ${hhmm(s)} (Gäste: ${paying})`, cents: fee, due_date: b.date, kind: 'sonstiges', ext_key: `bk-${id}${old ? '-' + Date.now() : ''}`, by: uname(req) });
+      db.prepare('UPDATE bk_booking SET fee_cents = ?, platzfee_cents = ?, charge_id = ? WHERE id = ?').run(fee, platzfee, cid || null, id);
     }
     codeAfterEdit(old, db.prepare('SELECT * FROM bk_booking WHERE id = ?').get(id));
     if (old) {
@@ -1327,6 +1346,9 @@ function activate(ctx) {
     const k = Object.keys(r.v);
     db.prepare(`UPDATE bk_resource SET ${k.map(x => `${x} = ?`).join(', ')} WHERE id = ?`).run(...k.map(x => r.v[x]), cur.id);
     if (dc) codeDoorsTold(req, r.v.name, cur.code_doors, r.v.code_doors);
+    { const lesbar = x => ({ ...x, department_id: x.department_id ? deptName(x.department_id) : null, outsiders: x.outsiders === 'gesperrt' ? 'dürfen nicht buchen' : 'buchen mit Platzgebühr' });
+      const d = ctx.auditDiff({ name: 'Name', active: ['Buchbar', 'bool'], open_from: 'Von', open_to: 'Bis', guest_fee_cents: ['Gastgebühr', 'euro'], department_id: 'Gehört der Abteilung', outsiders: 'Andere Mitglieder', outsider_fee_cents: ['Platzgebühr', 'euro'] }, lesbar(cur), lesbar(r.v));
+      if (d) ctx.audit(req.user, 'Plätze: Platz geändert', `${cur.name}: ${d}`); }
     res.json({ ok: true });
   });
   admin.delete('/resources/:id', PE, (req, res) => {
@@ -1724,23 +1746,24 @@ function activate(ctx) {
   admin.delete('/labels/:id', PE, (req, res) => {
     const cur = db.prepare('SELECT * FROM bk_label WHERE id = ?').get(int(req.params.id)); if (!cur) return bad(res, 'Nicht gefunden.', 404);
     if (db.prepare('SELECT 1 FROM bk_booking WHERE label_id = ?').get(cur.id) || db.prepare('SELECT 1 FROM bk_series WHERE label_id = ?').get(cur.id)) return bad(res, 'Die Buchungsart wird schon verwendet – stattdessen auf „inaktiv“ setzen.');
-    db.prepare('DELETE FROM bk_label WHERE id = ?').run(cur.id); res.json({ ok: true });
+    db.prepare('DELETE FROM bk_label WHERE id = ?').run(cur.id); ctx.audit(req.user, 'Plätze: Buchungsart gelöscht', cur.name); res.json({ ok: true });
   });
 
   /* ---------- Sonderrechte einzelner Mitglieder (App) ---------- */
   admin.get('/rights', P, (req, res) => res.json(db.prepare('SELECT r.*, m.name, m.kind FROM bk_rights r JOIN members m ON m.id = r.member_id ORDER BY name_key(m.name, m.kind)').all().map(r => ({ ...r, series: Boolean(r.series), for_others: Boolean(r.for_others), all_labels: Boolean(r.all_labels), labels: J(r.labels, []), depts: J(r.depts, []) }))));
+  const rechteWeg = (req, id) => { if (db.prepare('DELETE FROM bk_rights WHERE member_id = ?').run(id).changes) ctx.audit(req.user, 'Plätze: Sonderrechte entfernt', nameOf(id)); };
   admin.put('/rights', PE, (req, res) => {
     const b = req.body || {}; const m = memberRow(b.member_id); if (!m) return bad(res, 'Bitte ein Mitglied wählen.');
     const ls = [...new Set((Array.isArray(b.labels) ? b.labels : []).map(Number))].filter(id => labelRow(id));
     const known = new Set(departments().map(d => d.id));
     const ds = m.kind === 'nichtmitglied' ? [...new Set((Array.isArray(b.depts) ? b.depts : []).map(Number))].filter(id => known.has(id)) : [];   // nur für Trainer
-    if (!b.series && !b.for_others && !b.all_labels && !ls.length && !ds.length) { db.prepare('DELETE FROM bk_rights WHERE member_id = ?').run(m.id); return res.json({ ok: true, removed: true }); }
+    if (!b.series && !b.for_others && !b.all_labels && !ls.length && !ds.length) { rechteWeg(req, m.id); return res.json({ ok: true, removed: true }); }
     db.prepare('INSERT INTO bk_rights(member_id, series, for_others, all_labels, labels, depts, note, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(member_id) DO UPDATE SET series = excluded.series, for_others = excluded.for_others, all_labels = excluded.all_labels, labels = excluded.labels, depts = excluded.depts, note = excluded.note, updated_by = excluded.updated_by, updated_at = excluded.updated_at')
       .run(m.id, b.series ? 1 : 0, b.for_others ? 1 : 0, b.all_labels ? 1 : 0, JSON.stringify(b.all_labels ? [] : ls), JSON.stringify(ds), txt(b.note, 120) || null, uname(req), nowTs());
     ctx.audit(req.user, 'Plätze: Sonderrechte', `${m.name}: ${[b.series ? 'Serien' : '', b.for_others ? 'für andere buchen' : '', b.all_labels ? 'alle Buchungsarten' : '', ...(b.all_labels ? [] : ls).map(id => labelRow(id).name), ...ds.map(id => `Abteilung ${deptName(id)}`)].filter(Boolean).join(', ')}`);
     res.json({ ok: true });
   });
-  admin.delete('/rights/:id', PE, (req, res) => { db.prepare('DELETE FROM bk_rights WHERE member_id = ?').run(int(req.params.id)); res.json({ ok: true }); });
+  admin.delete('/rights/:id', PE, (req, res) => { rechteWeg(req, int(req.params.id)); res.json({ ok: true }); });
 
   /* ---------- Einstellungen ---------- */
   admin.get('/settings', P, (req, res) => res.json(cfg()));
@@ -1799,6 +1822,13 @@ function activate(ctx) {
       if (open) out.push(`${open} offene ${open === 1 ? 'Gebühr' : 'Gebühren'} aufs Verkaufskonto`); }
     return out;
   };
+  /** Mitglied anonymisiert: der Name steht auch als „gebucht von“ an Buchungen und Serien */
+  ctx.hooks.memberAnonymized = (id, name, label) => {
+    db.prepare('UPDATE bk_booking SET created_by = CASE WHEN created_by = @name THEN @label ELSE created_by END, cancelled_by = CASE WHEN cancelled_by = @name THEN @label ELSE cancelled_by END WHERE (member_id = @id OR booked_by_id = @id) AND @name IN (created_by, cancelled_by)').run({ id, name, label });
+    db.prepare("UPDATE bk_booking SET cancelled_by = @label || ' (Mitspieler)' WHERE cancelled_by = @name || ' (Mitspieler)' AND EXISTS (SELECT 1 FROM json_each(partners) j WHERE j.value = @id)").run({ id, name, label });
+    for (const t of ['bk_booking', 'bk_series']) db.prepare(`UPDATE ${t} SET title = replace(title, @name, @label) WHERE member_id = @id AND title = @name || ' (Serie)'`).run({ id, name, label });
+    db.prepare('UPDATE bk_series SET created_by = @label WHERE member_id = @id AND created_by = @name').run({ id, name, label });
+  };
   ctx.hooks.memberRemoved = (fromId, intoId) => {
     ms.memberRemoved(fromId, intoId);
     if (intoId) {
@@ -1838,7 +1868,7 @@ function activate(ctx) {
     const nowB = db.prepare("SELECT COUNT(*) n FROM bk_booking WHERE date = ? AND status = 'aktiv' AND start <= ? AND end > ?").get(d, n, n).n;
     // offene Platzgebühren: mit Mitgliederverwaltung alle unbezahlten (eine Abfrage, chargeStatus einmal), ohne: alle Gebühren des laufenden Jahres
     const { rows, tracked } = await feeRows(mv() ? {} : { from: ctx.geschaeftsjahr.startOf(d) });   // ohne Mitgliederverwaltung: seit Beginn des Geschäftsjahres
-    const open = rows.filter(isOpenFee), sum = sumOf(open);
+    const open = rows.filter(isOpenFee), sum = openSum(open);
     // Kachel wie beim Verkauf: groß die offenen Gebühren, darunter die Belegung – kein Hinweis-Banner
     const rep = ms.reportedCount();   // gemeldete Gesuche der Mitspielersuche
     return { kpis: [{ l: 'Buchungen heute', v: ctx.T('{0} heute', [t]) }, { l: tracked ? 'Offene Gebühren' : 'Gebühren dieses Geschäftsjahr', v: euro(sum) }, { l: 'belegt', v: `${nowB} von ${resources().filter(r => r.kind === 'platz').length}` }, { l: 'offene Posten', v: open.length }], alerts: (rep ? [{ level: 'a', text: ctx.T(rep === 1 ? 'Ein Gesuch der Mitspielersuche wurde gemeldet.' : '{0} Gesuche der Mitspielersuche wurden gemeldet.', [rep]), link: 'Ansehen' }] : []).concat(gast.overview() || []) };
@@ -1940,12 +1970,13 @@ function activate(ctx) {
   ctx.hooks.exportConfig = () => ({ labels: db.prepare('SELECT name, color, sort, active, use_mode, use_functions, free_rules FROM bk_label').all().map(l => ({ ...l, use_functions: J(l.use_functions, []) })), settings: Object.fromEntries([...Object.keys(DEF).filter(k => k !== 'blocked_fees').map(k => [k, S(k, DEF[k])]), ...Object.entries(ms.settingsOut()), ...Object.entries(gast.exportSettings())]),
     resources: db.prepare('SELECT r.kind, r.name, r.area, r.note, r.days, r.open_from, r.open_to, r.slot_min, r.max_min, r.quantity, r.guest_fee_cents, r.outsiders, r.outsider_fee_cents, r.active, r.sort, r.partner_required, r.solo_label, r.as_partner, r.department_id, r.guest_on, r.guest_days, r.guest_from, r.guest_to, r.guest_price_cents, r.guest_min, r.guest_ahead FROM bk_resource r WHERE r.deleted = 0').all().map(({ department_id, ...r }) => ({ ...r, department: (departments().find(x => x.id === department_id) || {}).name || null })) });
   /* Import: gleicher Name (ohne Groß-/Kleinschreibung) → aktualisieren, sonst neu anlegen, nie löschen */
-  ctx.hooks.importConfig = d => {
+  ctx.hooks.importConfig = (d, { user } = {}) => {
     if (!d || typeof d !== 'object') throw new Error('Leere Funktionsdatei.');
-    const z = konfigio.zaehler(); let ungueltig = 0;
+    const z = konfigio.zaehler(), gaesteDuerfen = !user || user.perms.includes('buchung_gaeste'); let ungueltig = 0, gastDaten = false;
     db.transaction(() => {
       for (const [k, v] of Object.entries(d.settings || {})) if ((k in DEF || k in ms.settingsOut()) && k !== 'blocked_fees' && typeof v === 'string') SET(k, v.slice(0, 2000));   // Mitspielersuche: ungültige Werte fallen beim Lesen auf die Vorgabe zurück
-      gast.importSettings(d.settings);   // Gästebuchung: nur Anzeige und Regeln – Schlüssel, PayPal-Zugang und Einschalten nie aus der Datei
+      gastDaten = Object.keys(d.settings || {}).some(k => k.startsWith('gast_'));
+      if (gaesteDuerfen) gast.importSettings(d.settings);   // Gästebuchung: nur Anzeige und Regeln – Schlüssel, PayPal-Zugang und Einschalten nie aus der Datei
       const res = new Map(db.prepare('SELECT * FROM bk_resource WHERE deleted = 0').all().map(r => [r.name.toLowerCase(), r]));
       const deps = departments();
       for (const { code_doors, ...r } of konfigio.liste(d.resources, 100)) {   // Tore für den Platzcode nie aus der Datei (Export enthält sie nicht; ändern nur mit Recht „Zugang“ und Warnung)
@@ -1954,7 +1985,7 @@ function activate(ctx) {
         const x = resInput({ ...r, department_id: dep ? dep.id : (found ? found.department_id : null) }, found || {}); if (x.error) { ungueltig++; continue; }
         z('Plätze/Geräte', konfigio.schreibe(db, 'bk_resource', x.v, found));
         if (!found) res.set(x.v.name.toLowerCase(), { ...x.v, id: Number(db.prepare('SELECT id FROM bk_resource WHERE deleted = 0 AND name = ?').pluck().get(x.v.name)) });
-        gast.importCourt(res.get(x.v.name.toLowerCase()).id, r);   // Gästebuchung je Platz (geprüft wie in der Verwaltung)
+        if (gaesteDuerfen) gast.importCourt(res.get(x.v.name.toLowerCase()).id, r);   // Gästebuchung je Platz (geprüft wie in der Verwaltung)
       }
       const lab = new Map(db.prepare('SELECT * FROM bk_label').all().map(l => [l.name.toLowerCase(), l]));
       for (const l of konfigio.liste(d.labels, 50)) {
@@ -1965,6 +1996,7 @@ function activate(ctx) {
       }
     })();
     if (ungueltig) z.hinweis(`${ungueltig} ungültige Einträge übersprungen`);
+    if (gastDaten && !gaesteDuerfen) z.hinweis('Gästebuchung nicht übernommen – dafür fehlt dir das Recht „Gästebuchung“');
     return z.text();
   };
   // Warteliste aufräumen (vergangene Tage)

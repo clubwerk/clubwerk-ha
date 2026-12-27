@@ -29,7 +29,7 @@
     const m = r.mail;
     const mailLine = m.error ? `<div class="banner r"><span>Letzter Versand des Monatsnachweises fehlgeschlagen: ${esc(m.error)}</span><a href="#zeit-einstellungen">Einstellungen →</a></div>` : '';
     const flagCell = e => [!e.end_at ? (e.forgotten ? '<span class="pill r">nicht ausgestempelt</span>' : '<span class="pill a">noch da</span>') : '',
-      e.manual ? '<span class="pill b">nachgetragen</span>' : '', e.edited_at && !e.manual ? `<span class="pill k-wrap">korrigiert von ${esc(e.edited_by)}${e.orig_start ? ` · vorher ${zclock(e.orig_start)}–${zclock(e.orig_end) || 'offen'}` : ''}</span>` : '',
+      e.manual ? '<span class="pill b">nachgetragen</span>' : '', e.edited_at && !e.manual ? `<span class="pill k-wrap"><span class="k-desk">korrigiert von ${esc(e.edited_by)}</span><span class="k-handy">korrigiert</span>${e.orig_start ? ` · vorher ${zclock(e.orig_start)}–${zclock(e.orig_end) || 'offen'}` : ''}</span>` : '',
       e.note ? `<span class="muted s">${esc(e.note)}</span>` : ''].filter(Boolean).join(' ');
     $('main').innerHTML = `<h2 class="page">Stunden</h2>
       <p class="lead">Personal stempelt am Tablet mit eigener PIN. Gespeichert werden die echten Zeiten, gerundet wird nur die <b>Monatssumme</b> je Person auf die Viertelstunde.</p>
@@ -76,7 +76,8 @@
         <label class="f" style="flex:1">Gehen<input type="datetime-local" id="zeB" value="${e ? toLocalInput(e.end_at) : ''}" max="${now}"></label>
       </div><br>
       <label class="f">Begründung (steht im Nachweis)<input id="zeN" maxlength="120" value="${e ? esc(e.note || '') : ''}" placeholder="z. B. vergessen auszustempeln"></label>
-      <div class="btns">${e ? '<button class="btn danger" id="zeDel" style="margin-right:auto">Löschen</button>' : ''}<button class="btn" id="zeX">Abbrechen</button><button class="btn primary" id="zeOk">Speichern</button></div>`);
+      ${e ? '<div class="dz"><button class="btn ghost danger" id="zeDel">Löschen …</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="zeX">Abbrechen</button><button class="btn primary" id="zeOk">Speichern</button></div>`);
     $('zeX').onclick = closeDialog;
     $('zeOk').onclick = () => GK.busy($('zeOk'), async () => {
       const body = { start: fromLocalInput($('zeA').value), end: fromLocalInput($('zeB').value), note: $('zeN').value };
@@ -98,9 +99,8 @@
     const refresh = () => renderPersonal().catch(fail);
     $('main').innerHTML = `<h2 class="page">Personal</h2>
       <p class="lead">Der Stundensatz ist nur hier sichtbar. Eine Änderung gilt ab dem laufenden Monat, abgeschlossene Monate behalten ihren Satz.</p>
-      <div id="zpBox">${list.length ? `<table class="tbl kompakt"><tr><th>Name</th><th>Tätigkeit</th><th>PIN</th><th class="r">Stundensatz</th><th>Status</th><th></th></tr>
-        ${list.map(x => `<tr class="${x.active ? '' : 'off'}"><td class="k-1z"><b>${esc(GK.lastFirst(x.name))}</b></td><td>${esc(x.job || '')}</td><td>gesetzt</td>
-          <td class="r">${x.rate_cents != null ? euro(x.rate_cents) : '–'}</td><td>${x.active ? 'aktiv' : '<span class="pill">inaktiv</span>'}</td><td class="r"><button class="btn small" data-zp="${x.id}">Bearbeiten</button></td></tr>`).join('')}</table>`
+      <div id="zpBox" class="card">${list.length ? `<table class="tbl kompakt"><tr><th>Name</th><th>Tätigkeit</th><th class="r">Stundensatz</th><th>Status</th><th></th></tr>
+        ${list.map(x => `<tr class="${x.active ? '' : 'off'}"><td class="k-1z"><b>${esc(GK.lastFirst(x.name))}</b></td><td>${esc(x.job || '')}</td>          <td class="r">${x.rate_cents != null ? euro(x.rate_cents) : '–'}</td><td>${x.active ? '<span class="pill g">aktiv</span>' : '<span class="pill">inaktiv</span>'}</td><td class="r"><button class="btn small" data-zp="${x.id}">Bearbeiten</button></td></tr>`).join('')}</table>`
         : '<p class="empty">Noch niemand angelegt – oben auf „+ Person“.</p>'}</div>`;
     GK.tabTools('<button class="btn primary" id="zpNew">+ Person</button>', $('zpBox'));
     $('zpNew').onclick = () => zPersonDialog(null, refresh);
@@ -115,10 +115,10 @@
         <label class="f" style="flex:1">Stundensatz € (optional)<input id="zpR" inputmode="decimal" value="${p && p.rate_cents != null ? centsToInput(p.rate_cents) : ''}" placeholder="z. B. 14,00"></label></div>
       ${p && p.rates.length > 1 ? `<p class="muted s">Bisherige Sätze: ${p.rates.map(r => `ab ${r.from_month.split('-').reverse().join('/')}: ${r.cents != null ? euro(r.cents) : 'keiner'}`).join(' · ')}</p>` : ''}
       ${p ? `<br><label class="row" style="align-items:center;gap:8px"><input type="checkbox" id="zpA" ${p.active ? 'checked' : ''} style="width:20px;height:20px"> aktiv (erscheint am Tablet)</label>` : ''}
-      <div class="btns"><button class="btn" id="zpX">Abbrechen</button><button class="btn primary" id="zpOk">Speichern</button></div>`);
+      <div class="btns"><button class="btn ghost" id="zpX">Abbrechen</button><button class="btn primary" id="zpOk">Speichern</button></div>`);
     $('zpX').onclick = closeDialog;
     $('zpOk').onclick = () => GK.busy($('zpOk'), async () => {
-      const body = { name: $('zpN').value, job: $('zpJ').value, rate: $('zpR').value };
+      const body = { name: $('zpN').value, job: $('zpJ').value, rate: (v => (v && Number.isFinite(GK.toCents(v)) ? centsToInput(GK.toCents(v)) : v))($('zpR').value.trim()) };   // auch „14.50“ verstehen
       if ($('zpP').value) body.pin = $('zpP').value;
       try {
         if (p) { body.active = $('zpA').checked; await api('staff/' + p.id, 'PUT', body); }

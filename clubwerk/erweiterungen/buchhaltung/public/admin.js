@@ -38,7 +38,6 @@
       .bh-sum { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 4px 24px; font-variant-numeric: tabular-nums; margin: 8px 0 4px; }
       .bh-sum span:nth-child(even) { text-align: right; } .bh-sum .tot { font-weight: 800; font-size: 16px; }
       .bh-acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-      #dialog .bh-danger { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; justify-content: flex-start; }
       .bh-addr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; margin: 0 0 10px; }
       .bh-addr dt { color: var(--muted); } .bh-addr dd { margin: 0; overflow-wrap: anywhere; }
       .bh-sub { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
@@ -49,7 +48,9 @@
       @media (max-width: 640px) { .frm.bh-coins { grid-template-columns: repeat(2, minmax(0, 1fr)); } .frm.bh-coins > .w1 { grid-column: span 1; } }
       .bh-beleg { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--hover); text-align: center; }
       .bh-beleg img { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; object-fit: contain; }
-      .bh-euer th { text-align: left; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
+      /* EÜR: Aufstellung wie auf Papier – auch am Handy Bezeichnung links, Betrag rechts, „Einnahmen“/„Ausgaben“ als Zwischenzeile (keine Karte je Zeile) */
+      .bh-euer { width: 100%; border-collapse: collapse; font-size: 14px; } .bh-euer td { padding: 10px 0; border-top: 1px solid var(--line); vertical-align: top; } .bh-euer td.r { padding-left: 16px; text-align: right; white-space: nowrap; font-family: var(--num); font-weight: 600; font-variant-numeric: tabular-nums; }
+      .bh-euer th { padding: 14px 0 8px; text-align: left; font-size: 12px; line-height: 16px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
       .bh-euer tr.tot td { border-top: 2px solid var(--line2); }`;
     document.head.appendChild(s);
   }
@@ -216,6 +217,7 @@
       <p class="s" style="margin:0 0 4px">Status: ${pill(r.overdue ? ['r', 'überfällig'] : ISTAT[r.status])}${r.status === 'bezahlt' ? ` am ${deDate(r.paid_at)}${r.paid_via ? ' (' + esc(VIA[r.paid_via] || r.paid_via) + ')' : ''}` : ''}${r.status === 'storniert' && r.cancel_reason ? ` – ${esc(r.cancel_reason)}` : ''}</p>
       <p class="muted s" style="margin:0">${r.sent_at ? `Verschickt am ${deDate(r.sent_at.slice(0, 10))}` : 'Noch nicht verschickt'}${r.recipient.email ? ` · ${esc(r.recipient.email)}` : ' · keine E-Mail-Adresse'}${r.reminders ? ` · ${r.reminders}. Erinnerung am ${deDate(String(r.reminded_at).slice(0, 10))}` : ''}</p>
       ${r.kind === 'member' && r.charge_id ? '<p class="muted s">Steht als offener Posten bei den Mitgliedern und kann dort per Lastschrift eingezogen werden.</p>' : ''}
+      ${r.status !== 'storniert' ? '<div class="dz"><button class="btn ghost danger" id="iaX">Rechnung stornieren …</button></div>' : ''}
       <div class="btns" style="flex-wrap:wrap">
         <a class="btn" href="${BASE}invoices/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>
         ${r.status !== 'storniert' ? `<button class="btn" id="iaSend">${r.sent_at ? 'Erneut senden' : 'Per E-Mail senden'}</button>${r.recipient.email ? '<button class="btn" id="iaPrev">Vorschau</button>' : ''}` : ''}
@@ -223,8 +225,7 @@
         ${open && r.kind !== 'member' ? '<button class="btn primary" id="iaPaid">Als bezahlt buchen</button>' : ''}
         ${open && r.kind === 'member' && !r.charge_id ? '<button class="btn primary" id="iaPaid">Als bezahlt buchen</button>' : ''}
         ${r.status === 'bezahlt' && r.kind !== 'member' ? '<button class="btn" id="iaUn">Wieder offen</button>' : ''}
-        <button class="btn ghost" id="c">Schließen</button></div>
-      ${r.status !== 'storniert' ? '<div class="bh-danger"><button class="btn ghost danger" id="iaX">Rechnung stornieren</button></div>' : ''}`, true);
+        <button class="btn ghost" id="c">Schließen</button></div>`, true);
     $('c').onclick = closeDialog;
     const run = async (p, msg) => { try { const x = await p; closeDialog(); toast(typeof msg === 'function' ? msg(x) : msg); after(); } catch (e) { fail(e); } };
     if ($('iaPrev')) $('iaPrev').onclick = () => GK.mailVorschau({ art: 'buchhaltung.rechnung', params: { id: r.id }, titel: `Rechnung ${r.no}`, zurueck: () => invoiceActions(r, after) });
@@ -234,7 +235,7 @@
     if ($('iaUn')) $('iaUn').onclick = () => run(api(`invoices/${r.id}/unpaid`, 'POST'), 'Wieder offen.');
     if ($('iaPaid')) $('iaPaid').onclick = () => paidDialog(r, after, () => invoiceActions(r, after));
     if ($('iaX')) $('iaX').onclick = async () => {
-      const why = await askText(`Rechnung ${r.no} stornieren?\nDie Nummer bleibt vergeben, die Rechnung zählt nicht mehr als offen. Bitte kurz begründen:`, '', { ok: 'Stornieren' });
+      const why = await askText(`Rechnung ${r.no} stornieren?\nDie Nummer bleibt vergeben, die Rechnung zählt nicht mehr als offen.`, '', { ok: 'Stornieren', label: 'Begründung' });
       if (why == null) return;
       run(api(`invoices/${r.id}/cancel`, 'POST', { reason: why }), 'Storniert.');
     };
@@ -333,7 +334,8 @@
       <div id="pItems"></div>
       <label class="f" style="margin-top:10px">Notiz (intern)<textarea id="pNo" rows="2">${v('note')}</textarea></label>
       ${p ? `<label class="chk" style="margin-top:10px"><input type="checkbox" id="pA" ${p.active ? 'checked' : ''}> Aktiv (inaktive Firmen bekommen keine Jahresrechnung)</label>` : ''}
-      <div class="btns">${p ? '<button class="btn ghost danger" id="pDel">Löschen</button><span style="flex:1"></span>' : ''}<button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="pOk">Speichern</button></div>`, true);
+      ${p ? '<div class="dz"><button class="btn ghost danger" id="pDel">Löschen</button></div>' : ''}
+      <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn primary" id="pOk">Speichern</button></div>`, true);
     const ed = itemsEditor($('pItems'), p ? p.items : [], {});
     if (!(p && p.items.length)) { /* leerer Editor: eine leere Zeile, wird beim Speichern ignoriert */ }
     $('c').onclick = closeDialog;
@@ -378,7 +380,7 @@
       $('dsX').onclick = closeDialog;
       $('dsOk').onclick = () => GK.busy($('dsOk'), async () => { try { const x = await api(`donations/${r.id}/send`, 'POST'); closeDialog(); toast(`An ${x.to} verschickt.`); reload(); } catch (e) { fail(e); } });
     }; });
-    el.querySelectorAll('[data-dx]').forEach(b => { b.onclick = async () => { const r = rows.find(x => x.id === +b.dataset.dx); const why = await askText(`Spendenquittung ${r.no} stornieren?\nNur, wenn sie falsch ausgestellt wurde. Die Nummer bleibt vergeben. Bitte kurz begründen:`, '', { ok: 'Stornieren' }); if (why == null) return; try { await api(`donations/${r.id}/cancel`, 'POST', { reason: why }); toast('Storniert.'); reload(); } catch (e) { fail(e); } }; });
+    el.querySelectorAll('[data-dx]').forEach(b => { b.onclick = async () => { const r = rows.find(x => x.id === +b.dataset.dx); const why = await askText(`Spendenquittung ${r.no} stornieren?\nNur, wenn sie falsch ausgestellt wurde. Die Nummer bleibt vergeben.`, '', { ok: 'Stornieren', label: 'Begründung' }); if (why == null) return; try { await api(`donations/${r.id}/cancel`, 'POST', { reason: why }); toast('Storniert.'); reload(); } catch (e) { fail(e); } }; });
   }
 
   function donationDialog(after) {
@@ -642,11 +644,11 @@
         ${r.status === 'storniert' ? `<dt>Storniert</dt><dd>${esc(deDate(String(r.cancelled_at).slice(0, 10)))} – ${esc(r.cancel_reason || '')}</dd>` : ''}
         ${r.eigenbeleg ? `<dt>Eigenbeleg</dt><dd>${esc(r.eigenbeleg)}</dd>` : ''}</dl>
       ${img ? `<div class="bh-beleg"><img src="${url}" alt="Beleg ${esc(r.no)}" loading="lazy" decoding="async"></div>` : ''}
-      <div class="btns" style="flex-wrap:wrap">${r.beleg ? `<a class="btn" href="${url}" target="_blank" rel="noopener">Beleg öffnen</a>` : ''}<button class="btn ghost" id="c">Schließen</button></div>
-      ${r.status === 'aktiv' && ax.meta.canEdit ? '<div class="bh-danger"><button class="btn ghost danger" id="axX">Ausgabe stornieren</button></div>' : ''}`, true);
+      ${r.status === 'aktiv' && ax.meta.canEdit ? '<div class="dz"><button class="btn ghost danger" id="axX">Ausgabe stornieren …</button></div>' : ''}
+      <div class="btns" style="flex-wrap:wrap">${r.beleg ? `<a class="btn" href="${url}" target="_blank" rel="noopener">Beleg öffnen</a>` : ''}<button class="btn ghost" id="c">Schließen</button></div>`, true);
     $('c').onclick = closeDialog;
     if ($('axX')) $('axX').onclick = async () => {
-      const why = await askText(`Ausgabe ${r.no} stornieren?\nDie Nummer und der Beleg bleiben erhalten, die Ausgabe zählt nicht mehr${r.paid_from === 'kasse' ? ' und das Geld kommt rechnerisch in die Kasse zurück' : ''}. Bitte kurz begründen:`, '', { ok: 'Stornieren' });
+      const why = await askText(`Ausgabe ${r.no} stornieren?\nDie Nummer und der Beleg bleiben erhalten, die Ausgabe zählt nicht mehr${r.paid_from === 'kasse' ? ' und das Geld kommt rechnerisch in die Kasse zurück' : ''}.`, '', { ok: 'Stornieren', label: 'Begründung' });
       if (why == null) return;
       try { await api(`expenses/${r.id}/cancel`, 'POST', { reason: why }); closeDialog(); toast('Storniert.'); after(); } catch (e) { fail(e); }
     };
@@ -691,7 +693,7 @@
       try { await api(`cash/${ax.cash}/close`, 'POST', { month: ax.month }); toast('Festgeschrieben.'); await axMeta(); reload(); } catch (e) { fail(e); }
     };
     el.querySelectorAll('[data-mx]').forEach(x => { x.onclick = async () => {
-      const why = await askText('Diese Kassenbuchung stornieren?\nSie bleibt sichtbar, eine Gegenbuchung von heute hebt sie auf. Bitte kurz begründen:', '', { ok: 'Stornieren' });
+      const why = await askText('Diese Kassenbuchung stornieren?\nSie bleibt sichtbar, eine Gegenbuchung von heute hebt sie auf.', '', { ok: 'Stornieren', label: 'Begründung' });
       if (why == null) return;
       try { await api(`cash/moves/${x.dataset.mx}/cancel`, 'POST', { reason: why }); toast('Storniert.'); reload(); } catch (e) { fail(e); }
     }; });
@@ -764,7 +766,7 @@
         <div class="kpi"><div class="l">Ausgaben</div><div class="v">${euro(e.total.aus)}</div><div class="s muted">${e.vorsteuer != null ? esc(GK.T('davon Vorsteuer {0}', [euro(e.vorsteuer)])) : esc(GK.T('brutto'))}</div></div>
         <div class="kpi"><div class="l">Überschuss</div><div class="v ${e.total.ein - e.total.aus < 0 ? 'neg' : ''}">${euro(e.total.ein - e.total.aus)}</div><div class="s muted">${esc(GK.T('Einnahmen − Ausgaben'))}</div></div></div>
       <p class="muted s">Gezählt wird, was durch Clubwerk läuft – nach Zahlungstag, je Sphäre aus Einstellungen › Buchführung. Bankumsätze außerhalb von Clubwerk (z. B. Zinsen) fehlen hier.</p>
-      ${keys.length ? keys.map(k => { const x = e.spheres[k]; return `<div class="card"><h3>${esc(GK.T(SPH[k]))}</h3><table class="tbl kompakt bh-euer">
+      ${keys.length ? keys.map(k => { const x = e.spheres[k]; return `<div class="card"><h3>${esc(GK.T(SPH[k]))}</h3><table class="bh-euer">
           ${x.ein.length ? `<tr><th colspan="2">Einnahmen</th></tr>${x.ein.map(i => `<tr><td>${esc(i.label)}</td><td class="r">${euro(i.cents)}</td></tr>`).join('')}` : ''}
           ${x.aus.length ? `<tr><th colspan="2">Ausgaben</th></tr>${x.aus.map(i => `<tr><td>${esc(i.label)}</td><td class="r">${euro(-i.cents)}</td></tr>`).join('')}` : ''}
           <tr class="tot"><td><b>Überschuss</b></td><td class="r"><b class="num ${x.saldo < 0 ? 'neg' : ''}">${euro(x.saldo)}</b></td></tr></table></div>`; }).join('')
@@ -804,7 +806,7 @@
     const again = () => ausSettings(el).catch(fail);
     $('bsaSave').onclick = () => GK.busy($('bsaSave'), async () => { try { await api('aus/settings', 'PUT', { aus_prefix: $('bsaP').value.trim(), vorsteuer: $('bsaV').checked }); GK.clean(); toast('Gespeichert.'); again(); } catch (e) { fail(e); } });
     $('bstAdd').onclick = () => GK.busy($('bstAdd'), async () => { try { await api('types', 'POST', { name: $('bstN').value.trim(), sphere: $('bstS').value }); GK.clean(); toast('Angelegt.'); again(); } catch (e) { fail(e); } });
-    el.querySelectorAll('[data-tr]').forEach(b => { b.onclick = async () => { const t = m.types.find(x => x.id === +b.dataset.tr); const n = await askText('Neuer Name der Ausgabeart:', t.name, { ok: 'Umbenennen' }); if (n == null) return; try { await api(`types/${t.id}`, 'PUT', { name: n }); toast('Umbenannt.'); again(); } catch (e) { fail(e); } }; });
+    el.querySelectorAll('[data-tr]').forEach(b => { b.onclick = async () => { const t = m.types.find(x => x.id === +b.dataset.tr); const n = await askText('Ausgabeart umbenennen', t.name, { ok: 'Umbenennen', label: 'Name' }); if (n == null) return; try { await api(`types/${t.id}`, 'PUT', { name: n }); toast('Umbenannt.'); again(); } catch (e) { fail(e); } }; });
     el.querySelectorAll('[data-ta]').forEach(b => { b.onclick = async () => { const t = m.types.find(x => x.id === +b.dataset.ta); try { await api(`types/${t.id}`, 'PUT', { active: !t.active }); toast('Gespeichert.'); again(); } catch (e) { fail(e); } }; });
     const cashDlg = c => {
       dialog(`<h2>${c ? 'Kasse ändern' : 'Neue Kasse'}</h2>

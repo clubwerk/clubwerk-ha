@@ -1,6 +1,6 @@
 {
  "hinweis": "Erzeugt von werkzeuge/verwaltung-index.js – nicht von Hand bearbeiten",
- "version": "1.58.3",
+ "version": "1.59.0",
  "varianten": [
   {
    "wenn": {
@@ -193,6 +193,19 @@
        "btn": "+ Neues Mitglied",
        "kind": "aktion",
        "words": "Mitglied aufnehmen Neuaufnahme"
+      },
+      {
+       "label": "Bankverbindung eines Mitglieds ändern",
+       "page": "mitglieder",
+       "perm": "!mitglieder",
+       "kind": "aktion",
+       "words": "Bankverbindung IBAN Konto Mandat ändern Lastschrift"
+      },
+      {
+       "label": "Mitglied austreten lassen oder löschen",
+       "page": "mitglieder",
+       "kind": "aktion",
+       "words": "Mitglied löschen entfernen Austritt Kündigung kündigen"
       },
       {
        "label": "Mitglieder importieren",
@@ -697,6 +710,19 @@
        "btn": "+ Neues Mitglied",
        "kind": "aktion",
        "words": "Mitglied aufnehmen Neuaufnahme"
+      },
+      {
+       "label": "Bankverbindung eines Mitglieds ändern",
+       "page": "mitglieder",
+       "perm": "!mitglieder",
+       "kind": "aktion",
+       "words": "Bankverbindung IBAN Konto Mandat ändern Lastschrift"
+      },
+      {
+       "label": "Mitglied austreten lassen oder löschen",
+       "page": "mitglieder",
+       "kind": "aktion",
+       "words": "Mitglied löschen entfernen Austritt Kündigung kündigen"
       },
       {
        "label": "Mitglieder importieren",
