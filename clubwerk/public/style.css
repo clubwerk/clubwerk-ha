@@ -312,19 +312,22 @@ body.tk .overlay { position: fixed; inset: 0; background: color-mix(in srgb, var
 body.tk .overlay.hidden { display: none; }
 body.tk .dialog { background: var(--card); border: 1px solid var(--edge); border-radius: 22px; padding: 24px; width: min(560px, 100%); max-height: 92vh; overflow: auto; box-shadow: var(--shadow-pop); text-align: center; }
 body.tk .dialog h2 { margin: 0 0 6px; font-size: 22px; }
-body.tk .dialog .sub, body.tk .dialog > .muted { color: var(--muted); font-size: 16px; }
-body.tk .dialog .sub { margin: 0 0 14px; }
-body.tk .pin-dots { display: flex; justify-content: center; gap: 14px; margin: 18px 0; }
-body.tk .pin-dots span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--brand); }
-body.tk .pin-dots span.f { background: var(--brand); }
-body.tk .pin-dots span.opt { opacity: .3; }   /* Stellen 5 und 6 sind freiwillig (PIN mit 4 bis 6 Ziffern) */
-body.tk .pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-body.tk .pad button { height: 68px; border-radius: 14px; background: var(--hover); color: var(--ink); font-size: 26px; font-weight: 700; border: 0; }
-body.tk .pad button:active { background: var(--brand-soft); }
-body.tk .pad button.fn { padding: 0; font-size: 17px; background: transparent; border: 1px solid var(--line); } @media (max-width: 400px) { body.tk .pad button.fn { font-size: 14px; letter-spacing: 0; } }
-body.tk .pad button[data-k="ok"] { background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-weight: 700; }   /* OK ist überall die Hauptaktion */
-body.tk .err { color: var(--red); min-height: 24px; text-align: center; margin-top: 10px; font-weight: 700; }
-body.tk .err:empty { min-height: 0; margin-top: 0; }   /* ohne Meldung kein Leerraum unter dem Ziffernfeld */
+body.tk .dialog .sub, body.vh-page .vh-box .sub, body.tk .dialog > .muted { color: var(--muted); font-size: 16px; }
+body.tk .dialog .sub, body.vh-page .vh-box .sub { margin: 0 0 14px; }
+:is(body.tk, body.vh-page) .pin-dots { display: flex; justify-content: center; gap: 14px; margin: 18px 0; }
+:is(body.tk, body.vh-page) .pin-dots span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--brand); }
+:is(body.tk, body.vh-page) .pin-dots span.f { background: var(--brand); }
+:is(body.tk, body.vh-page) .pin-dots span.opt { opacity: .3; }   /* Stellen 5 und 6 sind freiwillig (PIN mit 4 bis 6 Ziffern) */
+:is(body.tk, body.vh-page) .pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+:is(body.tk, body.vh-page) .pad button { height: 68px; border-radius: 14px; background: var(--hover); color: var(--ink); font-size: 26px; font-weight: 700; border: 0; }
+:is(body.tk, body.vh-page) .pad button:active { background: var(--brand-soft); }
+:is(body.tk, body.vh-page) .pad button.fn { padding: 0; font-size: 17px; background: transparent; border: 1px solid var(--line); } @media (max-width: 400px) { :is(body.tk, body.vh-page) .pad button.fn { font-size: 14px; letter-spacing: 0; } }
+:is(body.tk, body.vh-page) .pad button.weit { grid-column: 1 / -1; height: 52px; }   /* „Abbrechen“ unter dem Ziffernfeld: die drei Spalten bleiben gleich */
+:is(body.tk, body.vh-page) .pad button[data-k="del"] { font-size: 24px; }
+@media (max-height: 700px) { :is(body.tk, body.vh-page) .pad { gap: 8px; } :is(body.tk, body.vh-page) .pad button { height: 54px; } :is(body.tk, body.vh-page) .pad button.weit { height: 46px; } :is(body.tk, body.vh-page) .pin-dots { margin: 12px 0; } }   /* niedrige Tablets (1024 × 600): alles bis „Ohne PIN buchen“ ohne Scrollen */
+:is(body.tk, body.vh-page) .pad button[data-k="ok"] { background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-weight: 700; }   /* OK ist überall die Hauptaktion */
+body.tk .err, body.vh-page .pad + .err { color: var(--red); min-height: 24px; text-align: center; margin-top: 10px; font-weight: 700; }
+body.tk .err:empty, body.vh-page .pad + .err:empty { min-height: 0; margin-top: 0; }   /* ohne Meldung kein Leerraum unter dem Ziffernfeld */
 /* Erfolgsmeldung im Fenster: runder Haken (rot: Warnung) */
 body.tk .done { text-align: center; }
 body.tk .done .big { width: 72px; height: 72px; margin: 4px auto 8px; border-radius: 36px; background: var(--brand); color: var(--on-brand); font-size: 40px; line-height: 72px; }

@@ -359,6 +359,7 @@
         <label class="f bd-b w2">Mitglied (bucht)<select id="bdM">${personOpts(ed ? ed.member_id : '', '– Verein (Buchungsart oder Titel) –')}</select></label>
         <label class="f bd-b w2">Mitspieler<select id="bdP"><option value="">+ Mitspieler hinzufügen …</option>${m.people.map(p => opt(p.id, GK.lastFirst(p.name, 'mitglied'))).join('')}</select></label>
         <div class="w2 bd-pc bd-b"><span class="bk-chips" id="bdPc"></span></div>
+        <p class="wall muted s" id="bdPg" aria-live="polite" hidden style="margin:0"></p>
         <div class="wall bd-links"><button type="button" class="bd-more" id="bdMore" aria-expanded="false"><b>Weitere Angaben</b> <span id="bdMoreW"></span> <i aria-hidden="true">▾</i></button></div>
         <div class="wall bd-fold" id="bdMw" hidden><div class="bk-grid" style="--c:4">
           <label class="f w2 bd-b">Gäste (Namen, mit Komma getrennt)<input id="bdG" placeholder="z. B. Max Gast, Erika Besuch" value="${esc(ed ? (ed.guests || []).map(g => g.name).join(', ') : '')}"></label>
@@ -377,7 +378,18 @@
       $('bdMoreW').textContent = [type === 'sperre' ? '' : GK.T('Gäste'), !ed && can('buchung_serien') ? GK.T('Wiederholen') : '', GK.T('Notiz')].filter(Boolean).join(', ');
 
     };
-    $('dialog').querySelectorAll('#bdT [data-t]').forEach(b => { b.onclick = () => { type = b.dataset.t; paint(); }; });
+    // Neu in der Verwaltung angelegt: keine Platzgebühr – das steht da, wenn in der App oder am Tablet eine anfiele. Serien (Wiederholen) haben keine Mitspieler
+    let pgN = 0;
+    const platzgeb = async () => {
+      const n = ++pgN, box = $('bdPg'), r = rs.find(x => x.id === +val('bdR')), serie = Boolean($('bdRf') && val('bdRf'));
+      if (ed || type !== 'buchung' || !can('buchung_buchen') || !+val('bdM') || !r || !r.department_id) { box.hidden = true; return; }
+      const g = await api('platzgebuehr', 'POST', { resource_id: r.id, member_id: +val('bdM'), partners: serie ? [] : partners, label_id: +val('bdL') || null }).catch(() => null);
+      if (n !== pgN || !box.isConnected) return;
+      box.hidden = !(g && g.cents);
+      if (g && g.cents) box.textContent = serie ? GK.T('Für Serien wird keine Platzgebühr berechnet. Einzeln gebucht wären es {0} je Termin.', [euro(g.cents)])
+        : GK.T('Hier wird keine Platzgebühr berechnet. In der App oder am Tablet wären es {0} ({1} × {2}). Von Hand geht das unter „Gebühren“.', [euro(g.cents), g.count, euro(g.each)]);
+    };
+    $('dialog').querySelectorAll('#bdT [data-t]').forEach(b => { b.onclick = () => { type = b.dataset.t; paint(); platzgeb(); }; });
     $('bdMore').onclick = () => { const open = $('bdMw').hidden; $('bdMw').hidden = !open; $('bdMore').setAttribute('aria-expanded', String(open)); };
     // Start verschoben: Ende rückt mit, die Dauer bleibt (Standard 1 Stunde)
     let dur = Math.max(15, tm(val('bdE')) - tm(val('bdS'))) || 60;
@@ -387,9 +399,10 @@
         if ($('bdRf')) $('bdRf').onchange = () => { $('bdRep').disabled = !val('bdRf'); if (val('bdRf') && !val('bdRep')) $('bdRep').value = addDays(val('bdD') || st.meta.today, 56); };
     const partners = ed ? (ed.partners || []).slice() : [];
     const chips = () => { $('bdPc').innerHTML = partners.map(id => `<label>${esc((m.people.find(p => p.id === id) || {}).name || '')} <button type="button" class="btn small ghost" data-rp="${id}" style="height:24px;padding:0 6px" aria-label="entfernen">×</button></label>`).join('');
-      $('bdPc').querySelectorAll('[data-rp]').forEach(b => { b.onclick = e => { e.preventDefault(); partners.splice(partners.indexOf(+b.dataset.rp), 1); chips(); }; }); };
-    $('bdP').onchange = () => { const v = +val('bdP'); if (v && !partners.includes(v)) partners.push(v); $('bdP').value = ''; chips(); };
-    paint(); chips();
+      $('bdPc').querySelectorAll('[data-rp]').forEach(b => { b.onclick = e => { e.preventDefault(); partners.splice(partners.indexOf(+b.dataset.rp), 1); chips(); platzgeb(); }; }); };
+    $('bdP').onchange = () => { const v = +val('bdP'); if (v && !partners.includes(v)) partners.push(v); $('bdP').value = ''; chips(); platzgeb(); };
+    paint(); chips(); platzgeb();
+    for (const id of ['bdR', 'bdM', 'bdL', 'bdRf']) if ($(id)) $(id).addEventListener('change', platzgeb);
     $('c').onclick = closeDialog;
     const send = async force => {
       const body = { type, resource_id: +val('bdR'), date: val('bdD'), start: val('bdS'), end: val('bdE'), title: val('bdTi'), note: val('bdN'), force, label_id: +val('bdL') || null,
@@ -1040,8 +1053,8 @@ Kontaktdaten löschen wir auf der Buchungsseite 30 Tage nach dem Termin, beim Ve
     el.innerHTML = `${can('buchung_einstellungen') ? '<div class="toolbar"><button class="btn primary" id="rsNew">+ Platz</button><button class="btn" id="rsNewA">+ Gerät</button></div>' : ''}
       <div class="card" style="padding:0 20px;overflow:auto">${list.length ? `<table class="tbl kompakt"><tr><th>Name</th><th class="k-weg">Buchbar</th><th class="k-weg">Raster</th><th class="k-weg">Gastgebühr</th><th class="r k-weg">kommende</th><th></th></tr>
         ${list.map((r, i) => `<tr class="${r.active ? '' : 'off'}"><td><b>${esc(r.name)}</b><span class="muted s" style="display:block">${r.kind === 'artikel' ? `Gerät${r.quantity > 1 ? ` · ${r.quantity} Stück` : ''}` : esc(r.area || 'Platz')}${r.department_id ? ` · Abteilung ${esc((st.meta.departments.find(x => x.id === r.department_id) || {}).name || '')}${r.outsiders === 'gesperrt' ? ' (nur Abteilung)' : ` (andere ${euro(r.outsider_fee_cents)})`}` : ''}${r.kind === 'platz' && r.partner_required ? ' · Mitspieler Pflicht' : ''}${r.kind === 'platz' && r.solo_label ? ` · allein: ${esc(r.solo_label)}` : ''}${r.kind === 'artikel' && r.as_partner ? ' · als Mitspieler buchbar' : ''}${r.kind === 'platz' && codeDoorNames(r).length ? ` · Platzcode: ${esc(codeDoorNames(r).join(', '))}` : ''}${r.active ? '' : ' · inaktiv'}</span></td>
-          <td class="k-weg">${esc(r.days === '1234567' ? 'täglich' : r.days.split('').map(d => WD[+d]).join(', '))} · ${r.open_from}–${r.open_to}</td><td class="k-weg">${dur(r.slot_min)} · max. ${dur(r.max_min)}</td>
-          <td class="k-weg">${r.guest_fee_cents == null ? `<span class="muted s">Standard (${euro(st.meta.settings.guest_fee_cents)})</span>` : euro(r.guest_fee_cents)}</td><td class="r k-weg">${r.future || '–'}</td>
+          <td class="k-weg nw">${esc(r.days === '1234567' ? 'täglich' : r.days.split('').map(d => WD[+d]).join(', '))} · ${r.open_from}–${r.open_to}</td><td class="k-weg nw">${dur(r.slot_min)} · max. ${dur(r.max_min)}</td>
+          <td class="k-weg nw">${r.guest_fee_cents == null ? `<span class="muted s">Standard (${euro(st.meta.settings.guest_fee_cents)})</span>` : euro(r.guest_fee_cents)}</td><td class="r k-weg">${r.future || '–'}</td>
           <td class="r" style="white-space:nowrap">${can('buchung_einstellungen') ? `<span class="bk-ord"><button class="btn small" data-mv="${i}:-1" ${i === 0 ? 'disabled' : ''} title="nach oben" aria-label="nach oben">↑</button><button class="btn small" data-mv="${i}:1" ${i === list.length - 1 ? 'disabled' : ''} title="nach unten" aria-label="nach unten">↓</button></span><button class="btn small" data-ed="${r.id}">Bearbeiten</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="empty">Noch nichts angelegt.</p>'}</div>
       ${list.length > 1 && can('buchung_einstellungen') ? '<p class="muted s" style="margin:10px 2px 0">Mit ↑ ↓ legst du die Reihenfolge fest – so stehen Plätze und Geräte im Belegungsplan, in der Mitglieder-App und am Tablet.</p>' : ''}`;
     const again = async () => { await loadMeta(); showResources(el).catch(fail); };

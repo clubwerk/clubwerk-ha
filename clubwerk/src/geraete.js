@@ -6,6 +6,7 @@
      wählen und dort Geräte zuordnen nur mit allen Rechten.
    Die Sicherheitswarnung an den Vorstand (doorAlert/zoneAlert) bleibt unverändert. */
 const ha = require('./ha');
+const pintext = require('./pintext');
 
 const full = user => Boolean(user && user.role === 'oberadmin');
 const fehler = (msg, extra) => Object.assign(new Error(msg), extra);
@@ -76,14 +77,16 @@ function tabletPin({ texte, pruefen, name, sperren }) {
     if (f.times.length >= max) { f.until = now + 30 * 60000; f.times = []; }
     if (map.size > 1000) map.delete(map.keys().next().value);
     map.set(key, f);
+    return f.until > now ? 0 : max - f.times.length;   // Restversuche, 0 = jetzt Pause
   };
   const tBlocked = (map, key) => { const f = map.get(key); return Boolean(f && f.until > Date.now()); };
   function tabletFail(ip, who, memberId) {
     const now = Date.now();
-    tFail(T_FAILS.ip, ip, 5);              // je Gerät: 5 in 15 Min. → 30 Min. Pause
-    tFail(T_FAILS.member, memberId, 3);    // je Mitglied am Tablet: 3 in 15 Min. → 30 Min. Pause (Handy bleibt unberührt)
+    const a = tFail(T_FAILS.ip, ip, 5);              // je Gerät: 5 in 15 Min. → 30 Min. Pause
+    const b = tFail(T_FAILS.member, memberId, 3);    // je Mitglied am Tablet: 3 in 15 Min. → 30 Min. Pause (Handy bleibt unberührt)
     T_FAILS.all = T_FAILS.all.filter(t => now - t < 24 * 3600000); T_FAILS.all.push(now);
     if (T_FAILS.all.length >= 10) { T_FAILS.all = []; sperren(who); }
+    return a && b ? pintext.falsch(Math.min(a, b)) : pintext.gesperrt(30);
   }
   /** PIN prüfen → Ergebnis von pruefen(id, pin) – oder null, dann ist die Antwort schon gesendet (gesperrt/falsch) */
   return async (req, res, id, pin) => {
@@ -92,8 +95,8 @@ function tabletPin({ texte, pruefen, name, sperren }) {
     if (tBlocked(T_FAILS.member, id)) { res.status(429).json({ error: texte.member }); return null; }
     const chk = await pruefen(id, pin);
     if (!chk.ok) {
-      if (chk.pin || chk.status === 401) tabletFail(ip, name(id), id);
-      res.status(chk.status).json({ error: chk.error, pin: chk.pin }); return null;
+      const text = chk.pin || chk.status === 401 ? tabletFail(ip, name(id), id) : chk.error;
+      res.status(chk.status).json({ error: text, pin: chk.pin }); return null;
     }
     return chk;
   };

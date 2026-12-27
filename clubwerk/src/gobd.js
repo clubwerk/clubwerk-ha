@@ -67,7 +67,7 @@ function verkaufPrefetch(rows) {
   pre = { tab: inIds('SELECT id, method, closed_at FROM guest_tabs WHERE id IN (?)', tabs), pay: inIds('SELECT id, method, at FROM event_payments WHERE id IN (?)', pays) };
 }
 function verkaufPaid(r) {
-  if (r.cancelled_at || !r.total_cents) return null;
+  if ((r.cancelled_at && !r.cash_back) || !r.total_cents) return null;
   if (r.tab_id) { const t = r.paid_cash ? (pre && pre.tab.has(r.tab_id) ? pre.tab.get(r.tab_id) : db.prepare('SELECT method, closed_at FROM guest_tabs WHERE id = ?').get(r.tab_id)) : null; return t ? { via: viaOf(t.method), date: t.closed_at } : null; }
   if (r.event_guest_id) { const p = r.payment_id ? (pre && pre.pay.has(r.payment_id) ? pre.pay.get(r.payment_id) : db.prepare('SELECT method, at FROM event_payments WHERE id = ?').get(r.payment_id)) : null; return p ? { via: viaOf(p.method), date: p.at } : null; }
   return r.kind === 'gast' || (r.kind === 'event' && r.paid_cash) ? { via: 'bar', date: r.created_at } : null;
@@ -75,7 +75,9 @@ function verkaufPaid(r) {
 const catOf = r => { if (r.article_category) return r.article_category; const a = db.prepare('SELECT category FROM articles WHERE id = ?').get(r.article_id); return (a && a.category) || 'Sonstiges'; };
 const CORE_TABLES = [
   { table: 'articles', date: null },
-  { table: 'bookings', date: 'created_at', prefetch: verkaufPrefetch, paid: r => { const p = verkaufPaid(r); return p ? [{ ...p, cents: r.total_cents, key: `verkauf.${catOf(r)}`, text: `${r.qty} × ${r.article_name || (db.prepare('SELECT name FROM articles WHERE id = ?').get(r.article_id) || {}).name || 'Artikel'}`, doc: `V-${r.id}` }] : []; } },
+  { table: 'bookings', date: 'created_at', prefetch: verkaufPrefetch, paid: r => { const p = verkaufPaid(r); if (!p) return [];
+    const x = { ...p, cents: r.total_cents, key: `verkauf.${catOf(r)}`, text: `${r.qty} × ${r.article_name || (db.prepare('SELECT name FROM articles WHERE id = ?').get(r.article_id) || {}).name || 'Artikel'}`, doc: `V-${r.id}` };
+    return r.cancelled_at ? [x, { ...x, cents: -x.cents, date: r.cancelled_at, text: `Rückzahlung: ${x.text}`, rueck: 1 }] : [x]; } },   // Barverkauf storniert: Verkaufstag bleibt, Geld geht am Tag des Stornos zurück
   { table: 'guest_tabs', date: 'created_at' },
   { table: 'events', date: 'date' },
   { table: 'event_guests', date: null },
@@ -146,6 +148,8 @@ function install() {
   db.transaction(() => {
     for (const t of list) if (!known.includes(t.table)) { seed(t); known.push(t.table); }
     setSetting('gobd_tables', JSON.stringify(known));
+    // ab hier bucht eine Änderung nur um, was sich wirklich geändert hat (rawPostings); ältere Einträge behalten ihre Buchungen – sie können schon exportiert sein
+    if (getSetting('gobd_rest_ab', '') === '') setSetting('gobd_rest_ab', String((lastRow() || { id: 0 }).id));
   })();
   for (const t of list) for (const s of triggerSql(t)) db.exec(s);
   installed = list.map(t => t.table);
@@ -308,12 +312,17 @@ const J = s => { try { return s ? JSON.parse(s) : null; } catch (e) { return nul
 /* name darf ein Getter sein (Regel paid): er wird erst gelesen, wenn ein Export den Namen braucht – Summen, EÜR und Kassenbuch fragen ihn nie ab */
 const norm = (list, at) => (Array.isArray(list) ? list : []).filter(p => p && Number.isFinite(p.cents) && p.cents).map(p => {
   const o = { cents: Math.round(p.cents), via: VIAS[p.via] ? p.via : 'ueberweisung', key: String(p.key || 'ohne'), text: String(p.text || '').slice(0, 120), doc: String(p.doc || '').slice(0, 36), date: day(p.date) || day(at),
-    ...(/^\d{1,4}$/.test(String(p.bu || '')) ? { bu: String(p.bu) } : {}) };
+    ...(/^\d{1,4}$/.test(String(p.bu || '')) ? { bu: String(p.bu) } : {}), ...(p.rueck ? { rueck: 1 } : {}) };   // rueck: Rückzahlung zu einem stornierten, schon bezahlten Posten
   Object.defineProperty(o, 'name', { enumerable: true, get: () => { const v = p.name; return v ? String(v).slice(0, 80) : ''; } });   // bei jedem Lesen frisch (Zwischenspeicher)
   return o;
 });
 const copy = (p, extra) => Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(p)), extra);   // Getter (name) bleiben Getter
 const money = l => JSON.stringify(l.map(p => [p.cents, p.via, p.key, p.date]));
+/** Was in beiden Listen gleich steht, bleibt gebucht: Kommt zum Eingang eine Rückzahlung dazu, wird nur sie gebucht – der Tag des Eingangs ändert sich nicht */
+function rest(a, b) {
+  const b2 = [...b], a2 = a.filter(p => { const i = b2.findIndex(x => money([x]) === money([p])); if (i < 0) return true; b2.splice(i, 1); return false; });
+  return [a2, b2];
+}
 const same = (a, b) => money(a) === money(b);   // nur Betrag, Zahlweg, Erlösart und Datum zählen – ein geänderter Text bucht nichts um
 /*
  * Zwischenspeicher (Härtung 29): Das Nachrechnen des Journals ist teuer (jede Zeile zweimal durch ihre Regel). Gemerkt wird das Ergebnis
@@ -340,6 +349,7 @@ function rawPostings(lower) {
     const lim = { a: db.prepare('SELECT MIN(id) m FROM gobd_journal').get().m, b: (lastRow() || {}).id };   // getrennt: MIN und MAX zusammen liest SQLite ganz
     // Blöcke über die Zeilennummer (Primärschlüssel): kein Index über tbl/at, keine Sortierung je Block – liest jede Zeile einmal
     const sel = db.prepare(`SELECT id, at, tbl, op, row_id, old, new FROM gobd_journal WHERE id > ? AND id <= ? AND +tbl IN (${rules.map(() => '?').join(',')}) AND (op = 'S' OR +at >= ?) ORDER BY id`);
+    const restAb = Number(getSetting('gobd_rest_ab', '')) || 0;
     const run = (t, row, at) => { try { return norm(row ? t.paid(row) : [], at); } catch (e) { return []; } };
     for (let lo = (lim.a || 1) - 1; lim.b != null && lo < lim.b; lo += 5000) {
       const rows = sel.all(lo, lo + 5000, ...rules.map(t => t.table), lower);
@@ -347,8 +357,9 @@ function rawPostings(lower) {
       const parsed = rows.map(j => ({ j, o: J(j.old), n: J(j.new) }));
       for (const t of rules) if (typeof t.prefetch === 'function') { try { t.prefetch(parsed.filter(x => x.j.tbl === t.table).flatMap(x => [x.o, x.n]).filter(Boolean)); } catch (e) { pre = null; } }   // ein Block: Nachschlagen in wenigen Abfragen statt je Zeile
       for (const { j, o, n } of parsed) {
-        const t = byT.get(j.tbl), a = run(t, o, j.at), b = run(t, n, j.at);
+        const t = byT.get(j.tbl); let a = run(t, o, j.at), b = run(t, n, j.at);
         if (same(a, b)) continue;
+        if (j.id > restAb) [a, b] = rest(a, b);
         const s = j.op === 'S';
         for (const p of a) raw.push({ p: copy(p, { cents: -p.cents, date: day(j.at), text: `Rücknahme: ${p.text}`.slice(0, 120), ref: `${j.tbl}:${j.row_id}`, jid: j.id }), at: j.at, s });
         for (const p of b) raw.push({ p: copy(p, { ref: `${j.tbl}:${j.row_id}`, jid: j.id }), at: j.at, s });
@@ -559,4 +570,4 @@ async function healthCheck() {
     fix: { label: 'Buchführung öffnen', page: 'einstellungen', sec: ['cw_setsec', 'buchfuehrung'] } };
 }
 
-module.exports = { install, ensure, middleware, appMiddleware, verify, resetChecked, anchorDaily, postings, summary, keys, keyForExt, cfg, datev, pruefer, retention, routes, healthCheck, viaOf, SPHERES, tables };
+module.exports = { stand: journalStamp, install, ensure, middleware, appMiddleware, verify, resetChecked, anchorDaily, postings, summary, keys, keyForExt, cfg, datev, pruefer, retention, routes, healthCheck, viaOf, SPHERES, tables };

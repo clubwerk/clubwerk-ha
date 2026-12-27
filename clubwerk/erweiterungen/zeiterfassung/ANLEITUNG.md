@@ -149,7 +149,7 @@ Gut zu wissen:
 
 - **Versehentlich eingestempelt?** Wer innerhalb einer Minute nochmal stempelt, nimmt das Einstempeln zurück („Zurückgenommen“). Es bleibt kein Eintrag.
 - **Ausstempeln vergessen?** Nach 12 Stunden gilt der Einsatz als vergessen. Die Kachel wird rot („vergessen“). Beim nächsten Stempeln startet ein neuer Einsatz, und das Tablet sagt, dass der Vorstand das Ende des letzten nachtragen soll. Ihr tragt es dann in der Verwaltung nach (siehe „Bearbeiten“).
-- **Falsche PIN:** Nach mehreren Fehlversuchen wird die Person kurz gesperrt (höchstens eine Stunde), bei vielen Fehlversuchen von einem Gerät auch das Gerät. Beides steht im Protokoll, bei Wiederholung bekommt die Verwaltung einen Sicherheitshinweis.
+- **Falsche PIN:** Das Tablet zeigt, wie viele Versuche noch bleiben; **⌫** nimmt die letzte Ziffer zurück. Nach mehreren Fehlversuchen wird die Person kurz gesperrt (höchstens eine Stunde), bei vielen Fehlversuchen von einem Gerät auch das Gerät. Beides steht im Protokoll, bei Wiederholung bekommt die Verwaltung einen Sicherheitshinweis.
 - Nach 12 Sekunden schließt sich die Erfolgsmeldung von selbst, ein offenes PIN-Fenster nach einer Minute.
 
 Eine Mitglieder-App-Seite gibt es für die Zeiterfassung nicht: Das Personal stempelt nur am Tablet.

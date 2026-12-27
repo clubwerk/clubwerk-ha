@@ -254,7 +254,7 @@
         const short = n => String(n).replace(/^platz\s+/i, '');
         const rasters = [...new Set(rs.map(r => r.slot_min))].sort((a, b) => a - b);
         const all = rs.map(r => ({ r, sl: slots(r, p, day, nowM, today) }));
-        const notes = rs.filter(r => r.department || r.note || !r.open_today).map(r => `<p class="vh-lead"><b>${esc(r.name)}</b>${!r.open_today ? ' · heute nicht buchbar' : ''}${r.department ? ` · Abteilung ${esc(r.department)}${r.outsiders === 'gesperrt' ? ' – nur für Abteilungsmitglieder' : r.outsider_fee_cents ? ` – andere Mitglieder ${euro(r.outsider_fee_cents)} Platzgebühr` : ''}` : ''}${r.note ? ` · ${esc(r.note)}` : ''}</p>`).join('');
+        const notes = rs.filter(r => r.department || r.note || !r.open_today).map(r => `<p class="vh-lead"><b>${esc(r.name)}</b>${!r.open_today ? ' · heute nicht buchbar' : ''}${r.department ? r.outsiders !== 'gesperrt' && r.outsider_fee_cents ? ` · ${esc(T('Abteilung {0} – andere Mitglieder {1} Platzgebühr', [r.department, euro(r.outsider_fee_cents)]))}` : ` · Abteilung ${esc(r.department)}${r.outsiders === 'gesperrt' ? ' – nur für Abteilungsmitglieder' : ''}` : ''}${r.note ? ` · ${esc(r.note)}` : ''}</p>`).join('');
         const lists = rasters.map(m => {
           const g = all.filter(x => x.r.slot_min === m);
           const starts = [...new Set(g.flatMap(x => x.sl.map(y => y.s)))].sort((a, b) => a - b);
@@ -484,7 +484,7 @@
           if ($q('bkmGm')) $q('bkmGm').textContent = lab && lab.free_rules ? 'ohne Gebühr' : r.guest_fee_cents ? `${euro(r.guest_fee_cents)} je Gast` : '';
         };
         let qn = 0;
-        const body = () => ({ id: ed ? ed.id : undefined, resource_id: r.id, date: day, start: hhmm(start()), minutes: +$q('bkmD').value, partners, guests, label_id: lab ? lab.id : null, title: lab && $q('bkmT') ? $q('bkmT').value.trim() : '', partner_device: device, solo, for_member: forMember || undefined, ms: pick && !forMember ? pick.id : undefined });
+        const body = () => ({ id: ed ? ed.id : undefined, resource_id: r.id, date: day, start: hhmm(start()), minutes: +$q('bkmD').value, partners, guests, label_id: lab ? lab.id : null, title: lab && $q('bkmT') ? $q('bkmT').value.trim() : '', partner_device: device, solo, series: $q('bkmRf') && $q('bkmRf').value ? true : undefined, for_member: forMember || undefined, ms: pick && !forMember ? pick.id : undefined });
         /** Mitspieler-Pflicht: „Buchen“ erst aktiv, wenn Mitglied, Gast, Gerät oder „allein“ gewählt ist */
         const chosen = () => partners.length || guests.length || device || solo || (lab && lab.free_rules);
         const paintPick = () => {
@@ -502,7 +502,7 @@
             const q = await ctx.api('quote', 'POST', body());
             if (n !== qn) return;
             $q('bkmE').textContent = '';
-            $q('bkmSum').innerHTML = q.fee_cents ? `${q.lines.map(l => esc(l.text)).join('<br>')}<br><b>Zusammen ${euro(q.fee_cents)}</b> – wird mit deinem nächsten Beitragseinzug abgerechnet.` : lab && lab.free_rules ? `${esc(lab.name)} – Vereinstermin, kostenlos.` : 'Kostenlos.';
+            $q('bkmSum').innerHTML = q.serie_platzgebuehr_cents ? T('Für Serien wird keine Platzgebühr berechnet. Einzeln gebucht wären es {0} je Termin.', [euro(q.serie_platzgebuehr_cents)]) : q.fee_cents ? `${q.lines.map(l => esc(l.text)).join('<br>')}<br><b>Zusammen ${euro(q.fee_cents)}</b> – wird mit deinem nächsten Beitragseinzug abgerechnet.` : lab && lab.free_rules ? `${esc(lab.name)} – Vereinstermin, kostenlos.` : 'Kostenlos.';
           } catch (e) {
             if (n !== qn) return;
             // 400 = Regelverstoß (zu lange, Kontingent, Mitspieler belegt …): als Hinweis zeigen; andere Fehler nur Vorschau
@@ -537,7 +537,7 @@
         $q('bkmD').onchange = sum;
         $q('bkmNo').onclick = close;
         const repeat = () => { const v = $q('bkmRf') ? $q('bkmRf').value : ''; if (!v) return null; const [k, n] = v.split(':'); return k === 'monthly-day' ? { freq: 'monthly', monthly: 'day', interval: +n } : k === 'monthly-nth' ? { freq: 'monthly', monthly: 'nth', interval: +n } : { freq: k, interval: +n }; };
-        if ($q('bkmRf')) $q('bkmRf').onchange = () => { const on = Boolean($q('bkmRf').value); $q('bkmUW').hidden = !on; $q('bkmRg').classList.toggle('one', !on); if (on && !$q('bkmU').value) $q('bkmU').value = addDays(day, 56); $q('bkmOk').textContent = on ? 'Serie anlegen' : 'Buchen'; };
+        if ($q('bkmRf')) $q('bkmRf').onchange = () => { const on = Boolean($q('bkmRf').value); $q('bkmUW').hidden = !on; $q('bkmRg').classList.toggle('one', !on); if (on && !$q('bkmU').value) $q('bkmU').value = addDays(day, 56); $q('bkmOk').textContent = on ? 'Serie anlegen' : 'Buchen'; sum(); };
         if ($q('bkmFw')) {
           const paintFor = () => {
             $q('bkmFc').innerHTML = forMember ? `<span>${esc(personName(forMember))}<button data-rf="1" aria-label="entfernen">×</button></span>` : '';
@@ -596,6 +596,9 @@
       const msWhen = q => `${wd(q.date)} ${deD(q.date).slice(0, 6)} · ${q.start}–${q.end} Uhr`;
       const msPlace = q => (q.place ? T('{0} gebucht', [q.place]) : T('noch kein Platz'));
       const msTags = q => [q.fits ? '<span class="vh-chip g">Passt zu dir</span>' : '', q.level ? `<span class="vh-chip">${esc(q.level)}</span>` : '', q.lk ? `<span class="vh-chip">${esc(q.lk)}</span>` : ''].join('');
+      /** Platzgebühr an einem Gesuch: am eigenen der Betrag je Person, bei anderen, was die eigene Zusage kostet */
+      const msGeb = (q, mode) => (mode === 'own' ? T('Wer nicht zur Abteilung {0} gehört, kostet dich je Person {1} Platzgebühr.', [q.platzgebuehr.dept, euro(q.platzgebuehr.cents)])
+        : T('Deine Zusage kostet {0} {1} Platzgebühr, weil du nicht zur Abteilung {2} gehörst.', [q.by.name, euro(q.platzgebuehr.cents), q.platzgebuehr.dept]));
       function msCard(q, mode) {
         const head = mode === 'own' ? `<strong>${esc(q.kind)}</strong><span class="k">${T('{0} von {1} gefunden', [q.found, q.need])}</span>` : `<strong translate="no">${esc(q.by.name)}</strong><span class="k">${esc(q.kind)}</span>`;
         const who = mode === 'own' && q.players.length ? `<div class="vh-rows" aria-live="polite">${q.players.map(p => `<div>${av(p)}<span class="vh-tx"><strong translate="no">${esc(p.name)}</strong>${p.at ? `<small>${T('zugesagt am {0}, {1}', [deD(p.at.slice(0, 10)).slice(0, 6), p.at.slice(11, 16)])}</small>` : ''}</span><button type="button" class="vh-btn sm sec" data-msrm="${q.id}" data-mid="${p.id}" aria-label="${esc(T('{0} entfernen', [p.name]))}">Entfernen</button></div>`).join('')}</div>`
@@ -608,7 +611,7 @@
         const left = mode === 'own' ? null : q.need - q.found;
         return `<div class="vh-card bkm-ms${mode === 'own' ? ' mine' : ''}" data-ms="${q.id}">${av(q.by)}<div><div class="bkm-msh">${head}</div>
           <p class="w">${esc(msWhen(q))} · ${esc(msPlace(q))}</p>${left != null && mode === 'open' ? `<p class="n">${left === 1 ? T('Noch 1 Person gesucht') : T('Noch {0} Personen gesucht', [left])}</p>` : ''}
-          ${q.note ? `<p class="n" translate="no">${esc(q.note)}</p>` : ''}<div class="bkm-tags">${msTags(q)}</div>${mode === 'own' ? '' : who}</div>${mode === 'own' ? who : ''}${acts}</div>`;
+          ${q.platzgebuehr && mode !== 'joined' ? `<p class="n bkm-geb">${esc(msGeb(q, mode))}</p>` : ''}${q.note ? `<p class="n" translate="no">${esc(q.note)}</p>` : ''}<div class="bkm-tags">${msTags(q)}</div>${mode === 'own' ? '' : who}</div>${mode === 'own' ? who : ''}${acts}</div>`;
       }
       function msDraw() {
         const box = $id('bkmMs'); if (!box || !msData) return;
@@ -630,7 +633,7 @@
         const act = async (b, path, body, okMsg) => { b.disabled = true; try { await ctx.api(path, 'POST', body || {}); if (okMsg) ctx.toast(okMsg); } catch (e) { ctx.toast(e.message, true); } await msLoad(); };
         if ($id('bkmMsNew')) $id('bkmMsNew').onclick = () => msSheet(null);
         if ($id('bkmMsMore')) $id('bkmMsMore').onclick = async () => { const b = $id('bkmMsMore'); b.disabled = true; try { const n = await ctx.api('ms?seite=' + (Math.round(m.open.length / 50) || 1)); msData = { ...m, open: [...m.open, ...n.open], more: n.more }; msDraw(); } catch (e) { ctx.toast(e.message, true); b.disabled = false; } };
-        on('[data-msjoin]', b => act(b, `ms/${b.dataset.msjoin}/join`, {}, 'Zugesagt – du bist dabei.'));
+        on('[data-msjoin]', b => { const q = m.open.find(y => y.id === +b.dataset.msjoin), g = q && q.platzgebuehr; if (g && !confirm(`${msGeb(q)}\n\n${T('Trotzdem zusagen?')}`)) return; act(b, `ms/${b.dataset.msjoin}/join`, g ? { platzgebuehr_cents: g.cents } : {}, 'Zugesagt – du bist dabei.'); });
         on('[data-msleave]', b => { if (confirm('Zusage zurückziehen?')) act(b, `ms/${b.dataset.msleave}/leave`, {}, 'Zusage zurückgezogen.'); });
         on('[data-mswd]', b => { if (confirm('Gesuch zurückziehen? Eine gebuchte Buchung bleibt bestehen.')) act(b, `ms/${b.dataset.mswd}/withdraw`, {}, 'Gesuch zurückgezogen.'); });
         on('[data-msrm]', b => { if (confirm('Zusage entfernen?')) act(b, `ms/${b.dataset.msrm}/remove`, { member_id: +b.dataset.mid }, 'Entfernt.'); });
@@ -647,7 +650,7 @@
         const sh = sheet();
         sh.innerHTML = `<div class="vh-box"><h2 translate="no">${esc(q.by.name)}</h2><p>${esc(q.kind)} · ${esc(msWhen(q))}<br>${esc(msPlace(q))} · ${T('{0} von {1} gefunden', [q.found, q.need])}</p>
           ${q.note ? `<p translate="no">${esc(q.note)}</p>` : ''}${q.players.length ? `<p>${T('Dabei: {0}', [q.players.map(p => esc(p.name)).join(' · ')])}</p>` : ''}
-          <p class="vh-lead">Die Zusage ist verbindlich – wer zuerst kommt, ist dabei.${q.place ? ' Du wirst direkt als Mitspieler in die Buchung eingetragen.' : ''}</p>
+          <p class="vh-lead">Die Zusage ist verbindlich – wer zuerst kommt, ist dabei.${q.place ? ' Du wirst direkt als Mitspieler in die Buchung eingetragen.' : ''}</p>${q.platzgebuehr ? `<p class="vh-lead"><b>${esc(msGeb(q))}</b></p>` : ''}
           <div class="vh-row"><button class="no" id="bkmMiNo">Schließen</button><button class="no" id="bkmMiRep">Melden</button></div></div>`;
         sh.classList.add('show');
         sh.querySelector('#bkmMiNo').onclick = close;
@@ -658,7 +661,7 @@
         const m = msData, sh = sheet(), locked = Boolean(ed && ed.found);
         let kind = ed ? ed.kind : m.kinds[0].name, need = ed ? ed.need : 0;
         const times = []; for (let t = 7 * 60; t <= 23 * 60; t += 30) times.push(hhmm(t));
-        const bks = m.bookings.concat(ed && ed.booking_id && !m.bookings.some(b => b.id === ed.booking_id) ? [{ id: ed.booking_id, date: ed.date, start: ed.start, end: ed.end, place: ed.place }] : []);
+        const bks = m.bookings.concat(ed && ed.booking_id && !m.bookings.some(b => b.id === ed.booking_id) ? [{ id: ed.booking_id, date: ed.date, start: ed.start, end: ed.end, place: ed.place, platzgebuehr: ed.platzgebuehr }] : []);
         const sel = (id, v) => `<select class="vh-select" id="${id}">${times.map(t => `<option ${t === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
         const kOf = () => m.kinds.find(k => k.name === kind) || m.kinds[0];
         const d0 = ed ? ed.date : addDays(m.today, 1);
@@ -669,6 +672,7 @@
           <label class="l">Spielform</label><div class="vh-seg" id="bkmMk" role="group" aria-label="Spielform">${m.kinds.map(k => `<button type="button" data-k="${esc(k.name)}" class="${k.name === kind ? 'on' : ''}" aria-pressed="${k.name === kind}"${locked ? ' disabled' : ''}>${esc(k.name)}</button>`).join('')}</div>
           <div id="bkmMn"></div>
           <label class="l" for="bkmMb">Platz</label><select class="vh-select" id="bkmMb"${locked ? ' disabled' : ''}><option value="">noch kein Platz</option>${bks.map(b => `<option value="${b.id}" ${ed && ed.booking_id === b.id ? 'selected' : ''}>${esc(b.place)} – ${esc(wd(b.date))} ${deD(b.date).slice(0, 6)} ${b.start}–${b.end} Uhr (${T('schon gebucht')})</option>`).join('')}</select>
+          <p class="bkm-req" id="bkmMg" hidden></p>
           <div id="bkmMt"><label class="l" for="bkmMd">Tag</label><input class="vh-input" type="date" id="bkmMd" min="${m.today}" value="${d0}"${locked ? ' disabled' : ''}>
             <div class="bkm-two"><div><label class="l" for="bkmMs1">Von</label>${sel('bkmMs1', ed ? ed.start : '18:00')}</div><div><label class="l" for="bkmMs2">Bis</label>${sel('bkmMs2', ed ? ed.end : '20:00')}</div></div></div>
           <div class="bkm-two"><div><label class="l" for="bkmMl">Spielstärke <span>(optional)</span></label><select class="vh-select" id="bkmMl"><option value="">egal</option>${m.levels.map(l => `<option ${lvl === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
@@ -683,7 +687,8 @@
           $q('bkmMn').innerHTML = k.max > k.min ? `<label class="l">Wie viele Mitspieler?</label><div class="vh-seg" id="bkmMc" role="group" aria-label="Wie viele Mitspieler?">${Array.from({ length: k.max - k.min + 1 }, (_, i) => k.min + i).map(n => `<button type="button" data-n="${n}" class="${n === need ? 'on' : ''}" aria-pressed="${n === need}"${locked ? ' disabled' : ''}>${n}</button>`).join('')}</div>` : '';
           $q('bkmMn').querySelectorAll('[data-n]').forEach(b => { b.onclick = () => { need = +b.dataset.n; paintNeed(); }; }); };
         $q('bkmMk').querySelectorAll('[data-k]').forEach(b => { b.onclick = () => { kind = b.dataset.k; $q('bkmMk').querySelectorAll('[data-k]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); paintNeed(); }; });
-        const paintPlace = () => { $q('bkmMt').hidden = Boolean($q('bkmMb').value); };
+        const paintPlace = () => { $q('bkmMt').hidden = Boolean($q('bkmMb').value);
+          const b = bks.find(y => y.id === +$q('bkmMb').value), g = b && b.platzgebuehr; $q('bkmMg').hidden = !g; $q('bkmMg').textContent = g ? msGeb(b, 'own') : ''; };
         $q('bkmMb').onchange = paintPlace; paintNeed(); paintPlace();
         $q('bkmMNo').onclick = close;
         $q('bkmMOk').onclick = async () => {

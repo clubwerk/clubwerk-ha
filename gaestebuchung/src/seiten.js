@@ -114,5 +114,5 @@ export function bestaetigung(bk, { token, stornoMoeglich, frist, meldung, stunde
 }
 
 export function fehlerSeite(text, neu = false) {
-  return `<section class="karte"><p>${esc(text)}</p>${neu ? '<p><a class="knopf" href="/">Neue Zeit wählen</a></p>' : ''}</section>`;
+  return `<section class="karte"><p>${esc(text)}</p><p><a class="knopf" href="/">${neu ? 'Neue Zeit wählen' : 'Freie Zeiten ansehen'}</a></p></section>`;
 }

@@ -207,15 +207,16 @@ function limiter({ per = 5, baseMs = 5 * 60000, maxMs = 24 * 3600000, size = 200
     fail(key) {
       const now = Date.now(); const f = m.get(key) || { n: 0, strikes: 0, until: 0 };
       f.n++; let locked = false;
+      const rest = Math.max(0, per - f.n);   // Versuche bis zur nächsten Sperre
       if (f.n >= per) { f.until = now + Math.min(baseMs * 2 ** f.strikes, maxMs); f.strikes++; f.n = 0; locked = true; }
       if (!m.has(key) && m.size >= size) {
         // laufende Sperren nie verdrängen – sonst hebt eine Flut erfundener Schlüssel jede Sperre auf
         let drop = null; for (const [k, v] of m) if (!(v.until > now)) { drop = k; break; }
-        if (drop === null) return { locked: false, strikes: 0, minutes: 0 };   // voll mit Sperren: diesen Schlüssel nicht mitzählen
+        if (drop === null) return { locked: false, strikes: 0, minutes: 0, rest };   // voll mit Sperren: diesen Schlüssel nicht mitzählen
         m.delete(drop);
       }
       m.set(key, f);
-      return { locked, strikes: f.strikes, minutes: locked ? Math.ceil((f.until - now) / 60000) : 0 };
+      return { locked, strikes: f.strikes, minutes: locked ? Math.ceil((f.until - now) / 60000) : 0, rest };
     },
     ok(key) { m.delete(key); },
     /** Erfolg, aber die Sperrstufe bleibt: Fehlversuche fangen von vorn an, die nächste Sperre dauert trotzdem länger

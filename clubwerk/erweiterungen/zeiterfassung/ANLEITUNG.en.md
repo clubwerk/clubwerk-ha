@@ -149,7 +149,7 @@ Good to know:
 
 - **Clocked in by mistake?** Anyone who taps again within one minute reverses the clock-in (“Reversed”). No entry is kept.
 - **Forgot to clock out?** After 12 hours the shift counts as forgotten. The tile turns red (“forgotten”). The next time the person clocks in, a new shift starts, and the tablet says the board should add the end of the last one. You then add it in the admin area (see “Edit”).
-- **Wrong PIN:** after several failed attempts the person is locked out briefly (one hour at most); after many failed attempts from one device, the device is locked as well. Both appear in the log, and if it repeats, the admin area shows a security notice.
+- **Wrong PIN:** the tablet shows how many attempts are left; **⌫** removes the last digit. After several failed attempts the person is locked out briefly (one hour at most); after many failed attempts from one device, the device is locked as well. Both appear in the log, and if it repeats, the admin area shows a security notice.
 - The success message closes by itself after 12 seconds, an open PIN window after one minute.
 
 There is no member app page for time tracking: staff clock in only at the tablet.

@@ -176,7 +176,7 @@ Schalten geht nur im WLAN des Vereinsheims, nie über das Internet, auch nicht m
 
 ![Die Seite „Licht“ am Tablet.](bild: tablet=Licht; hoehe=560)
 
-**Am Tablet** gibt es den Reiter „Licht“, wenn ihr ihn unter Einstellungen › Tablet eingeschaltet habt. Nach dem Antippen wählt man die Dauer, gibt die ersten Buchstaben seines Namens ein und tippt die App-PIN. Es erscheinen nur freigeschaltete Mitglieder mit gekoppeltem Handy. Die Fehlversuchs-Bremse ist dieselbe wie bei den Türen: nach 10 falschen PINs in 24 Stunden schaltet sich das Tablet für das Licht ab, und der Vorstand bekommt eine Warnung.
+**Am Tablet** gibt es den Reiter „Licht“, wenn ihr ihn unter Einstellungen › Tablet eingeschaltet habt. Nach dem Antippen wählt man die Dauer, gibt die ersten Buchstaben seines Namens ein, wählt sich aus und tippt im nächsten Fenster die App-PIN. Es erscheinen nur freigeschaltete Mitglieder mit gekoppeltem Handy. Die Fehlversuchs-Bremse ist dieselbe wie bei den Türen: nach 10 falschen PINs in 24 Stunden schaltet sich das Tablet für das Licht ab, und der Vorstand bekommt eine Warnung.
 
 ## Rechte {#rechte}
 

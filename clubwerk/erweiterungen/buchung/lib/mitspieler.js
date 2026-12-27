@@ -8,7 +8,7 @@
    Zeit, Spielstärke und Hinweis – und nur für Mitglieder mit dem App-Bereich „Plätze“ (Prüfung im Kern, /api/m/buchung).
    Push nur über die zentral angemeldeten Anlässe „mitspieler_zusage“ und „mitspieler_voll“.
    ===================================================================================================== */
-const { today, nowTs, isDate, deD } = require('../../../src/util');
+const { today, nowTs, isDate, deD, euro } = require('../../../src/util');
 
 const OPEN = ['offen', 'voll'];   // laufende Gesuche (alle anderen Zustände sind beendet)
 const STATUS_TXT = { offen: 'offen', voll: 'voll', erledigt: 'erledigt', zurueckgezogen: 'zurückgezogen', abgelaufen: 'abgelaufen', ausgeblendet: 'ausgeblendet' };
@@ -121,12 +121,19 @@ function activate(ctx, x) {
     if (blocked(mid)) return 'Du bist für die Mitspielersuche gesperrt. Bei Fragen bitte an den Vorstand wenden.';
     return x.notAllowed(mid);
   }
+  /** Platzgebühr, die eine Zusage den Ersteller kostet, wenn die Person nicht zur Abteilung des Platzes gehört → { cents, dept } oder null */
+  const gebuehr = b => (b ? x.platzgebuehrJe(x.resource(b.resource_id), b.member_id, b.label_id) : null);
+  /** … und für genau diese Person (nur ihr selbst gezeigt) */
+  async function gebuehrFuer(b, mid) {
+    const g = gebuehr(b);
+    return g && (await x.nichtInAbteilung(x.resource(b.resource_id), [mid])).length ? g : null;
+  }
   /** eigene kommende Platzbuchungen, an die ein Gesuch gehängt werden kann (selbst gebucht, ohne laufendes Gesuch) */
   function ownBookings(mid) {
     const d = today(), n = minNow();
     return db.prepare(`SELECT b.*, r.name AS rname FROM bk_booking b JOIN bk_resource r ON r.id = b.resource_id WHERE b.status = 'aktiv' AND b.type = 'buchung' AND r.kind = 'platz' AND b.member_id = ?
       AND b.date >= ? AND (b.date > ? OR b.start > ?) AND b.id NOT IN (SELECT booking_id FROM bk_ms_request WHERE booking_id IS NOT NULL AND status IN ('offen','voll')) ORDER BY b.date, b.start LIMIT 20`).all(mid, d, d, n)
-      .filter(b => !x.isTu(b)).map(b => ({ id: b.id, date: b.date, start: b.start, end: b.end, place: b.rname, partners: J(b.partners, []).length }));
+      .filter(b => !x.isTu(b)).map(b => ({ id: b.id, date: b.date, start: b.start, end: b.end, place: b.rname, partners: J(b.partners, []).length, platzgebuehr: gebuehr(b) }));
   }
 
   /* ---------- Zusage mit Platz: Mitspieler über die normale Buchungsänderung des Erstellers eintragen bzw. austragen ---------- */
@@ -175,8 +182,11 @@ function activate(ctx, x) {
     const list = others.slice(0, 50).map(v).filter(q => !q.joined);
     list.sort((a, b) => (b.fits - a.fits) || (a.date + a.start).localeCompare(b.date + b.start));
     const why = await mayUse(me);
+    // Platzgebühr: am eigenen Gesuch der Betrag je fremder Person, bei anderen nur, was die eigene Zusage kostet – nie, wer sonst fremd ist
+    const mitGebuehr = async (q, own) => { const b = lk.bmap.get(q.booking_id); const g = !b ? null : own ? gebuehr(b) : await gebuehrFuer(b, me); return g ? { ...q, platzgebuehr: g } : q; };
+    const meine = await Promise.all(mine.map(q => mitGebuehr(v(q), true))), offene = await Promise.all(list.map(q => mitGebuehr(q, false)));
     res.json({ on: true, blocked: why, kinds: c.kinds, levels: c.levels, max_open: c.max_open, profile: pr ? { open: Boolean(pr.open), level: pr.level, lk: pr.lk } : { open: false, level: null, lk: null },
-      mine: mine.map(v), open: list, more: others.length > 50, joined: joinedIds.map(v).filter(q => q.joined && !q.own), bookings: ownBookings(me), today: today(), now: minNow(), max_partners: x.cfg().max_partners });
+      mine: meine, open: offene, more: others.length > 50, joined: joinedIds.map(v).filter(q => q.joined && !q.own), bookings: ownBookings(me), today: today(), now: minNow(), max_partners: x.cfg().max_partners });
   }));
   /** Gesuch anlegen oder ändern (eigenes). Mit Zusagen lassen sich nur Spielstärke und Hinweis ändern. */
   M.post('/ms', x.rateLimit('bkmsw', 60, 60000), perMember, ar(async (req, res) => {
@@ -253,6 +263,8 @@ function activate(ctx, x) {
         const b = activeBooking(q);
         if (b) {
           const pc = preCheck(me, b); if (pc) throw new Error(pc);
+          const g = await gebuehrFuer(b, me);   // kostet den Ersteller Geld: nur mit dem Betrag, den die zusagende Person gesehen hat
+          if (g && int((req.body || {}).platzgebuehr_cents) !== g.cents) throw Object.assign(new Error(`Deine Zusage kostet ${x.nameOf(q.member_id)} ${euro(g.cents)} Platzgebühr, weil du nicht zur Abteilung ${g.dept} gehörst. Bitte die Liste neu laden und die Zusage bestätigen.`), { cents: g.cents });
           await setPartners(q, b, [...new Set([...J(b.partners, []), me])]);   // alle Buchungsregeln (Kontingent, Überschneidung, Höchstzahl), Mail „Als Mitspieler eingetragen“
         }
         db.prepare("INSERT INTO bk_ms_reply(request_id, member_id, status, created_at) VALUES (?,?,'zugesagt',?) ON CONFLICT(request_id, member_id) DO UPDATE SET status = 'zugesagt', created_at = excluded.created_at").run(q.id, me, nowTs());
@@ -262,7 +274,7 @@ function activate(ctx, x) {
       if (st === 'offen') push([q.member_id], 'mitspieler_zusage', `${nm} spielt mit`, `${q.kind} ${when(q)} – noch ${q.need - n} gesucht.`, q.id);
       else push([q.member_id], 'mitspieler_voll', 'Dein Gesuch ist voll', st === 'erledigt' ? `${q.kind} ${when(q)} – alle sind in deiner Buchung eingetragen.` : `${q.kind} ${when(q)} – jetzt einen Platz buchen.`, q.id);
       res.json({ ok: true, status: st, found: n, need: q.need });
-    } catch (e) { bad(res, e.message); }
+    } catch (e) { if (e.cents) return res.status(409).json({ error: e.message, platzgebuehr_cents: e.cents }); bad(res, e.message); }
   }));
   /** eigene Zusage zurückziehen (mit Platz: aus der Buchung austragen) */
   M.post('/ms/:id/leave', perMember, ar(async (req, res) => {

@@ -82,7 +82,7 @@ Mit „Rechnung erstellen“ ist die Rechnung angelegt und nummeriert. Die Numme
 - **Erinnerung senden:** nur bei überfälligen, offenen Rechnungen. Es geht eine freundliche Zahlungserinnerung mit neuem PDF raus. Jede weitere trägt die Zählung („2. Zahlungserinnerung“), und die Liste merkt sich, wie oft erinnert wurde.
 - **Als bezahlt buchen:** öffnet das Fenster „Zahlung buchen“ (siehe unten). Bei Mitgliedsrechnungen mit offenem Posten fehlt der Knopf.
 - **Wieder offen:** macht eine als bezahlt gebuchte Firmenrechnung wieder offen, z. B. nach einem Tippfehler.
-- **Rechnung stornieren:** unten links, nach kurzer Begründung (mindestens drei Zeichen). Die Nummer bleibt vergeben, die Rechnung zählt nicht mehr als offen und trägt auf dem PDF den Hinweis „storniert“. Eine Rechnung, die per Kontoauszug als bezahlt gilt, lässt sich erst stornieren, nachdem dort die Zuordnung aufgehoben ist.
+- **Rechnung stornieren:** unten links, nach kurzer Begründung (mindestens drei Zeichen). Die Nummer bleibt vergeben, die Rechnung zählt nicht mehr als offen und trägt auf dem PDF den Hinweis „storniert“. Ist sie **schon bezahlt**, wählt ihr, was mit dem Geld passiert: heute bar zurückgezahlt, heute zurücküberwiesen oder noch nicht zurückgezahlt (wird mit einer späteren Rechnung verrechnet). Das Fenster nennt den Betrag und die Folge für die Kasse. Der Zahlungseingang bleibt mit seinem Datum stehen, die Rückzahlung ist eine eigene Buchung von heute. Reicht der Bestand der Kasse für eine Bar-Rückzahlung nicht, sagt Clubwerk das. Wurde eine Zahlung im Kontoauszug nur der falschen Rechnung zugeordnet, hebt ihr stattdessen dort die Zuordnung auf – nach dem Stornieren geht das nicht mehr.
 
 #### Zahlung buchen
 
@@ -293,7 +293,7 @@ Zahlungen ordnet ihr den Rechnungen über den **Kontoauszug** zu. Mit der Mitgli
 
 - Eine Zahlung ordnet Clubwerk einer Rechnung zu, wenn im Verwendungszweck die **Rechnungsnummer** steht. Stimmt auch der Betrag, gilt die Zuordnung als sicher. Ist mehr eingegangen, ist sie wahrscheinlich, und der Rest bleibt ohne Zuordnung.
 - Reicht der Betrag nicht, gibt es keine automatische Zuordnung. Teilzahlungen bucht ihr von Hand in der Rechnung.
-- Eine so bezahlte Rechnung trägt den Zahlungsweg „Kontoauszug“. Wollt ihr sie wieder öffnen oder stornieren, hebt ihr zuerst die Zuordnung im Kontoauszug auf.
+- Eine so bezahlte Rechnung trägt den Zahlungsweg „Kontoauszug“. Wollt ihr sie wieder öffnen, hebt ihr die Zuordnung im Kontoauszug auf.
 - Zum Zuordnen braucht ihr das Recht „Kontoauszug“ und zusätzlich „Buchhaltung“.
 - **Abbuchungen:** Mit der Buchhaltung behält der Kontoauszug auch Abbuchungen. Passt eine zu einer Ausgabe vom Bankkonto (gleicher Betrag, bis 14 Tage Abstand, Empfänger im Namen), schlägt Clubwerk sie vor. Andere Abbuchungen erscheinen unter Ausgaben › Zu erfassen.
 

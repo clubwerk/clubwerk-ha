@@ -532,7 +532,7 @@ The fee run creates the fees as **open items**: for all members, pro rata from j
 - **Also debit open sales accounts:** includes the members' open sales accounts (only with the Sales module).
 - **Include unworked work hours in billing:** only with the “Duties & dates” module.
 
-**Preview** shows what would be created: for each payer the positions with type, due date and amount, total and warnings (e.g. missing details). A note names free periods in the joining year together with the day the fee starts; with a reference date in the next fee year you already see these fees in the preview. With the tick boxes you take single positions out. Members with an invalid payment chain (loop) are skipped by the run; the warning names them until they are repaired. **Bill fees** creates the items. After that “Continue to collection” leads to the direct debits; whoever pays by invoice or cash gets their invoice under “Invoices & reminders”.
+**Preview** shows what would be created: for each payer the positions with type, due date and amount, total and warnings (e.g. missing details). A note names free periods in the joining year together with the day the fee starts; with a reference date in the next fee year you already see these fees in the preview. With the tick boxes you take single positions out. Members with an invalid payment chain (loop) are skipped by the run; the warning names them until they are repaired. If reported hours are still waiting for confirmation, a note above the list says so as soon as the run bills work hours: until then these hours count as not worked. **Confirm hours** takes you straight there; you can still bill. **Bill fees** creates the items. After that “Continue to collection” leads to the direct debits; whoever pays by invoice or cash gets their invoice under “Invoices & reminders”.
 
 #### Previous runs
 
@@ -570,13 +570,17 @@ A collection combines the due items of each payer into **one direct debit**. Clu
 
 ![The list of collections.](bild: seite=mv-einzug; ziel=#fBody > div:nth-child(3))
 
-The list shows date, status (created, booked, discarded), number of direct debits, total and whether the pre-notification has gone out. **Details** opens the collection:
+The list shows date, status (created, booked, discarded), number of direct debits, total and whether the pre-notification has gone out. **Details** opens the collection with its three steps:
 
-- **Download SEPA file:** you upload the file (pain.008.001.08) in online banking under “Bulk direct debit / upload SEPA file”.
-- **Pre-notification by email:** sends each payer amount, date, mandate reference and creditor ID. **Preview pre-notification** shows the email for each payer to page through. Anyone without an email gets a printable PDF via **Letters for members without email**.
+![A collection with the steps pre-notification, SEPA file and payment received.](bild: seite=mv-einzug; klick=[data-kopen="2"]; ziel=.mv-schritte)
+
+Each step shows whether it is open or done and since when. The button that comes next is highlighted.
+
+- **1. Pre-notification:** **Send by email** sends each payer amount, date, mandate reference and creditor ID; **Preview** lets you page through the emails first. For payers without an email there are **letters** as a PDF to print. If you have informed people another way, you can skip this step; Clubwerk only points it out.
+- **2. SEPA file:** **Get SEPA file** downloads the file (pain.008.001.08), which you upload in online banking under “Bulk direct debit / upload SEPA file”. Afterwards the step shows when it was fetched. You can fetch it again at any time – but submit it to the bank only once.
 - **Returned debit:** you record it per payer with a reason, a fee to pass on and, if you like, blocking the mandate right away. The items become open again, the fee is added as an item. After two returned debits the payer is no longer collected from; they then pay by bank transfer and get reminders.
-- **Payment received:** books all direct debits without a returned debit as paid. Only do this when nothing more comes back (usually after 1–2 weeks). Clubwerk reminds you on the overview.
-- **Discard:** only if the file was **not** submitted to the bank. The items become open again, and if you want the run is undone too.
+- **3. Payment received:** after asking you, books all direct debits without a returned debit as paid. The step is locked until the collection day, because no money can have arrived before then. It is best to book only when nothing more comes back (usually after 1–2 weeks). Clubwerk reminds you on the overview.
+- **Discard collection …** (at the very bottom, separate from the steps): only if the file was **not** submitted to the bank. The items become open again, and if you want the run is undone too.
 
 Below that are the payers of the collection (name, email, items, amount) with the **Returned debit** button:
 
@@ -598,7 +602,7 @@ All claims and credits of the members with their status. At the top the chips **
 
 - **Paid:** records a payment with amount, date and payment method (bank transfer, cash, direct debit, offset). If somebody pays less, it is a **part payment** and the rest stays open. If you cancel afterwards, only the rest is dropped.
 - **Change:** change text, amount and due date; also **Cancel item …** and the **reminder hold** for this item.
-- **Cancel** (for paid items): with a reason. For a fee you can have the period billed again in the next fee run. Because the club already has the money (bank statement, direct debit, cash or transfer), you choose whether it stays as a credit or was transferred back.
+- **Cancel** (for paid items): with a reason. For a fee you can have the period billed again in the next fee run. Because the club already has the money, you choose what happens to it: **not yet refunded** (stays as a credit and is offset in the next collection), **refunded in cash today** or **transferred back today**. The window names the amount and whether the cash box goes down. The payment received stays with its date and the refund is a separate booking dated today – earlier months do not change. For a part payment only the paid part is concerned.
 - **+ Charge** (top right) creates a new item:
 
 ![The “Create claim” window.](bild: seite=mv-posten; klick=#cNew; ziel=dialog)

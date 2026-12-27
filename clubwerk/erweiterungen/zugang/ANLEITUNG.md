@@ -231,7 +231,7 @@ Unten auf der Seite: Türen, Zeitprofile, Sperrtage und Einstellungen als Datei 
 
 Damit ein Mitglied den Bereich in der App überhaupt sieht, muss er freigeschaltet sein (Reiter „Freischaltungen“). Unter Mitglieder-App › Bereiche stellt ihr zusätzlich ein, ob „Türen“ von unterwegs erreichbar ist. Voreinstellung: nein, nur im Vereins-WLAN.
 
-**Am Tablet** (optional) gibt es den Reiter „Türen“ in der Kopfzeile, wenn ihr ihn unter Einstellungen › Tablet mit „am Tablet zeigen“ eingeschaltet habt und mindestens eine Tür existiert. Wer öffnen will, tippt eine Tür an, gibt die ersten Buchstaben seines Namens ein, wählt sich aus und tippt die App-PIN. Die PIN merkt sich das Tablet nie. Es erscheinen nur freigeschaltete Mitglieder mit gekoppeltem Handy, die nicht gesperrt sind. Zeitprofile, Sperrtage und die Notfall-Sperre gelten genauso wie in der App.
+**Am Tablet** (optional) gibt es den Reiter „Türen“ in der Kopfzeile, wenn ihr ihn unter Einstellungen › Tablet mit „am Tablet zeigen“ eingeschaltet habt und mindestens eine Tür existiert. Wer öffnen will, tippt eine Tür an, gibt die ersten Buchstaben seines Namens ein, wählt sich aus und tippt im nächsten Fenster die App-PIN (**⌫** nimmt die letzte Ziffer zurück; nach einer falschen PIN steht da, wie viele Versuche noch bleiben). Die PIN merkt sich das Tablet nie. Es erscheinen nur freigeschaltete Mitglieder mit gekoppeltem Handy, die nicht gesperrt sind. Zeitprofile, Sperrtage und die Notfall-Sperre gelten genauso wie in der App.
 
 ![Am Tablet: Name wählen und PIN eingeben.](bild: tablet=Türen; klick=[data-d]; hoehe=700)
 

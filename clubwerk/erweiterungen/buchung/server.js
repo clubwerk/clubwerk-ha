@@ -379,6 +379,17 @@ function activate(ctx) {
     if (r.department_id && mv()) for (const p of ids) { if (isTrainer(p)) continue; const i = await info(p); if (!i || !(i.departments || []).includes(r.department_id)) out.push(p); }
     return out;
   }
+  /** Platzgebühr je fremder Person, die auf diesem Platz bei Buchungen von mid anfällt → { cents, dept } oder null (kein Abteilungsplatz, vorbehalten, Trainer, Vereinstermin) */
+  function platzgebuehrJe(r, mid, labelId) {
+    if (!r || !r.department_id || !mv() || r.outsiders === 'gesperrt' || !(r.outsider_fee_cents > 0) || !mid || isTrainer(mid)) return null;
+    const l = labelId ? labelRow(labelId) : null;
+    return l && l.free_rules ? null : { cents: r.outsider_fee_cents, dept: deptName(r.department_id) };
+  }
+  /** Was wäre an Platzgebühr angefallen? Für den Hinweis dort, wo keine berechnet wird (Verwaltung beim Neuanlegen, App-Serien) → { cents, count, each } */
+  async function platzgebuehrSonst(r, mid, partners, labelId) {
+    const g = platzgebuehrJe(r, mid, labelId), n = g ? (await nichtInAbteilung(r, [mid, ...partners])).length : 0;
+    return { cents: n * (g ? g.cents : 0), count: n, each: g ? g.cents : 0 };
+  }
   /** Platz einer Abteilung für mid und Mitspieler: wirft, wenn er vorbehalten ist → wer Platzgebühr zahlt. club = Vereinstermin (ausgenommen) */
   async function abteilungsfremde(r, mid, partners, club) {
     if (club || !r.department_id || !mv()) return [];
@@ -477,7 +488,20 @@ function activate(ctx) {
       if (!canCancelNow(old)) throw new Error('Diese Buchung kann nicht mehr geändert werden.');
       if (chargeLocked(old.charge_id)) throw new Error(LOCKED);
     }
-    const { r, date, s, e, partners, guests, fee, platzfee, lines, label, title, club, device, solo } = await check(mid, b, { exceptId: editId });
+    const p = await check(mid, b, { exceptId: editId });
+    // Zusage über die Mitspielersuche: Nur die neue Person kostet Platzgebühr. Was für die übrigen gilt, bleibt, wie es bei der Buchung war
+    // (z. B. in der Verwaltung ohne Platzgebühr eingetragen) – sonst stimmte der Betrag nicht, den die Zusage nennt.
+    if (onlyPartners && platzgebuehrJe(p.r, mid, b.label_id)) {
+      const erlassen = (await nichtInAbteilung(p.r, [mid, ...J(old.partners, [])])).length * p.r.outsider_fee_cents - (old.platzfee_cents || 0);
+      const neu = Math.max(0, p.platzfee - erlassen), z = p.lines.find(l => l.cents && l.text.startsWith('Platzgebühr'));
+      if (neu !== p.platzfee) {
+        p.lines = p.lines.filter(l => l !== z);
+        const n = neu / p.r.outsider_fee_cents;
+        if (neu) p.lines.push({ text: Number.isInteger(n) ? `Platzgebühr ${n} × ${euro(p.r.outsider_fee_cents)}` : `Platzgebühr zusammen ${euro(neu)}`, cents: neu });
+        p.fee += neu - p.platzfee; p.platzfee = neu;
+      }
+    }
+    const { r, date, s, e, partners, guests, fee, platzfee, lines, label, title, club, device, solo } = p;
     let id = editId;
     db.transaction(() => {   // Prüfen und Eintragen in einem Schritt: zwei gleichzeitige Buchungen können sich nicht überholen
       if (old && !db.prepare("SELECT 1 FROM bk_booking WHERE id = ? AND status = 'aktiv'").get(old.id)) throw new Error('Diese Buchung wurde inzwischen storniert.');   // gleichzeitig storniert
@@ -652,7 +676,7 @@ function activate(ctx) {
   async function cancel(b, by, reason = '') {
     db.prepare("UPDATE bk_booking SET status = 'storniert', cancelled_at = ?, cancelled_by = ?, cancel_reason = ? WHERE id = ? AND status = 'aktiv'").run(nowTs(), by, txt(reason, 160) || null, b.id);
     if (b.charge_id && !(await dropCharge(b.charge_id, `Buchung storniert${reason ? ': ' + txt(reason, 80) : ''}`, by)))   // Buchung ist storniert, die Gebühr nicht – sichtbar machen
-      ctx.audit({ username: 'system', name: by || 'System' }, 'Plätze: Gebühr nicht storniert', `${(resource(b.resource_id) || {}).name || ''} ${deD(b.date)} ${b.start}: Die Gebühr ${euro(b.fee_cents || 0)} ist schon eingezogen oder bezahlt – bitte in den Mitgliedern stornieren (Guthaben oder zurücküberwiesen).`);
+      ctx.audit({ username: 'system', name: by || 'System' }, 'Plätze: Gebühr nicht storniert', `${(resource(b.resource_id) || {}).name || ''} ${deD(b.date)} ${b.start}: Die Gebühr ${euro(b.fee_cents || 0)} ist schon eingezogen oder bezahlt – bitte in den Mitgliedern stornieren (Guthaben oder zurückgezahlt).`);
     // Gerät als Mitspieler (Ballmaschine) hängt an der Platzbuchung: mit stornieren; wird die Gerätebuchung selbst storniert, Verknüpfung lösen
     const dev = deviceOf(b);
     if (dev) { db.prepare("UPDATE bk_booking SET status = 'storniert', cancelled_at = ?, cancelled_by = ?, cancel_reason = ? WHERE id = ? AND status = 'aktiv'").run(nowTs(), by, txt(reason, 160) || 'Platzbuchung storniert', dev.booking.id); await wakeWaitlist(dev.booking); }
@@ -829,7 +853,7 @@ function activate(ctx) {
   });
 
   /* Mitspielersuche (Gesuche, Zusagen, Übergang in die Buchung): lib/mitspieler.js */
-  ms = require('./lib/mitspieler').activate(ctx, { M: ctx.member, admin: ctx.admin, P, need, S, SET, J, tm, hhmm, nowMin, WD, isoDow, bad, int, ar, txt, addDays, cfg, memberBook, notAllowed, openCount, personBusy, isTrainer,
+  ms = require('./lib/mitspieler').activate(ctx, { M: ctx.member, admin: ctx.admin, P, need, S, SET, J, tm, hhmm, nowMin, WD, isoDow, bad, int, ar, txt, addDays, cfg, memberBook, notAllowed, openCount, personBusy, isTrainer, platzgebuehrJe, nichtInAbteilung,
     resource, nameOf, lastFirst, photos, isTu, canCancelNow, rateLimit, rateLimitKey, uname: req => uname(req) });
 
   /* ================================================================= Mitglieder-App (/api/m/buchung/…) */
@@ -847,6 +871,7 @@ function activate(ctx) {
   M.post('/quote', rateLimit('bkq', 120, 60000), ar(async (req, res) => {   // Preisvorschau vor dem Buchen
     const b = req.body || {}, a = actingFor(req.member.id, b); if (a.error) return bad(res, a.error, 403);
     const own = int(b.id) ? db.prepare("SELECT id FROM bk_booking WHERE id = ? AND member_id = ? AND status = 'aktiv'").get(int(b.id), a.target) : null;
+    if (b.series) return res.json({ ok: true, fee_cents: 0, lines: [], serie_platzgebuehr_cents: (await platzgebuehrSonst(resource(b.resource_id), a.target, [], int(b.label_id))).cents });   // Serien: ohne Mitspieler, Gäste und Gebühr
     try { const q = await check(a.target, b, { dry: true, exceptId: own ? own.id : 0 }); res.json({ ok: true, fee_cents: q.fee, lines: q.lines }); } catch (e) { bad(res, e.message); }
   }));
   M.get('/me', ar(async (req, res) => {
@@ -1062,12 +1087,18 @@ function activate(ctx) {
     const f = db.prepare('SELECT * FROM bk_fee WHERE id = ? AND cancelled_at IS NULL').get(int(req.params.id));
     if (!f) return bad(res, 'Diese Gebühr gibt es nicht (mehr).', 404);
     if (f.charge_id && !mv()) return bad(res, 'Die Gebühr steht als Forderung in der Mitgliederverwaltung – dafür muss das Modul Mitglieder eingeschaltet sein.');
-    if (chargeLocked(f.charge_id)) return bad(res, 'Diese Gebühr ist schon eingezogen oder bezahlt – bitte in den Mitgliedern stornieren (Guthaben oder zurücküberwiesen).');
+    if (chargeLocked(f.charge_id)) return bad(res, 'Diese Gebühr ist schon eingezogen oder bezahlt – bitte in den Mitgliedern stornieren (Guthaben oder zurückgezahlt).');
     if (f.sale_id) { try { ctx.drinks.cancelCharge(f.sale_id, uname(req)); } catch (e) { return bad(res, e.message); } }
     if (f.charge_id && !(await dropCharge(f.charge_id, 'Gebühr storniert', uname(req)))) return bad(res, 'Die Gebühr ließ sich in den Mitgliedern nicht stornieren – bitte dort klären.');
     db.prepare("UPDATE bk_fee SET cancelled_at = datetime('now','localtime') WHERE id = ?").run(f.id);
     ctx.audit(req.user, 'Plätze: Gebühr storniert', `${f.name}: ${f.text} ${euro(f.cents)}`);
     res.json({ ok: true });
+  }));
+  /** Buchungsfenster der Verwaltung: Platzgebühr, die in der App oder am Tablet anfiele (hier wird keine berechnet) */
+  admin.post('/platzgebuehr', PB, ar(async (req, res) => {
+    const b = req.body || {}, mid = b.member_id ? memberRow(b.member_id) : null;
+    const partners = [...new Set((Array.isArray(b.partners) ? b.partners : []).map(Number))].filter(x => mid && x !== mid.id && memberRow(x)).slice(0, 20);
+    res.json(mid ? await platzgebuehrSonst(resource(b.resource_id), mid.id, partners, int(b.label_id)) : { cents: 0, count: 0, each: 0 });
   }));
   /* Buchen in der Verwaltung: für ein Mitglied (ohne Kontingent/Vorlauf) oder als Sperre / Vereinsbuchung */
   async function adminSave(req, res, editId = 0) {
@@ -1859,7 +1890,7 @@ function activate(ctx) {
   /* Probe-Wiederherstellung: Zählerstände (nur Anzahlen) */
   ctx.hooks.probeCounts = () => [{ label: 'Platzbuchungen', n: db.prepare("SELECT COUNT(*) n FROM bk_booking").get().n }, { label: 'Plätze und Geräte', n: db.prepare("SELECT COUNT(*) n FROM bk_resource").get().n }];
   ctx.hooks.setupSteps = () => [
-    { id: 'plaetze', title: 'Plätze anlegen', text: 'Welche Plätze und Geräte gebucht werden können, mit Namen, Bereich und Öffnungszeiten. Zwei Beispielplätze sind schon da.', page: 'bk-plaetze', card: [] },
+    { id: 'plaetze', title: 'Plätze anlegen', text: 'Welche Plätze und Geräte gebucht werden können, mit Namen, Bereich und Öffnungszeiten. Zwei Beispielplätze sind schon da.', page: 'bk-plaetze', card: [], leer: !resources().length },
     { id: 'regeln', title: 'Regeln fürs Buchen', text: 'Wie weit im Voraus, wie lange und wer buchen darf. Vorschlagswerte sind eingestellt.', page: 'bk-einstellungen', card: ['Buchen', 'Wer darf buchen'] },
   ];
   ctx.hooks.overview = async () => {

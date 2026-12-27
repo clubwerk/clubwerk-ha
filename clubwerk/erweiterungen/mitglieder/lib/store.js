@@ -134,6 +134,15 @@ function migrate() {
   add('mv_member_department', 'fee_free', 'INTEGER NOT NULL DEFAULT 0');   // vom Zusatzbeitrag befreit (z. B. Trainer)
   add('mv_charge', 'member_dept_id', 'INTEGER');
   add('mv_charge', 'rest_of', 'INTEGER');              // Rest einer Teilzahlung → Posten, der den bezahlten Teil trägt
+  // Storno eines schon bezahlten Postens: Eingang (paid_at, paid_via) bleibt stehen, die Rückzahlung ist eine eigene Buchung
+  add('mv_charge', 'refund_via', 'TEXT');              // bar | ueberweisung | guthaben – leer: nicht bezahlt gewesen oder Storno von früher
+  add('mv_charge', 'refund_at', 'TEXT');               // Tag der Rückzahlung bzw. des Guthabens
+  db.exec('CREATE INDEX IF NOT EXISTS ix_mvc_refund ON mv_charge(refund_at) WHERE refund_via IS NOT NULL');
+  add('mv_charge', 'credit_of', 'INTEGER');            // Guthaben → stornierter Posten, aus dem es stammt
+  // drei Schritte im Einzug: wann wurde die SEPA-Datei bzw. wurden die Briefe geholt? Für Einzüge von früher aus dem Protokoll nachgetragen
+  const dateiNeu = !db.prepare('PRAGMA table_info(mv_collection)').all().some(c => c.name === 'file_at');
+  add('mv_collection', 'file_at', 'TEXT'); add('mv_collection', 'letters_at', 'TEXT');
+  if (dateiNeu && db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_log'").get()) db.prepare("UPDATE mv_collection SET file_at = (SELECT MAX(a.at) FROM audit_log a WHERE a.action = 'SEPA-Datei heruntergeladen' AND a.detail LIKE 'Einzug ' || mv_collection.id || ' (%')").run();
   add('mv_collection', 'kind', 'TEXT');                 // 'getraenke' = Verkaufs-Einzug (nur Verkauf), sonst alle fälligen Posten
   add('mv_person', 'first_year', 'TEXT');             // erstes Jahr je Mitglied: NULL = wie Beitragsart | frei (Anfänger) | anteilig | voll (z. B. Vereinswechsler)
   add('mv_change', 'created_by', 'TEXT');               // Meldungen von Abteilungsleitungen (Eintritt, Austritt, Rückkehr)

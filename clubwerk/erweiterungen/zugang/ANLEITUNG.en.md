@@ -231,7 +231,7 @@ At the bottom of the page: export doors, time profiles, blocked days and setting
 
 For a member to see the section in the app at all, they must be authorised (“Authorisations” tab). Under Member app › Sections you also set whether “Doors” can be reached away from the club. The default is no, club Wi-Fi only.
 
-**On the tablet** (optional) there is a “Doors” tab in the header bar if you switched it on under Settings › Tablet with “show on tablet” and at least one door exists. To open a door, tap it, type the first letters of your name, choose yourself and enter the app PIN. The tablet never remembers the PIN. Only authorised members with a paired phone who are not blocked appear. Time profiles, blocked days and the emergency block apply just as in the app.
+**On the tablet** (optional) there is a “Doors” tab in the header bar if you switched it on under Settings › Tablet with “show on tablet” and at least one door exists. To open a door, tap it, type the first letters of your name, choose yourself and enter the app PIN in the next window (**⌫** removes the last digit; after a wrong PIN it says how many attempts are left). The tablet never remembers the PIN. Only authorised members with a paired phone who are not blocked appear. Time profiles, blocked days and the emergency block apply just as in the app.
 
 ![On the tablet: choose a name and enter the PIN.](bild: tablet=Doors; klick=[data-d]; hoehe=700)
 

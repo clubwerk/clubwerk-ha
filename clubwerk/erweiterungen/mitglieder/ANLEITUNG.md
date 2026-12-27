@@ -532,7 +532,7 @@ Der Beitragslauf erzeugt die Beiträge als **offene Posten**: für alle Mitglied
 - **Offene Verkaufskonten mit abbuchen:** nimmt die offenen Verkaufskonten der Mitglieder mit (nur mit dem Modul Verkauf).
 - **Nicht geleistete Arbeitsstunden mit abrechnen:** nur mit dem Modul „Dienste & Termine“.
 
-**Vorschau** zeigt, was entstünde: je Zahler die Positionen mit Art, Fälligkeit und Betrag, Summe und Warnungen (z. B. fehlende Angaben). Beitragsfreie Zeiträume im Eintrittsjahr nennt ein Hinweis mit dem Tag, ab dem der Beitrag folgt; mit einem Stichtag im nächsten Beitragsjahr seht ihr diese Beiträge schon in der Vorschau. Mit den Häkchen nehmt ihr einzelne Positionen heraus. Mitglieder mit ungültigem Zahlungsweg (Kreis) überspringt der Lauf; die Warnung nennt sie, bis sie repariert sind. **Beiträge abrechnen** erzeugt die Posten. Danach führt „Weiter zum Einzug“ zu den Lastschriften; wer per Rechnung oder bar zahlt, bekommt seine Rechnung unter „Rechnungen & Mahnungen“.
+**Vorschau** zeigt, was entstünde: je Zahler die Positionen mit Art, Fälligkeit und Betrag, Summe und Warnungen (z. B. fehlende Angaben). Beitragsfreie Zeiträume im Eintrittsjahr nennt ein Hinweis mit dem Tag, ab dem der Beitrag folgt; mit einem Stichtag im nächsten Beitragsjahr seht ihr diese Beiträge schon in der Vorschau. Mit den Häkchen nehmt ihr einzelne Positionen heraus. Mitglieder mit ungültigem Zahlungsweg (Kreis) überspringt der Lauf; die Warnung nennt sie, bis sie repariert sind. Warten noch Stundenmeldungen auf Bestätigung, steht das über der Liste, sobald der Lauf Arbeitsstunden berechnet: Diese Stunden zählen bis dahin als nicht geleistet. **Stunden bestätigen** führt direkt dorthin; abrechnen könnt ihr trotzdem. **Beiträge abrechnen** erzeugt die Posten. Danach führt „Weiter zum Einzug“ zu den Lastschriften; wer per Rechnung oder bar zahlt, bekommt seine Rechnung unter „Rechnungen & Mahnungen“.
 
 #### Bisherige Läufe
 
@@ -570,13 +570,17 @@ Ein Einzug fasst die fälligen Posten je Zahler zu **einer Lastschrift** zusamme
 
 ![Die Liste der Einzüge.](bild: seite=mv-einzug; ziel=#fBody > div:nth-child(3))
 
-In der Liste stehen Termin, Status (erstellt, verbucht, verworfen), Zahl der Lastschriften, Summe und ob die Vorabinformation raus ist. **Details** öffnet den Einzug:
+In der Liste stehen Termin, Status (erstellt, verbucht, verworfen), Zahl der Lastschriften, Summe und ob die Vorabinformation raus ist. **Details** öffnet den Einzug mit seinen drei Schritten:
 
-- **SEPA-Datei herunterladen:** die Datei (pain.008.001.08) lädt ihr im Online-Banking unter „Sammellastschrift / SEPA-Datei hochladen“ hoch.
-- **Vorabinformation per E-Mail:** schickt jedem Zahler Betrag, Termin, Mandatsreferenz und Gläubiger-ID. **Vorschau der Vorabinformation** zeigt die E-Mail je Zahler zum Durchblättern. Wer keine E-Mail hat, bekommt per **Briefe für Mitglieder ohne E-Mail** ein PDF zum Ausdrucken.
+![Ein Einzug mit den Schritten Vorabinformation, SEPA-Datei und Zahlung erfolgt.](bild: seite=mv-einzug; klick=[data-kopen="2"]; ziel=.mv-schritte)
+
+Jeder Schritt zeigt, ob er offen oder erledigt ist und seit wann. Hervorgehoben ist der Knopf, der als Nächstes dran ist.
+
+- **1. Vorabinformation:** **Per E-Mail senden** schickt jedem Zahler Betrag, Termin, Mandatsreferenz und Gläubiger-ID, **Vorschau** zeigt die E-Mails vorher zum Durchblättern. Für Zahler ohne E-Mail gibt es **Briefe** als PDF zum Ausdrucken. Habt ihr anders Bescheid gegeben, könnt ihr den Schritt auslassen; Clubwerk weist nur darauf hin.
+- **2. SEPA-Datei:** **SEPA-Datei holen** lädt die Datei (pain.008.001.08), die ihr im Online-Banking unter „Sammellastschrift / SEPA-Datei hochladen“ hochladet. Danach steht dort, wann sie geholt wurde. Erneut holen geht jederzeit – bei der Bank aber nur einmal einreichen.
 - **Rücklastschrift:** je Zahler erfasst ihr sie mit Grund, Gebühr zum Weiterberechnen und auf Wunsch gleich der Sperre des Mandats. Die Posten werden wieder offen, die Gebühr kommt als Posten dazu. Nach zwei Rücklastschriften wird der Zahler nicht mehr eingezogen; er zahlt dann per Überweisung und wird gemahnt.
-- **Zahlung erfolgt …:** bucht nach einer Rückfrage alle Lastschriften ohne Rücklastschrift als bezahlt. Erst tun, wenn nichts mehr zurückkommt (meist nach 1–2 Wochen). Auf der Übersicht erinnert Clubwerk daran.
-- **Verwerfen:** nur, wenn die Datei **nicht** bei der Bank eingereicht wurde. Die Posten werden wieder offen, auf Wunsch wird der Lauf mit zurückgenommen.
+- **3. Zahlung erfolgt:** bucht nach einer Rückfrage alle Lastschriften ohne Rücklastschrift als bezahlt. Bis zum Einzugstag ist der Schritt gesperrt, denn vorher kann kein Geld da sein. Am besten erst buchen, wenn nichts mehr zurückkommt (meist nach 1–2 Wochen). Auf der Übersicht erinnert Clubwerk daran.
+- **Einzug verwerfen …** (ganz unten, getrennt von den Schritten): nur, wenn die Datei **nicht** bei der Bank eingereicht wurde. Die Posten werden wieder offen, auf Wunsch wird der Lauf mit zurückgenommen.
 
 Darunter stehen die Zahler des Einzugs (Name, E-Mail, Posten, Betrag) mit dem Knopf **Rücklastschrift**:
 
@@ -598,14 +602,14 @@ Alle Forderungen und Gutschriften der Mitglieder mit ihrem Stand. Oben filtern d
 
 - **Bezahlt:** erfasst eine Zahlung mit Betrag, Datum und Zahlungsweg (Überweisung, bar, Lastschrift, verrechnet). Zahlt jemand weniger, ist es eine **Teilzahlung**, der Rest bleibt offen. Storniert ihr danach, entfällt nur der Rest.
 - **Ändern:** Text, Betrag und Fälligkeit ändern; außerdem **Posten stornieren …** und die **Mahnsperre** für diesen Posten.
-- **Stornieren** (bei bezahlten Posten): mit Grund. Bei einem Beitrag könnt ihr den Zeitraum beim nächsten Beitragslauf neu abrechnen lassen. Weil das Geld schon beim Verein ist (Kontoauszug, Lastschrift, bar oder Überweisung), wählt ihr, ob es als Guthaben bleibt oder zurücküberwiesen wurde.
+- **Stornieren** (bei bezahlten Posten): mit Grund. Bei einem Beitrag könnt ihr den Zeitraum beim nächsten Beitragslauf neu abrechnen lassen. Weil das Geld schon beim Verein ist, wählt ihr, was damit passiert: **noch nicht zurückgezahlt** (bleibt als Guthaben und wird beim nächsten Einzug verrechnet), **heute bar zurückgezahlt** oder **heute zurücküberwiesen**. Das Fenster nennt den Betrag und ob die Kasse sinkt. Der Zahlungseingang bleibt mit seinem Datum stehen, die Rückzahlung ist eine eigene Buchung von heute – frühere Monate ändern sich nicht. Bei einer Teilzahlung geht es nur um den bezahlten Teil.
 - **+ Forderung** (oben rechts) legt einen neuen Posten an:
 
 ![Das Fenster „Forderung anlegen“.](bild: seite=mv-posten; klick=#cNew; ziel=dialog)
 
 Ihr wählt das Mitglied, tragt Text, Betrag (mit Minus als Gutschrift), Fälligkeit und Art ein. Für Angehörige landet die Forderung beim Zahler. Verkaufsbeträge besser im Verkauf unter „Abrechnung“ auf das Konto buchen.
 
-Der Filter **Im Einzug** zeigt Posten in einer eingereichten Lastschrift. Dort markiert ihr sie und bucht **Zahlung erfolgt** mit dem Datum der Gutschrift. Zahlungseingänge ordnet der Kontoauszug den Posten zu (siehe Kern-Anleitung).
+Der Filter **Im Einzug** zeigt Posten in einer eingereichten Lastschrift. Dort markiert ihr sie und bucht **Zahlung erfolgt** mit dem Datum der Gutschrift (ab dem Einzugstag). Zahlungseingänge ordnet der Kontoauszug den Posten zu (siehe Kern-Anleitung).
 
 ### Reiter „Rechnungen & Mahnungen“ {#mv-mahnung}
 

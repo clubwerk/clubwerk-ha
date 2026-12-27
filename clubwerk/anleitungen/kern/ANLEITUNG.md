@@ -26,7 +26,7 @@ Links steht das Menü, geordnet nach Bereichen: **Gastro**, **Sport**, **Anlage*
 
 Die Übersicht ist eure Startseite. Sie zeigt, was heute wichtig ist.
 
-#### Einrichtung zu … % fertig
+#### Einrichtung: … von … erledigt
 
 Eine Zeile mit Balken. „Alle Punkte“ öffnet die Seite „Einrichtung“, „Einrichtung fortsetzen“ springt zum nächsten offenen Punkt. Sie verschwindet, sobald alles erledigt ist.
 
@@ -50,16 +50,16 @@ Die Seite **System** im Bereich „Verein“ hat drei Reiter: Datensicherung, Pr
 
 ![Der Reiter „Einrichtung“: offene, erledigte und ausgeblendete Punkte.](bild: seite=einrichtung; ziel=.card:has(.wizbar))
 
-Die Checkliste für alles, was zur Einrichtung gehört. Oben steht „Einrichtung zu … % fertig“. Die Punkte sind in drei Listen sortiert: **Offen**, **Erledigt** und **Ausgeblendet**. Zu den Punkten gehören die allgemeinen Schritte (Sprache, Admin-Konto, Verein, „Wie nutzt ihr Clubwerk?“, Module wählen, Sicherheit, Postfach, Mitglieder-App, Vereinsnetz, Sicherungen) und die Schritte eurer Module (zum Beispiel „Artikel und Preise“ beim Verkauf oder „Plätze anlegen“ bei den Plätzen). Jedes Modul meldet seine Schritte selbst.
+Die Checkliste für alles, was zur Einrichtung gehört. Oben steht, wie viele Punkte erledigt sind (zum Beispiel „4 von 23 erledigt“). Die Punkte sind in drei Listen sortiert: **Offen**, **Erledigt** und **Ausgeblendet**. Zu den Punkten gehören die allgemeinen Schritte (Sprache, Admin-Konto, Verein, „Wie nutzt ihr Clubwerk?“, Module wählen, Sicherheit, Postfach, Mitglieder-App, Vereinsnetz, Sicherungen) und die Schritte eurer Module (zum Beispiel „Artikel und Preise“ beim Verkauf oder „Plätze anlegen“ bei den Plätzen). Jedes Modul meldet seine Schritte selbst.
 
 - **Einrichten** öffnet den Assistenten an diesem Punkt.
 - **Ansehen** bei einem erledigten Punkt zeigt die Einstellung noch einmal.
 - **Ausblenden** nimmt einen Punkt aus der Checkliste, wenn ihr ihn nicht braucht. „Wieder zeigen“ holt ihn zurück.
 - **Assistent noch einmal durchgehen** startet von vorn.
 
-![Der Assistent an einem Schritt: Fortschritt oben, die passende Einstellung darunter, „Später“ und „Weiter“ unten.](bild: seite=einrichtung; klick=[data-wgo="sicherheit"])
+![Der Assistent an einem Schritt: Fortschritt oben, die passende Einstellung darunter, „Zurück“, „Später“ und „Weiter“ unten.](bild: seite=einrichtung; klick=[data-wgo="sicherheit"])
 
-Im Assistenten seht ihr oben „Schritt x von y“ mit dem Fortschritt und eine kurze Erklärung. Darunter steht genau die Karte der Einstellung, alles andere ist ausgeblendet. Mit **Weiter** geht es zum nächsten Schritt, mit **Später** bleibt der Punkt offen, **Zurück** geht einen Schritt zurück, **Einrichtung beenden** schließt den Assistenten. Die Schritte „Module wählen“ und „Fertig“ haben eine eigene Ansicht.
+Im Assistenten seht ihr oben „Schritt x von y“, wie viele Punkte schon erledigt sind, und eine kurze Erklärung. Darunter steht genau die Karte der Einstellung, alles andere ist ausgeblendet. Mit **Weiter** geht es zum nächsten Schritt, mit **Später** bleibt der Punkt offen, **Zurück** (unten neben „Später“) geht einen Schritt zurück. Ein Schritt, in dem ihr nichts eingetragen habt, zählt auch mit „Weiter“ nicht als erledigt. **Einrichtung beenden** schließt den Assistenten. Die Schritte „Module wählen“ und „Fertig“ haben eine eigene Ansicht.
 
 > In einer Demo-Installation steht oben eine Leiste „Demo – alle Daten sind erfunden“. „Demo beenden und einrichten …“ löscht alle Beispieldaten restlos (mit eurem Passwort bestätigen). Danach beginnt die echte Einrichtung.
 
@@ -700,13 +700,13 @@ Alles, was nur für euch gilt. Ihr erreicht die Seite über euren Namen unten im
 
 ![Die Startseite „Für mich“ in der Mitglieder-App.](bild: app=start)
 
-**Mitglieder-App:** Mit dem QR-Code und der PIN am Handy öffnet sich die App. Das Symbol oben (Profilbild oder Initialen) öffnet „Mein Konto“; „Mehr“ unten zeigt die übrigen Bereiche, „App installieren“ (solange die App nicht installiert ist) und eine Zeile „Mein Konto ›“, die dasselbe Blatt öffnet („Zurück“ führt dann wieder zu „Mehr“). Es enthält: Profilbild, Benachrichtigungen, Sprache, Darstellung, **PIN ändern** (mit der bisherigen PIN; sie gilt auch am Tablet) und **Abmelden** (entkoppelt nur dieses Handy; danach braucht es eine neue Einladung). Die App bleibt immer in sich und öffnet nie ein neues Fenster. Ohne Netz (oder wenn der Verein gerade nicht antwortet) zeigt sie statt einer Fehlerseite des Browsers **„Keine Verbindung“** mit **Erneut versuchen**; kommt das Netz zurück, lädt sie von selbst neu. Gespeichert ist dafür nur diese Hinweisseite; hat das Handy einen Mitgliedsausweis gespeichert (Modul Mitglieder), zeigt sie zusätzlich **Mitgliedsausweis zeigen**. Die Rubrik **Nachrichten** zeigt die Mitteilungen des Vereins: neueste zuerst, Ungelesenes fett, Angeheftetes oben. Gilt gerade ein **Sonderdesign** (Mitglieder-App › Einstellungen), liegt das Bild hinter der Seite und der Gruß steht oben in „Für mich“.
+**Mitglieder-App:** Mit dem QR-Code und der PIN am Handy öffnet sich die App. Das Symbol oben (Profilbild oder Initialen) öffnet „Mein Konto“; „Mehr“ unten zeigt die übrigen Bereiche, „App installieren“ (solange die App nicht installiert ist) und eine Zeile „Mein Konto ›“, die dasselbe Blatt öffnet („Zurück“ führt dann wieder zu „Mehr“). Es enthält: Profilbild, Benachrichtigungen, Sprache, Darstellung, **PIN ändern** (mit der bisherigen PIN; sie gilt auch am Tablet) und **Abmelden** (entkoppelt nur dieses Handy; danach braucht es eine neue Einladung). Die App bleibt immer in sich und öffnet nie ein neues Fenster. **Zurück am Handy** (Zurück-Taste oder Wischen vom Rand) schließt zuerst das offene Fenster und führt dann zum vorigen Bereich; erst auf der Startseite verlässt es die App. In der Verwaltung im Browser ist es genauso; stehen in einem Fenster ungespeicherte Eingaben, fragt Clubwerk vorher nach. Ohne Netz (oder wenn der Verein gerade nicht antwortet) zeigt sie statt einer Fehlerseite des Browsers **„Keine Verbindung“** mit **Erneut versuchen**; kommt das Netz zurück, lädt sie von selbst neu. Gespeichert ist dafür nur diese Hinweisseite; hat das Handy einen Mitgliedsausweis gespeichert (Modul Mitglieder), zeigt sie zusätzlich **Mitgliedsausweis zeigen**. Die Rubrik **Nachrichten** zeigt die Mitteilungen des Vereins: neueste zuerst, Ungelesenes fett, Angeheftetes oben. Gilt gerade ein **Sonderdesign** (Mitglieder-App › Einstellungen), liegt das Bild hinter der Seite und der Gruß steht oben in „Für mich“.
 
 ![Das Blatt „Mein Konto“ in der App.](bild: app=mehr; klick=#accKonto)
 
 ![Nachrichten in der Mitglieder-App.](bild: app=nachrichten)
 
-**Tablet:** Das Tablet im Vereinsheim öffnet ihr im Browser unter der Tablet-Adresse (`…:3100`) und gebt einmal das Passwort für das Tablet ein. Danach bleibt das Gerät freigeschaltet. Oben zeigt die Kopfzeile die Module in der Reihenfolge, die ihr unter Einstellungen › Tablet festgelegt habt. Das Tablet kehrt nach 30 Sekunden ohne Eingabe zum Start-Reiter zurück; stehen auf der Seite Eingaben (ausgefülltes Feld, Häkchen, Unterschrift), kommt 10 Sekunden vorher „Gleich geht es zurück zum Start“ mit **Hier bleiben**, und jede Aktion mit Namen verlangt die Mitglieder-PIN. Wer noch keine PIN hat, legt sie beim ersten Mal am Tablet fest.
+**Tablet:** Das Tablet im Vereinsheim öffnet ihr im Browser unter der Tablet-Adresse (`…:3100`) und gebt einmal das Passwort für das Tablet ein. Danach bleibt das Gerät freigeschaltet. Oben zeigt die Kopfzeile die Module in der Reihenfolge, die ihr unter Einstellungen › Tablet festgelegt habt. Das Tablet kehrt nach 30 Sekunden ohne Eingabe zum Start-Reiter zurück; stehen auf der Seite Eingaben (ausgefülltes Feld, Häkchen, Unterschrift), kommt 10 Sekunden vorher „Gleich geht es zurück zum Start“ mit **Hier bleiben**, und jede Aktion mit Namen verlangt die Mitglieder-PIN. Wer noch keine PIN hat, legt sie beim ersten Mal am Tablet fest. Im Ziffernfeld nimmt **⌫** die letzte Ziffer zurück; nach einer falschen PIN steht da, wie viele Versuche noch bleiben oder wie lange gesperrt ist.
 
 ![Die Startseite des Tablets mit der Kopfzeile.](bild: tablet=start; hoehe=520)
 

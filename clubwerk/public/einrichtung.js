@@ -12,9 +12,9 @@
   const cur = () => { try { return sessionStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
   const setCur = id => { try { if (id) sessionStorage.setItem(KEY, id); else sessionStorage.removeItem(KEY); } catch (e) { /* privat */ } };
   const sset = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { /* privat */ } };
-  let data = null;          // letzte Antwort von GET einrichtung: { steps, percent, open, used, auto }
+  let data = null;          // letzte Antwort von GET einrichtung: { steps, done, total, open, used, auto }
   const FERTIG = { id: 'fertig', title: 'Fertig', page: 'einrichtung', card: [] };
-  const pageNow = () => (location.hash.slice(1).split('/')[0] || 'uebersicht');
+  const pageNow = () => GK.page();
   const visible = () => (data ? data.steps.filter(s => !s.hidden) : []);
 
   const style = document.createElement('style');
@@ -33,7 +33,7 @@
   .wizfoot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:20px 0 0;padding-top:16px;border-top:1px solid var(--line)}
   .wizfoot .sp{flex:1}
   @media (max-width:700px){.wizfoot{display:grid;grid-template-columns:1fr 1fr}.wizfoot .sp{display:none}.wizfoot .btn{width:100%;justify-content:center}
-    .wizfoot [data-wz="end"]{order:3;grid-column:1/-1}.wizfoot.solo [data-wz="next"],.wizfoot [data-wz="done"]{grid-column:1/-1}}
+    .wizfoot [data-wz="end"]{order:3;grid-column:1/-1}.wizfoot.voll [data-wz="next"]{grid-column:1/-1}}   /* voll: „Weiter“ steht allein in seiner Zeile (allein oder unter „Zurück“ und „Später“) */
   #main.wiz>:not(.wiz-path):not(.wiz-card):not(.wizhead):not(.wizfoot):not(.wiz-tools),#main.wiz .wiz-path>:not(.wiz-path):not(.wiz-card):not(.wiz-tools){display:none!important}
   #main.wizall>h2.page,#main.wizall>.leadbox,#main.wizall>p.lead,#main.wizall>.tabrow>.tabs,#main.wizall>:not(.wizhead) .tabrow>.tabs,#main.wiz .wiz-tools>.tabs,#main.wizall .tabs:has(+ .tabbody),#main.wizall .tabs:has(+ .secbody){display:none!important}
   #main.wiz .wiz-card{margin-top:0}
@@ -72,7 +72,8 @@
   `;
   document.head.appendChild(style);
 
-  const bar = p => `<div class="wizbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-label="${esc(T('Einrichtung'))}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`;
+  const bar = d => `<div class="wizbar" role="progressbar" aria-valuemin="0" aria-valuemax="${d.total}" aria-valuenow="${d.done}" aria-label="${esc(T('Einrichtung'))}"><i style="width:${d.total ? d.done / d.total * 100 : 100}%"></i></div>`;
+  const stand = d => T('{0} von {1} erledigt', [d.done, d.total]);
   // gleichzeitige Aufrufe (Übersicht-Karte und Start-Prüfung) teilen sich eine Anfrage
   let loading = null;
   const load = () => loading || (loading = api('einrichtung').then(d => { data = d; return d; }).finally(() => { loading = null; }));
@@ -217,14 +218,17 @@
       return `<button type="button" role="tab" data-wstep="${esc(x.id)}" class="${cls}" aria-selected="${x.id === s.id}"><span class="wi" aria-hidden="true">${mark}</span>${esc(x.title)}</button>`;
     }).join('');
     return `<div class="wizhead"><h2 class="page">Einrichtung</h2>
-      <p class="lead">${s.id === 'fertig' ? esc(T('Einrichtung zu {0} % fertig', [data.percent])) : esc(T('Schritt {0} von {1} · Einrichtung zu {2} % fertig', [at + 1, v.length, data.percent]))}</p>
+      <p class="lead">${s.id === 'fertig' ? '' : esc(T('Schritt {0} von {1}', [at + 1, v.length])) + ' · '}${esc(stand(data))}</p>
       <div class="tabrow"><div class="tabs wizsteps" role="tablist" aria-label="${esc(T('Schritte der Einrichtung'))}">${chips}</div></div>
       ${s.id === 'fertig' ? '' : `<div class="wizstep">${s.moduleName ? `<span class="wmod">${esc(s.moduleName)}</span>` : ''}<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div>`}</div>`;
   }
+  /** Schritt davor in der Reihenfolge der Leiste (auch erledigte), beim ersten keiner */
+  const prev = id => { const v = visible(), i = id === 'fertig' ? v.length : v.findIndex(x => x.id === id); return i > 0 ? v[i - 1].id : ''; };
+  const back = s => (prev(s.id) ? '<button class="btn" type="button" data-wz="back">Zurück</button>' : '');
   const foot = s => (s.id === 'fertig'
-    ? '<div class="wizfoot"><span class="sp"></span><button class="btn primary" type="button" data-wz="done">Zur Übersicht</button></div>'
-    : `<div class="wizfoot${s.done ? ' solo' : ''}"><button class="btn ghost" type="button" data-wz="end">Einrichtung beenden</button><span class="sp"></span>
-      ${s.done ? '' : '<button class="btn" type="button" data-wz="skip">Später</button>'}<button class="btn primary" type="button" data-wz="next">Weiter</button></div>`);
+    ? `<div class="wizfoot"><span class="sp"></span>${back(s)}<button class="btn primary" type="button" data-wz="done">Zur Übersicht</button></div>`
+    : `<div class="wizfoot${Boolean(back(s)) === !s.done ? ' voll' : ''}"><button class="btn ghost" type="button" data-wz="end">Einrichtung beenden</button><span class="sp"></span>
+      ${back(s)}${s.done ? '' : '<button class="btn" type="button" data-wz="skip">Später</button>'}<button class="btn primary" type="button" data-wz="next">Weiter</button></div>`);
   let missT = 0;
   /** Rahmen setzen bzw. nach jedem Neuzeichnen der Seite erneuern (MutationObserver) */
   function frame() {
@@ -237,9 +241,9 @@
     const whole = s.page !== 'einrichtung' && !s.card.length;   // ohne Kartenangabe: ganze Seite (Listen wie „Plätze & Geräte“), nur Kopf und Reiter der Seite verschwinden
     m.classList.toggle('wiz', !whole); m.classList.toggle('wizall', whole);
     const h = m.querySelector(':scope > .wizhead');
-    if (!h || h.dataset.step !== s.id || h.dataset.v !== String(data.percent)) {
+    if (!h || h.dataset.step !== s.id || h.dataset.v !== stand(data)) {
       if (h) h.remove();
-      m.insertAdjacentHTML('afterbegin', head(s)); m.firstElementChild.dataset.step = s.id; m.firstElementChild.dataset.v = String(data.percent);
+      m.insertAdjacentHTML('afterbegin', head(s)); m.firstElementChild.dataset.step = s.id; m.firstElementChild.dataset.v = stand(data);
       const on = m.querySelector('.wizsteps .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
     }
     const f = m.querySelector(':scope > .wizfoot');
@@ -278,6 +282,10 @@
     wdirty = false;
     return GK.leaveOk();
   };
+  /* „Zurück“ des Browsers (admin.js, CWZurueck): im Assistenten zum vorigen Schritt, mit derselben Rückfrage wie die Knöpfe */
+  /** Schritt, wenn er auf dieser Seite steht (sonst hat man den Assistenten gerade verlassen) */
+  const auf = p => { const id = cur(), s = id === 'fertig' ? FERTIG : data && data.steps.find(x => x.id === id); return !s || s.page === p ? id : ''; };
+  GK.wiz = { cur, auf, aus: () => { if (cur()) stop(); }, dirty: () => wdirty, leave, open: id => (data ? Promise.resolve() : load()).then(() => openStep(id)).catch(fail) };
   // Knöpfe im Rahmen (Ereignis am Dokument: der Rahmen wird bei jedem Neuzeichnen neu gesetzt)
   document.addEventListener('click', e => {
     const chip = e.target.closest('#main .wizsteps [data-wstep]');
@@ -290,12 +298,13 @@
       if (!(await leave())) return;
       try {
         if (b.dataset.wz === 'end' || b.dataset.wz === 'done') { stop(); return GK.go(b.dataset.wz === 'done' ? 'uebersicht' : 'einrichtung'); }
+        if (b.dataset.wz === 'back') return openStep(prev(id));
         if (b.dataset.wz === 'next' && OWN[id] && OWN[id].before) { const goOn = await OWN[id].before(); if (goOn === false) return; }
         await act(id, b.dataset.wz === 'skip' ? 'skip' : 'weiter');
         const s = data.steps.find(x => x.id === id);
-        if (b.dataset.wz === 'next' && s && s.check && !s.done) toast(T('„{0}“ ist noch nicht erledigt – der Punkt bleibt in der Checkliste.', [s.title]));
+        if (b.dataset.wz === 'next' && s && !s.done) toast(T('„{0}“ ist noch nicht erledigt – der Punkt bleibt in der Checkliste.', [s.title]));
         const nx = nextOpen(id);
-        if (OWN[id] && OWN[id].reload) { setCur(nx); location.hash = '#' + (nx === 'fertig' ? 'einrichtung' : (data.steps.find(x => x.id === nx) || {}).page || 'einrichtung'); location.reload(); return; }
+        if (OWN[id] && OWN[id].reload) { setCur(nx); GK.neuLaden(nx === 'fertig' ? 'einrichtung' : (data.steps.find(x => x.id === nx) || {}).page || 'einrichtung'); return; }
         return openStep(nx);
       } catch (err) { fail(err); }
     });
@@ -339,7 +348,7 @@
   OWN.fertig = {
     async render(m) {
       const open = visible().filter(x => !x.done);
-      m.innerHTML = `<div class="card wiz-card"><h3>${open.length ? 'Fast geschafft' : 'Geschafft'}</h3>${bar(data.percent)}
+      m.innerHTML = `<div class="card wiz-card"><h3>${open.length ? 'Fast geschafft' : 'Geschafft'}</h3>${bar(data)}
         <p class="muted" style="margin:0 0 8px">${open.length ? esc(T('Diese Punkte sind noch offen. Sie bleiben auf der Übersicht und unter Verein › System › Einrichtung, bis sie erledigt oder ausgeblendet sind.')) : esc(T('Alle Punkte sind erledigt. Alles bleibt unter Einstellungen änderbar.'))}</p>
         ${open.length ? `<div class="wlist">${open.map(rowHtml).join('')}</div>` : ''}</div>
         ${await tabletQr()}
@@ -358,9 +367,9 @@
     if (id && OWN[id]) { m.innerHTML = '<p class="muted">Lade …</p>'; await OWN[id].render(m); frame(); return; }
     if (id) setCur('');
     const v = visible(), open = v.filter(x => !x.done), done = v.filter(x => x.done), hidden = data.steps.filter(x => x.hidden);
-    m.innerHTML = `<h2 class="page">Einrichtung</h2><p class="lead">${esc(T('Einrichtung zu {0} % fertig. Jeder Punkt lässt sich einzeln erledigen, später nachholen oder ausblenden.', [data.percent]))}</p>
+    m.innerHTML = `<h2 class="page">Einrichtung</h2><p class="lead">${esc(T('{0} von {1} erledigt. Jeder Punkt lässt sich einzeln erledigen, später nachholen oder ausblenden.', [data.done, data.total]))}</p>
       <div class="toolbar"><button class="btn primary" type="button" id="wzGo">${open.length ? 'Einrichtung fortsetzen' : 'Assistent noch einmal durchgehen'}</button></div>
-      <div class="card"><h3>${esc(T('Offen ({0})', [open.length]))}</h3>${bar(data.percent)}
+      <div class="card"><h3>${esc(T('Offen ({0})', [open.length]))}</h3>${bar(data)}
         ${open.length ? `<div class="wlist">${open.map(s => `<div class="wr"><span class="wt"><b>${esc(s.title)}</b><small>${s.moduleName ? esc(s.moduleName) + ' · ' : ''}${s.skipped ? esc(T('übersprungen')) + ' · ' : ''}${esc(s.text)}</small></span>
           <span class="acts"><button class="btn ico" type="button" data-whide="${esc(s.id)}" title="${esc(T('Ausblenden – der Punkt verschwindet aus der Checkliste'))}" aria-label="${esc(T('Ausblenden'))}">${icon('ausblenden', 17)}</button><button class="btn small" type="button" data-wgo="${esc(s.id)}">Einrichten</button></span></div>`).join('')}</div>`
           : '<p class="empty">Alles erledigt – Clubwerk ist eingerichtet.</p>'}</div>
@@ -377,12 +386,12 @@
   GK.registerSearch([{ label: 'Einrichtung fortsetzen', page: 'einrichtung', words: 'Assistent Einrichtung Checkliste offen Start erste Schritte', perm: 'einstellungen', kind: 'aktion', boost: 1 }]);
 
   /* =================== Übersicht: Checkliste und Start nach der ersten Anmeldung =================== */
-  /** Karte „Einrichtung zu x % fertig“ – nur, wenn der Assistent auf dieser Installation benutzt wurde und noch etwas offen ist */
+  /** Karte „Einrichtung: x von y erledigt“ – nur, wenn der Assistent auf dieser Installation benutzt wurde und noch etwas offen ist */
   GK.setupCard = async () => {
     if (!GK.can('einstellungen')) return '';
     const d = await load().catch(() => null);
     if (!d || !d.used || !d.open) return '';
-    return `<div class="card setupcard"><div class="row"><h3>${esc(T('Einrichtung zu {0} % fertig', [d.percent]))}</h3><div class="scbar">${bar(d.percent)}</div><a class="btn small" href="#einrichtung" data-go="einrichtung">Alle Punkte</a></div></div>`;   // eine Zeile – die offenen Punkte stehen auf der Seite „Einrichtung“
+    return `<div class="card setupcard"><div class="row"><h3>${esc(T('Einrichtung: {0} von {1} erledigt', [d.done, d.total]))}</h3><div class="scbar">${bar(d)}</div><a class="btn small" href="#einrichtung" data-go="einrichtung">Alle Punkte</a></div></div>`;   // eine Zeile – die offenen Punkte stehen auf der Seite „Einrichtung“
   };
   GK.bindSetupCard = root => bindRows(root);
   /** nach der Anmeldung: beim ersten Start gleich in den Assistenten */

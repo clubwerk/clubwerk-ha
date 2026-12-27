@@ -141,8 +141,8 @@ function register(sh) {
       if (mZero.length) info.push(`${mZero.length} ${mZero.length === 1 ? 'Mitglied' : 'Mitglieder'} mit 0 € (befreit) (${nameList(mZero)}) – der Zeitraum wird als abgerechnet vermerkt.`);
       if (mAge.length) info.push(`${mAge.length} ${mAge.length === 1 ? 'Mitglied' : 'Mitglieder'} ohne Zusatzbeitrag, weil keine Altersstufe passt (${nameList(mAge)}) – der Zeitraum wird als abgerechnet vermerkt.`);
       if (sh.ageOpen) { if (sh.ageScan) sh.ageScan(); const n = db.prepare("SELECT COUNT(*) n FROM mv_age_notice WHERE status = 'offen' AND kind != 'alone'").get().n, na = db.prepare("SELECT COUNT(*) n FROM mv_age_notice WHERE status = 'offen' AND kind = 'alone'").get().n;
-        if (na) info.push(`Allein im Familienbeitrag: ${na} – bis zur Entscheidung läuft der Familienbeitrag weiter (Beiträge → Altersstufen).`);
-        if (n) info.push(`${n} ${n === 1 ? 'Altersstufen-Hinweis' : 'Altersstufen-Hinweise'} offen – bis zur Entscheidung läuft der bisherige Beitrag weiter (Beiträge → Altersstufen).`); }
+        if (na) info.push(`Allein im Familienbeitrag: ${na} – bis zur Entscheidung läuft der Familienbeitrag weiter (Beiträge & Abteilungen › Altersstufen).`);
+        if (n) info.push(`${n} ${n === 1 ? 'Altersstufen-Hinweis' : 'Altersstufen-Hinweise'} offen – bis zur Entscheidung läuft der bisherige Beitrag weiter (Beiträge & Abteilungen › Altersstufen).`); }
       // Familienmitgliedschaft ohne Deckung: das Oberhaupt hat (am Stichtag) keinen Familienbeitrag mehr
       for (const r of db.prepare(`SELECT m.name, p.family_of, h.name AS head_name FROM mv_person p JOIN members m ON m.id = p.member_id JOIN members h ON h.id = p.family_of
           WHERE p.family_of IS NOT NULL AND m.deleted = 0 AND p.anonymized_at IS NULL AND (p.exit_date IS NULL OR p.exit_date >= ?)`).all(until)) {
@@ -190,7 +190,9 @@ function register(sh) {
     }
     positions.sort((a, b) => nameKey(a.payer_name, 'mitglied').localeCompare(nameKey(b.payer_name, 'mitglied'), 'de') || a.kind.localeCompare(b.kind) || String(a.period_from).localeCompare(String(b.period_from)));
     const byPayer = new Set(positions.map(p => p.member_id));
-    return { until, positions, warnings, info, drinks, marks, totals: { count: positions.length, payers: byPayer.size, cents: positions.reduce((s, p) => s + p.cents, 0),
+    // Arbeitsstunden im Lauf: Gemeldete, noch nicht bestätigte Stunden zählen als nicht geleistet – die Zahl kommt vom Modul (wie das Schild „Stunden“ in der Seitenleiste)
+    const stundenOffen = positions.some(p => p.kind === 'arbeitsstunden') ? C.callHooksSync('adminBadges', { perms: ['arbeitseinsatz'] }).reduce((n, h) => n + (Number((h.result || {})['aw-stunden']) || 0), 0) : 0;
+    return { until, positions, warnings, info, stundenOffen, drinks, marks, totals: { count: positions.length, payers: byPayer.size, cents: positions.reduce((s, p) => s + p.cents, 0),
       byKind: positions.reduce((m, p) => ({ ...m, [p.kind]: (m[p.kind] || 0) + p.cents }), {}) } };
   }
 
@@ -357,6 +359,7 @@ function register(sh) {
     C.audit(req.user, 'Zahlung erfasst', `${payerName(c.member_id)}: ${c.text} ${euro(paid)} (${via})`);
     res.json({ ok: true });
   });
+  const KEEP = { guthaben: ' – Betrag als Guthaben', bar: ' – bar zurückgezahlt', ueberweisung: ' – Geld zurücküberwiesen' };
   admin.post('/charges/:id/cancel', PF, (req, res) => {
     const c = chargeOr404(req, res); if (!c) return;
     if (!['offen', 'bezahlt'].includes(c.status)) return bad(res, 'Posten in einem laufenden Einzug zuerst über den Einzug klären (Rücklastschrift oder verwerfen).');
@@ -364,10 +367,12 @@ function register(sh) {
     if (reason.length < 3) return bad(res, 'Bitte kurz begründen.');
     // schon bezahlt (Kontoauszug, Lastschrift, bar, Überweisung, verrechnet): Das Geld ist beim Verein – es darf nicht still verschwinden
     // (Entscheidung 10.11.2026: immer fragen wie beim Kontoauszug)
-    const refund = (req.body || {}).refund;
+    const rb = (req.body || {}).refund, refund = rb === 'zurueck' ? 'ueberweisung' : rb;   // „zurueck“: ältere Oberfläche
+    if (c.status === 'bezahlt' && c.cents < 0) return bad(res, 'Dieses Guthaben ist schon ausgezahlt oder verrechnet. Soll der Betrag doch gezahlt werden, bitte einen neuen Posten anlegen.');
     const paidIn = c.status === 'bezahlt' && c.cents > 0;
-    if (paidIn && !['guthaben', 'zurueck'].includes(refund))
-      return res.status(409).json({ error: `Dieser Posten ist schon bezahlt (${euro(c.cents)}). Bitte wählen: Betrag als Guthaben behalten oder Geld wurde zurücküberwiesen.`, refund: true });
+    if (paidIn && !['guthaben', 'bar', 'ueberweisung'].includes(refund))
+      return res.status(409).json({ error: `Dieser Posten ist schon bezahlt (${euro(c.cents)}). Bitte wählen: als Guthaben behalten, bar zurückgezahlt oder zurücküberwiesen.`, refund: true, cents: c.cents });
+    if (paidIn && refund === 'bar') { const nein = C.callHooksSync('barRueckzahlung', [{ key: sh.chargeKey(c), cents: c.cents }]).map(h => h.result).find(Boolean); if (nein) return bad(res, nein); }   // reicht die Kasse?
     // Verkaufs-Posten aus einem Lauf: die Verkaufsbuchungen wieder öffnen, sonst blieben sie „abgerechnet“, ohne dass etwas eingezogen wird
     // … nicht beim Rest einer Teilzahlung: der andere Teil ist bezahlt und würde sonst noch einmal berechnet – der Rest ist dann erlassen
     let reopened = 0;
@@ -381,10 +386,12 @@ function register(sh) {
     const feeIds = new Set(sh.dunningFeesOf ? sh.dunningFeesOf(c.id).map(f => f.id) : []);
     const fees2 = (Array.isArray((req.body || {}).fees) ? req.body.fees.map(Number) : []).filter(x => feeIds.has(x));
     db.transaction(() => {
-      db.prepare("UPDATE mv_charge SET status = 'storniert', note = ? WHERE id = ?").run(`storniert von ${uname(req)}: ${reason}${reopened ? ' – Verkaufsbuchungen wieder offen' : ''}${keep === 'zurueck' ? ' – Geld zurücküberwiesen' : keep === 'guthaben' ? ' – Betrag als Guthaben' : ''}`, c.id);
+      // Zahltag und Zahlweg des Eingangs bleiben stehen; die Rückzahlung bekommt eigenen Tag und Zahlweg (gobdTables bucht sie für sich)
+      db.prepare("UPDATE mv_charge SET status = 'storniert', refund_via = ?, refund_at = ?, note = ? WHERE id = ?")
+        .run(keep, keep ? today() : null, `storniert von ${uname(req)}: ${reason}${reopened ? ' – Verkaufsbuchungen wieder offen' : ''}${keep ? KEEP[keep] : ''}`, c.id);
       for (const f of fees2) db.prepare("UPDATE mv_charge SET status = 'storniert', note = ? WHERE id = ? AND status = 'offen' AND collection_id IS NULL").run(`storniert von ${uname(req)} mit „${c.text}“: ${reason}`.slice(0, 300), f);
-      if (keep === 'guthaben') db.prepare("INSERT INTO mv_charge(member_id, for_member_id, kind, text, cents, due_date, created_by, note) VALUES (?,?, 'sonstiges', ?, ?, ?, ?, ?)")
-        .run(c.member_id, c.for_member_id, `Guthaben: ${c.text}`.slice(0, 140), -c.cents, today(), uname(req), `aus storniertem Posten (bezahlt am ${deD(c.paid_at)})`);
+      if (keep === 'guthaben') db.prepare("INSERT INTO mv_charge(member_id, for_member_id, kind, text, cents, due_date, created_by, note, credit_of) VALUES (?,?, 'sonstiges', ?, ?, ?, ?, ?, ?)")
+        .run(c.member_id, c.for_member_id, `Guthaben: ${c.text}`.slice(0, 140), -c.cents, today(), uname(req), `aus storniertem Posten (bezahlt am ${deD(c.paid_at)})`, c.id);
     })();
     if (c.member_fee_id && c.period_from) {   // Beitrag storniert → Zeitraum kann neu abgerechnet werden, falls es der letzte war
       const mf = db.prepare('SELECT booked_until FROM mv_member_fee WHERE id = ?').get(c.member_fee_id);
@@ -394,7 +401,7 @@ function register(sh) {
       const md = db.prepare('SELECT booked_until FROM mv_member_department WHERE id = ?').get(c.member_dept_id);
       if (md && md.booked_until === c.period_to) db.prepare('UPDATE mv_member_department SET booked_until = ? WHERE id = ?').run(fees.addDays(c.period_from, -1), c.member_dept_id);
     }
-    C.audit(req.user, 'Forderung storniert', `${payerName(c.member_id)}: ${c.text} ${euro(c.cents)} – ${reason}${keep === 'zurueck' ? ' (Geld zurücküberwiesen)' : keep === 'guthaben' ? ' (Betrag als Guthaben)' : ''}${fees2.length ? `, dazu ${fees2.length === 1 ? 'die Mahngebühr' : fees2.length + ' Mahngebühren'}` : ''}`);
+    C.audit(req.user, 'Forderung storniert', `${payerName(c.member_id)}: ${c.text} ${euro(c.cents)} – ${reason}${keep ? KEEP[keep].replace(/^ – (.*)$/, ' ($1)') : ''}${fees2.length ? `, dazu ${fees2.length === 1 ? 'die Mahngebühr' : fees2.length + ' Mahngebühren'}` : ''}`);
     res.json({ ok: true });
   });
 
@@ -533,7 +540,7 @@ function register(sh) {
     res.json({ ok: true, id, run: run && run.run, count: txs.length, cents });
   }));
   const collOr404 = (req, res) => { const c = db.prepare('SELECT * FROM mv_collection WHERE id = ?').get(int(req.params.id)); if (!c) bad(res, 'Nicht gefunden.', 404); return c; };
-  admin.get('/collections', PF, (req, res) => res.json(db.prepare(`SELECT id, collection_date, msg_id, count, cents, status, prenotified_at, booked_at, by_user, created_at, kind,
+  admin.get('/collections', PF, (req, res) => res.json(db.prepare(`SELECT id, collection_date, msg_id, count, cents, status, prenotified_at, letters_at, file_at, booked_at, by_user, created_at, kind,
     (SELECT COUNT(DISTINCT member_id) FROM mv_charge c WHERE c.collection_id = k.id AND c.returns > 0) AS returned FROM mv_collection k ORDER BY id DESC LIMIT 60`).all()));
   admin.get('/collections/:id', PF, (req, res) => {
     const k = collOr404(req, res); if (!k) return;
@@ -546,13 +553,18 @@ function register(sh) {
   admin.get('/collections/:id/xml', PF, (req, res) => {
     const k = collOr404(req, res); if (!k) return;
     if (k.status === 'verworfen' || !k.xml) return bad(res, 'Dieser Einzug wurde verworfen – es gibt keine Datei mehr.', 410);
+    db.prepare('UPDATE mv_collection SET file_at = ? WHERE id = ?').run(nowTs(), k.id);   // Schritt 2 des Einzugs: „geholt am …“
     C.audit(req.user, 'SEPA-Datei heruntergeladen', `Einzug ${k.id} (${k.count} Lastschriften, ${euro(k.cents)})`);
     res.set({ 'Content-Type': 'application/xml; charset=utf-8', 'Content-Disposition': `attachment; filename="SEPA-Lastschrift_${k.collection_date}_${k.id}.xml"`, 'Cache-Control': 'no-store' }).send(k.xml);
   });
+  const zuFrueh = d => `Die Bank zieht erst am ${deD(d)} ein. „Zahlung erfolgt“ geht ab diesem Tag.`;
+  const vorEinzug = d => `Das Geld kann nicht vor dem Einzugstag (${deD(d)}) gutgeschrieben sein – bitte das Datum prüfen.`;
   admin.post('/collections/:id/booked', PF, (req, res) => {
     const k = collOr404(req, res); if (!k) return;
     if (k.status !== 'erstellt') return bad(res, 'Dieser Einzug ist schon verbucht oder verworfen.');
+    if (today() < k.collection_date) return bad(res, zuFrueh(k.collection_date));
     const date = isDate((req.body || {}).date) ? req.body.date : k.collection_date;
+    if (date < k.collection_date) return bad(res, vorEinzug(k.collection_date));
     db.transaction(() => {
       db.prepare("UPDATE mv_charge SET status = 'bezahlt', paid_at = ?, paid_via = 'lastschrift' WHERE collection_id = ? AND status = 'eingezogen'").run(date, k.id);
       db.prepare("UPDATE mv_collection SET status = 'gebucht', booked_at = ? WHERE id = ?").run(nowTs(), k.id);
@@ -580,6 +592,10 @@ function register(sh) {
     const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number).filter(Number.isInteger).slice(0, 5000);
     if (!ids.length) return bad(res, 'Bitte Posten auswählen.');
     const date = isDate(b.date) ? b.date : today();
+    // dieselbe Sperre wie im Einzug: vor dem Einzugstag kann kein Geld da sein
+    const spaet = db.prepare(`SELECT MAX(k.collection_date) d FROM mv_charge c JOIN mv_collection k ON k.id = c.collection_id WHERE c.status = 'eingezogen' AND c.id IN (SELECT value FROM json_each(?))`).get(JSON.stringify(ids)).d;
+    if (spaet && today() < spaet) return bad(res, zuFrueh(spaet));
+    if (spaet && date < spaet) return bad(res, vorEinzug(spaet));
     const { n, cents } = debitPaid(ids, date);
     if (!n) return bad(res, 'Keiner der Posten ist (noch) im Einzug.');
     C.audit(req.user, 'Lastschrift: Zahlung erfolgt', `${n} Posten, ${euro(cents)} (Gutschrift ${deD(date)})`);
@@ -660,7 +676,7 @@ function register(sh) {
   const prenoteRows = id => db.prepare(`SELECT c.member_id, m.name, p.email, SUM(c.cents) cents, group_concat(c.text, ' · ') texts FROM mv_charge c JOIN members m ON m.id = c.member_id LEFT JOIN mv_person p ON p.member_id = c.member_id
       WHERE c.collection_id = ? GROUP BY c.member_id`).all(id);
   /* Vorschau: q = { collection } – alle Zahler mit E-Mail, durchblätterbar */
-  sh.mailArten.push({ id: 'vorabinfo', name: 'SEPA-Vorabinformation', anlass: 'Beim Einzug › „Vorabinformation per E-Mail“ – Betrag, Termin, Mandatsreferenz und Gläubiger-ID je Zahler.', empfaenger: 'Zahler', recht: ['mitglieder_finanzen'],
+  sh.mailArten.push({ id: 'vorabinfo', name: 'SEPA-Vorabinformation', anlass: 'Beim Einzug › „1. Vorabinformation“ – Betrag, Termin, Mandatsreferenz und Gläubiger-ID je Zahler.', empfaenger: 'Zahler', recht: ['mitglieder_finanzen'],
     muster: () => prenoteMail({ collection_date: sepa.earliestCollection(today(), parseInt(S('prenotify_days', '14'), 10) || 14) },
       { member_id: null, name: 'Max Mustermann', email: sh.MUSTER_AN, cents: 12000, texts: `Mitgliedsbeitrag ${today().slice(0, 4)} · Abteilung Tennis` }, { iban: 'DE02120300000000202051', mandate_ref: store.mandateRefFor('1001') }, null),
     vorschau: (q, req) => {
@@ -692,7 +708,9 @@ function register(sh) {
     const k = collOr404(req, res); if (!k) return;
     const rows = db.prepare(`SELECT c.member_id, m.name, p.email, SUM(c.cents) cents, group_concat(c.text, ' · ') texts FROM mv_charge c JOIN members m ON m.id = c.member_id LEFT JOIN mv_person p ON p.member_id = c.member_id
       WHERE c.collection_id = ? GROUP BY c.member_id ORDER BY name_key(m.name, m.kind)`).all(k.id).filter(r => req.query.all || !r.email);
+    if (!rows.length) return bad(res, 'In diesem Einzug haben alle Zahler eine E-Mail-Adresse – es gibt keine Briefe.', 404);
     const buf = await pdf.letters(club(), rows.map(r => ({ person: personOf(r.member_id), name: r.name, title: 'Ankündigung SEPA-Lastschrift', body: prenoteText(k, r, bankRow(r.member_id)).split('\n').slice(2).join('\n') })));
+    db.prepare('UPDATE mv_collection SET letters_at = ? WHERE id = ?').run(nowTs(), k.id);
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="Vorabinformation_${k.collection_date}.pdf"` }).send(buf);
   }));
 
@@ -771,14 +789,19 @@ function register(sh) {
     // Jahr = Geschäftsjahr des Vereins (Kern, ctx.geschaeftsjahr); „year“ ist das Startjahr, angezeigt als „2026“ bzw. „2026/27“
     const G = C.geschaeftsjahr, yn = /^\d{4}$/.test(String(req.query.year || '')) ? +req.query.year : G.yearOf(today()), r = G.range(yn);
     const sum = (where, ...a) => db.prepare(`SELECT COALESCE(SUM(cents),0) c, COUNT(*) n FROM mv_charge WHERE ${where}`).get(...a);
+    // wie die Buchungen (gobdTables): Eingänge am Zahltag, auch wenn der Posten später storniert wurde; Rückzahlungen am Tag der Rückzahlung
+    const bezahlt = (from, to) => { const a = sum("(status = 'bezahlt' OR (status = 'storniert' AND refund_via IS NOT NULL)) AND substr(paid_at,1,10) BETWEEN ? AND ?", from, to);
+      return { c: a.c - sum("status = 'storniert' AND refund_via IN ('bar','ueberweisung') AND refund_at BETWEEN ? AND ?", from, to).c, n: a.n }; };
     res.json({ year: G.label(yn), from: r.from, to: r.to, open: sum("status = 'offen'"), overdue: sum("status = 'offen' AND due_date < ?", today()), inCollection: sum("status = 'eingezogen'"),
-      paidYear: sum("status = 'bezahlt' AND substr(paid_at,1,10) BETWEEN ? AND ?", r.from, r.to), billedYear: sum("status != 'storniert' AND due_date BETWEEN ? AND ?", r.from, r.to),
+      paidYear: bezahlt(r.from, r.to), billedYear: sum("status != 'storniert' AND due_date BETWEEN ? AND ?", r.from, r.to),
       byKind: db.prepare("SELECT kind, COALESCE(SUM(cents),0) c FROM mv_charge WHERE status != 'storniert' AND due_date BETWEEN ? AND ? GROUP BY kind").all(r.from, r.to),
       ready: { creditor: Boolean(S('creditor_id')), iban: Boolean(store.account().iban), mail: C.mail.ready() }, earliest: sepa.earliestCollection(today(), parseInt(S('prenotify_days', '14'), 10) || 14),
       drinksDue: S('drinks_due', ''), drinksOpen: C.drinks.active() ? C.drinks.open().rows.filter(r => r.kind === 'mitglied').reduce((s, r) => s + r.total_cents, 0) : null });
   });
 
   /* ======================================================= für den Verkauf (Kern) */
+  /** Verkauf › Abrechnung: Lässt sich per Lastschrift einziehen (Gläubiger-ID und Vereinskonto eingetragen)? */
+  C.hooks.lastschriftBereit = () => Boolean(S('creditor_id') && store.account().iban);
   /** Verkauf › Abrechnung: offene Verkaufs-Posten, damit nichts übersehen wird */
   C.hooks.drinksOpenCharges = () => db.prepare(`SELECT c.id, c.text, c.cents, c.due_date, m.name AS payer, m.kind AS payer_kind FROM mv_charge c JOIN members m ON m.id = c.member_id
     WHERE c.kind = 'getraenke' AND c.status = 'offen' ORDER BY name_key(m.name, m.kind), c.due_date, c.id`).all();

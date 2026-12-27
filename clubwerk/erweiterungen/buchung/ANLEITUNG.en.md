@@ -42,7 +42,7 @@ The “+ Booking” button is at the top right.
 - **Court / equipment, date, time:** if you change the start, the end moves with it – the duration stays the same.
 - **Booking type:** name and colour, e.g. training or league match. You can choose any booking type you are allowed to use. “– none –” is a perfectly normal booking.
 - **Title / reason:** optional, e.g. “Junior training”.
-- **Member (booking):** who the booking is for. “– Club –” is a club booking (it then needs a booking type or a title). For members, quota and fees apply just as for a booking in the app.
+- **Member (booking):** who the booking is for. “– Club –” is a club booking (it then needs a booking type or a title). For members, quota and guest fee apply just as for a booking in the app. Clubwerk does not charge a court fee here; if one would have been due in the app, the window shows the amount. If needed, you book it by hand under “Fees”.
 - **Playing partners:** choose from the list; they appear as small cards and can be removed again with ×.
 
 ![“More details” unfolded: guests, repeat and internal note.](bild: seite=bk-belegung; klick=#bkNew; klick2=#bdMore; ziel=dialog)
@@ -149,7 +149,7 @@ Fees arise when booking, as open items, and are settled with the next collection
 
 For a fee without a booking, e.g. a hall rental: person, amount (between €0.10 and €1,000), date and text. For members this creates a claim that is collected like a membership fee. For coaches (“Not a member”) the amount goes to the sales account. You need the permission “Book for others”.
 
-Fees booked by hand have a **Cancel** button in their row; the confirmation names the amount, and the open item is withdrawn. If the fee has already been collected or paid, you cancel it in Members (choosing “keep as credit” or “transferred back”). A booking whose fee has been paid can no longer be edited, only cancelled – the fee then stays and the log notes “Fee not cancelled”.
+Fees booked by hand have a **Cancel** button in their row; the confirmation names the amount, and the open item is withdrawn. If the fee has already been collected or paid, you cancel it in Members (as a credit, refunded in cash or transferred back). A booking whose fee has been paid can no longer be edited, only cancelled – the fee then stays and the log notes “Fee not cancelled”.
 
 Fees for a family member or someone with their own payer (“pays for”) appear as an open item with the payer.
 
@@ -448,7 +448,7 @@ Export courts, booking types and settings as a file and import them into another
 
 **In the app** (area “Courts”) the member's own next booking is shown large at the top (“Change” opens it). Below, the member picks a day up to the booking window, an area if there are several (e.g. tennis and padel) and a view: **Free times** (one row per time, one box per court), **Compact** (all courts side by side) or **Detailed** (wide columns with full names, swipe sideways; the phone remembers the choice). A line “On court now” shows who is playing right now.
 
-- **Booking:** tap a free slot, choose the duration (only up to the next booking or the maximum duration), and if you like add playing partners, guests (by name; ticking “Member of a partner club” saves the fee) or equipment (“ball machine”) or “solo” (e.g. ball wall). Anyone with the special right can also book for another member or repeat. A price field shows the guest fee and any court fee in advance; then confirm the court rules and tap “Book”.
+- **Booking:** tap a free slot, choose the duration (only up to the next booking or the maximum duration), and if you like add playing partners, guests (by name; ticking “Member of a partner club” saves the fee) or equipment (“ball machine”) or “solo” (e.g. ball wall). Anyone with the special right can also book for another member or repeat. A price field shows the guest fee and any court fee in advance. A recurring booking (“Repeat”) has no court fee, and the price field says so. Then confirm the court rules and tap “Book”.
 - **Tapping a taken time:** shows who has booked (depending on the setting) and offers “Join waiting list”.
 - **Court code:** after booking, the app shows the code in large digits (“Court code for the gate”, with validity and gates); under “Court codes for the gate” (below “My bookings”) you find the codes of all your bookings for today and tomorrow, as a playing partner too, and for coaches those of their series dates – court and time on the left, the code on the right.
 - **My bookings:** with icons for calendar (the booking goes into the phone's calendar), change and cancel (also at the very bottom of the “Change booking” window: “Cancel booking”); below it “My series” with “End” and “Waiting list” with “Remove”.
@@ -462,8 +462,8 @@ Export courts, booking types and settings as a file and import them into another
 ![The “Find players” window.](bild: app=buchung; klick=.bkm-tabs [data-tab="ms"]; klick2=#bkmMsNew)
 
 **Playing partners (tab at the top of the “Courts” area):**
-- **Find players:** choose the format (for “Training” also how many), then one of your own bookings or “no court yet” with day and time. Playing level, LK range and a note (up to 140 characters, no links) are optional. “Post request” posts it. Only members allowed to use “Courts” in the app can see it – with “Last name, first name” and photo (if shared for court booking), never with phone number or email.
-- **I'm in:** the reply is binding, first come, first served. If the request has a court, you are added to the booking as a player straight away (with the same rules as when booking, e.g. quota). “Details” shows who has already joined and offers **Report**. Your own replies are listed under “My replies” with “Withdraw reply”.
+- **Find players:** choose the format (for “Training” also how many), then one of your own bookings or “no court yet” with day and time. If the court belongs to a department, the window says what players from other departments cost in court fees (charged to whoever made the booking). Playing level, LK range and a note (up to 140 characters, no links) are optional. “Post request” posts it. Only members allowed to use “Courts” in the app can see it – with “Last name, first name” and photo (if shared for court booking), never with phone number or email.
+- **I'm in:** the reply is binding, first come, first served. If the request has a court, you are added to the booking as a player straight away (with the same rules as when booking, e.g. quota). If your own reply costs the person who posted the request a court fee, the amount is shown in the request and you are asked again before you reply. “Details” shows who has already joined and offers **Report**. Your own replies are listed under “My replies” with “Withdraw reply”.
 - **My request:** shows “2 of 3 found” and who replied when (“Remove” takes a reply out). “Edit” changes the request; once there are replies, format, time and court stay as agreed. “Withdraw” ends it; a booked court stays booked.
 - **Book a court:** when a request without a court is full, “Book a court” opens the booking window on the right day with the duration and all players; “For me” reminds you. If no court is free at the start time, the member picks one. Booking follows the normal rules; afterwards the request is done.
 - **I'm looking for players too:** members who voluntarily enter their playing level and LK see matching requests first (same or neighbouring level, LK within the range wanted). Others do not see these details; switching off deletes them at once.

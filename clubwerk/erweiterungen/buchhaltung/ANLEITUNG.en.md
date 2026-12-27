@@ -82,7 +82,7 @@ At the end of each row are **PDF** (opens the invoice), **Paid** (for open invoi
 - **Send reminder:** only for overdue, open invoices. A friendly payment reminder with a new PDF goes out. Each further one is counted (“2nd payment reminder”), and the list remembers how often a reminder was sent.
 - **Mark as paid:** opens the “Record payment” window (see below). For member invoices with an open item the button is missing.
 - **Reopen:** makes a company invoice that was marked as paid open again, for example after a typing mistake.
-- **Cancel invoice:** bottom left, after a short reason (at least three characters). The number stays used, the invoice no longer counts as open and the PDF carries the note “cancelled”. An invoice that counts as paid through the bank statement can only be cancelled once the assignment there has been removed.
+- **Cancel invoice:** bottom left, after a short reason (at least three characters). The number stays used, the invoice no longer counts as open and the PDF carries the note “cancelled”. If it is **already paid**, you choose what happens to the money: refunded in cash today, transferred back today or not yet refunded (offset against a later invoice). The window names the amount and the effect on the cash box. The payment received stays with its date and the refund is a separate booking dated today. If the cash box does not hold enough for a cash refund, Clubwerk tells you. If a payment was merely assigned to the wrong invoice in the bank statement, remove the assignment there instead – after cancelling this is no longer possible.
 
 #### Record payment
 
@@ -293,7 +293,7 @@ You assign payments to invoices through the **bank statement**. With Members it 
 
 - Clubwerk assigns a payment to an invoice if the **invoice number** appears in the payment reference. If the amount matches too, the assignment counts as certain. If more was paid, it counts as probable and the rest stays unassigned.
 - If the amount is too low, there is no automatic assignment. You record part payments by hand on the invoice.
-- An invoice paid this way carries the payment method “Bank statement”. If you want to reopen or cancel it, first remove the assignment in the bank statement.
+- An invoice paid this way carries the payment method “Bank statement”. If you want to reopen it, remove the assignment in the bank statement.
 - To assign, you need the permission “Bank statement” and also “Accounting”.
 - **Debits:** with Accounting, the bank statement also keeps debits. If one matches an expense from the bank account (same amount, up to 14 days apart, payee in the name), Clubwerk suggests it. Other debits appear under Expenses › To record.
 

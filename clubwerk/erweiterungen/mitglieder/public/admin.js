@@ -92,6 +92,13 @@
       .mv-fees label b { margin-left: auto; font-variant-numeric: tabular-nums; }
       .mv-sum { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 0 0; border-top: 1px solid var(--line-soft); margin-top: 14px; }
       .mv-sum b { font-size: 18px; font-variant-numeric: tabular-nums; }
+      .mv-schritte { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid var(--line); border-radius: 14px; }
+      .mv-schritte li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 12px 14px; } .mv-schritte li + li { border-top: 1px solid var(--line-soft); }
+      .mv-snr { display: grid; place-items: center; width: 28px; height: 28px; box-sizing: border-box; border: 1.5px solid var(--line); border-radius: 50%; font-weight: 700; font-size: 14px; color: var(--muted); }
+      .mv-schritte .fertig .mv-snr { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); } .mv-schritte .dran .mv-snr { border-color: var(--brand); color: var(--brand); }
+      .mv-stxt .pill { margin: 2px 0; } .mv-stxt .s { margin-top: 3px; line-height: 1.4; } .mv-warn { color: var(--amber); font-weight: 600; }
+      .mv-sbtn { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; } .mv-sbtn .btn { width: auto; }
+      @media (max-width: 860px) { .mv-schritte li { align-items: start; } .mv-sbtn { grid-column: 2; justify-content: flex-start; } }
       .mv-sig { max-width: 220px; max-height: 70px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
       .mv-stamp img { display: block; max-width: 180px; max-height: 140px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
       .mv-diff td:nth-child(2) { color: var(--muted); text-decoration: line-through; }
@@ -1835,12 +1842,14 @@
       const skip = new Set();
       $('rOut').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0;flex:1 1 180px;min-width:0;line-height:1.25">Vorschau Beitragslauf bis ${deDate(pv.until)}</h3>
           <span class="muted s">${pv.totals.payers} Zahler · ${esc(GK.T(pv.totals.count === 1 ? '1 Position' : '{0} Positionen', [pv.totals.count]))}</span></div>
+        ${pv.stundenOffen ? `<div class="banner a"><span>${esc(GK.T(pv.stundenOffen === 1 ? '1 Stundenmeldung wartet auf Bestätigung. Solange zählen diese Stunden als nicht geleistet und werden berechnet.' : '{0} Stundenmeldungen warten auf Bestätigung. Solange zählen diese Stunden als nicht geleistet und werden berechnet.', [pv.stundenOffen]))}</span>${GK.can('arbeitseinsatz') ? '<button class="btn small" id="rStd">Stunden bestätigen</button>' : ''}</div>` : ''}
         ${pv.warnings.map(w => `<div class="banner a"><span>${esc(w.text)}</span></div>`).join('')}${pv.info.map(w => `<div class="banner ${/ ohne Beitrag: /.test(w) ? 'a' : 'g'}"><span>${esc(w)}</span></div>`).join('')}
         ${pv.positions.length ? `<label class="chk" style="margin-bottom:8px"><input type="checkbox" id="rAll" checked> Alle Positionen abrechnen</label><div class="scroll"><table class="tbl kompakt"><tr><th>Zahler</th><th>Position</th><th>Art</th><th>Fälligkeit</th><th>Zahlung</th><th class="r">Betrag</th></tr>
           ${pv.positions.map(p => `<tr><td><label class="chk"><input type="checkbox" data-key="${esc(p.key)}" checked aria-label="abrechnen"> <b>${esc(GK.lastFirst(p.payer_name))}</b></label></td><td translate="no">${esc(p.text)}</td><td class="k-weg">${esc(KIND[p.kind] || p.kind)}</td><td class="num nw">${deDate(p.due_date)}</td><td class="k-weg">${esc(PAY[p.payment] || p.payment)}</td><td class="r">${euro(p.cents)}</td></tr>`).join('')}</table></div>
           <div class="mv-sum"><span>${Object.entries(pv.totals.byKind).map(([k, c]) => `${esc(GK.T(KIND[k] || k))}: <b style="font-size:14px">${euro(c)}</b>`).join(' · ')}</span><span>Summe <b id="rSum">${euro(pv.totals.cents)}</b></span></div>
           <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" id="rCancel">Verwerfen</button><button class="btn primary" id="rGo">Beiträge abrechnen</button></div>`
           : '<p class="empty">Nichts abzurechnen – alles ist schon bis zu diesem Tag abgerechnet.</p>'}</div>`;
+      if ($('rStd')) $('rStd').onclick = () => GK.go('aw-stunden');
       if (!pv.positions.length) return;
       const sum = () => { $('rSum').textContent = euro(pv.positions.filter(p => !skip.has(p.key)).reduce((s, p) => s + p.cents, 0)); $('rGo').disabled = skip.size >= pv.positions.length; };
       $('rOut').querySelectorAll('[data-key]').forEach(c => { c.onchange = () => { if (c.checked) skip.delete(c.dataset.key); else skip.add(c.dataset.key); $('rAll').checked = !skip.size; sum(); }; });
@@ -1996,10 +2005,16 @@
       ${fees.map(f => `<label class="chk" style="margin-top:12px"><input type="checkbox" data-cxf="${f.id}" ${f.alone ? 'checked' : ''}> Auch „${esc(f.text)}“ (${euro(f.cents)}) stornieren</label>`).join('')}
       ${c.kind === 'beitrag' ? '<label class="chk" style="margin-top:12px"><input type="checkbox" id="cxRe"> Zeitraum beim nächsten Beitragslauf neu abrechnen</label>' : ''}
       ${c.status === 'bezahlt' && c.cents > 0 ? `<p class="s" style="margin:14px 0 6px">${c.paid_via === 'kontoauszug' ? 'Der Betrag ist laut Kontoauszug eingegangen.' : c.paid_via === 'lastschrift' ? 'Der Betrag wurde per Lastschrift eingezogen.' : c.paid_via === 'bar' ? 'Der Betrag wurde bar bezahlt.' : 'Der Betrag ist schon bezahlt.'} Was passiert mit dem Geld?</p>
-        <label class="chk"><input type="radio" name="cxRf" value="guthaben" checked> Als Guthaben behalten (Gutschrift über ${euro(c.cents)})</label>
-        <label class="chk"><input type="radio" name="cxRf" value="zurueck"> Geld wurde zurücküberwiesen</label>` : ''}
+        <div class="mv-cons"><label class="chk"><input type="radio" name="cxRf" value="guthaben" checked> Noch nicht zurückgezahlt – als Guthaben behalten</label>
+        <label class="chk"><input type="radio" name="cxRf" value="bar"> Heute bar zurückgezahlt</label>
+        <label class="chk"><input type="radio" name="cxRf" value="ueberweisung"> Heute zurücküberwiesen</label></div>
+        <p class="muted s" id="cxFolge" aria-live="polite" style="margin:8px 0 0"></p>` : ''}
       <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn danger" id="cxOk">Stornieren</button></div>`);
     $('c').onclick = back || closeDialog;
+    if ($('cxFolge')) {
+      const folge = () => { const v = document.querySelector('[name="cxRf"]:checked').value; $('cxFolge').innerHTML = `${v === 'bar' ? `Die Kasse sinkt heute um ${euro(c.cents)}.` : v === 'ueberweisung' ? `Das Bankkonto sinkt heute um ${euro(c.cents)}, die Kasse bleibt unverändert.` : `Kasse und Bankkonto bleiben unverändert. ${euro(c.cents)} werden mit der nächsten Zahlung verrechnet.`} Der Zahlungseingang vom ${deDate(c.paid_at)} bleibt stehen.`; };
+      document.querySelectorAll('[name="cxRf"]').forEach(x => { x.onchange = folge; }); folge();
+    }
     $('cxOk').onclick = () => GK.busy($('cxOk'), async () => { try { await api(`charges/${c.id}/cancel`, 'POST', { reason: val('cxR'), rebill: $('cxRe') ? $('cxRe').checked : false, refund: (document.querySelector('[name="cxRf"]:checked') || {}).value, fees: [...document.querySelectorAll('[data-cxf]:checked')].map(x => +x.dataset.cxf) }); closeDialog(); toast('Storniert.'); again(); } catch (e) { fail(e); } });
   }
   function bindCharges(el, again) {
@@ -2170,29 +2185,49 @@
   async function collectionDetail(id, again, fresh) {
     await loadMeta();
     const k = await api('collections/' + id);
-    const open = k.status === 'erstellt', vorab = open && !k.prenotified_at && k.rows.some(r => r.email);   // vorab: die Vorabinformation ist der nächste Schritt – der grüne Knopf zeigt immer auf den nächsten
-    const kommt = k.collection_date > st.meta.today;
+    const open = k.status === 'erstellt', mails = k.rows.filter(r => r.email).length, briefe = k.rows.length - mails;
+    const gesperrt = k.collection_date > st.meta.today;   // Schritt 3 erst ab dem Einzugstag (der Server prüft es selbst)
+    const e1 = Boolean(mails ? k.prenotified_at : k.letters_at), e2 = Boolean(k.file_at), e3 = k.status === 'gebucht';
+    // der grüne Knopf zeigt immer auf den nächsten fälligen Schritt; nach dem Einzugstag hat eine Vorabinformation keinen Sinn mehr
+    const dran = !open ? 0 : !e1 && gesperrt ? 1 : !e2 ? 2 : gesperrt ? 0 : 3;
+    const schritt = (n, titel, fertig, stand, hinweis, knoepfe) => `<li class="${fertig ? 'fertig' : n === dran ? 'dran' : ''}"${n === dran ? ' aria-current="step"' : ''}><span class="mv-snr" aria-hidden="true">${fertig ? '✓' : n}</span>
+      <div class="mv-stxt"><b>${n}. ${titel}</b> ${stand}${hinweis ? `<div class="s ${hinweis[0]}">${hinweis[1]}</div>` : ''}</div><div class="mv-sbtn">${knoepfe}</div></li>`;
+    const fehlt = t => `<span class="pill a">${t}</span>`, da = t => `<span class="pill g">${t}</span>`;
+    const g = n => (n === dran ? ' primary' : '');
     dialog(`<h2>${k.kind === 'getraenke' ? 'Verkaufs-Einzug' : 'Einzug'} zum ${deDate(k.collection_date)}</h2>
-      ${fresh ? `<div class="banner g"><span>Einzug erstellt${k.kind === 'getraenke' ? ', die Verkaufskonten sind abgerechnet' : ''}. Jetzt <b>1.</b> die Vorabinformation verschicken, <b>2.</b> die SEPA-Datei herunterladen und im Online-Banking hochladen. Kam nach 1–2 Wochen nichts zurück: „Zahlung erfolgt“.</span></div>` : ''}
-      <div class="row" style="gap:6px;margin:-4px 0 12px">${pill(k.status === 'gebucht' ? ['g', 'verbucht'] : k.status === 'verworfen' ? ['', 'verworfen'] : ['a', 'erstellt'])}<span class="pill">${k.count} Lastschriften · ${euro(k.cents)}</span>${k.prenotified_at ? `<span class="pill g">Vorabinfo ${deTime(k.prenotified_at)}</span>` : '<span class="pill a">Vorabinfo fehlt</span>'}</div>
-      <div class="toolbar"><button class="btn${vorab ? ' primary' : ''}" id="kMail">Vorabinformation per E-Mail</button><a class="btn${open && !vorab ? ' primary' : ''}" href="${BASE}collections/${id}/xml" download>SEPA-Datei herunterladen</a>${k.rows.some(r => r.email) ? '<button class="btn" id="kPrev" type="button">Vorschau der Vorabinformation</button>' : ''}<a class="btn" href="${BASE}collections/${id}/letters.pdf" target="_blank">Briefe für Mitglieder ohne E-Mail</a>
-        ${open ? '<button class="btn" id="kBooked">Zahlung erfolgt (alle ohne Rücklastschrift)</button><button class="btn danger" id="kDel">Verwerfen</button>' : ''}</div>
-      ${open ? '<p class="muted s" style="margin:0 0 10px">Erst buchen, wenn keine Rücklastschrift mehr kommt (meist nach 1–2 Wochen). Rückläufer vorher unten beim Zahler erfassen. Einzelne Posten lassen sich auch unter „Offene Posten → Im Einzug“ buchen.</p>' : ''}
+      ${fresh ? `<div class="banner g"><span>Einzug erstellt${k.kind === 'getraenke' ? ', die Verkaufskonten sind abgerechnet' : ''}. Jetzt die drei Schritte der Reihe nach.</span></div>` : ''}
+      <div class="row" style="gap:6px;margin:-4px 0 12px">${pill(k.status === 'gebucht' ? ['g', 'verbucht'] : k.status === 'verworfen' ? ['', 'verworfen'] : ['a', 'erstellt'])}<span class="pill">${esc(GK.T(k.count === 1 ? '1 Lastschrift' : '{0} Lastschriften', [k.count]))} · ${euro(k.cents)}</span></div>
+      ${k.status === 'verworfen' ? '' : `<ol class="mv-schritte">
+        ${schritt(1, 'Vorabinformation', e1, k.prenotified_at ? da(`verschickt am ${deTime(k.prenotified_at)}`) : e1 ? da(`Briefe geholt am ${deTime(k.letters_at)}`) : open ? fehlt('offen') : '<span class="pill">nicht verschickt</span>',
+    briefe && mails && k.prenotified_at && open ? (k.letters_at ? ['muted', `Briefe geholt am ${deTime(k.letters_at)}`] : ['mv-warn', esc(GK.T(briefe === 1 ? '1 Zahler ohne E-Mail braucht noch einen Brief.' : '{0} Zahler ohne E-Mail brauchen noch einen Brief.', [briefe]))])
+      : !e1 && open ? ['muted', 'Betrag, Termin und Mandat ankündigen, bevor die Bank einzieht.'] : null,
+    `${mails ? `<button class="btn${g(1)}" id="kMail">Per E-Mail senden</button><button class="btn" id="kPrev" type="button">Vorschau</button>` : ''}${briefe ? `<a class="btn${mails ? '' : g(1)}" id="kBrief" href="${BASE}collections/${id}/letters.pdf" target="_blank">${esc(GK.T(briefe === 1 ? '1 Brief' : '{0} Briefe', [briefe]))}</a>` : ''}`)}
+        ${schritt(2, 'SEPA-Datei', e2, e2 ? da(`geholt am ${deTime(k.file_at)}`) : open ? fehlt('offen') : '<span class="pill">nicht geholt</span>',
+    !open ? null : !e1 && gesperrt ? ['mv-warn', 'Die Vorabinformation ist noch nicht verschickt. Nur weitermachen, wenn die Zahler anders Bescheid wissen.'] : ['muted', 'Im Online-Banking unter „Sammellastschrift“ hochladen.'],
+    `<a class="btn${g(2)}" id="kFile" href="${BASE}collections/${id}/xml" download>${e2 ? 'Erneut holen' : 'SEPA-Datei holen'}</a>`)}
+        ${schritt(3, 'Zahlung erfolgt', e3, e3 ? da(`verbucht am ${deTime(k.booked_at)}`) : gesperrt ? `<span class="pill">ab ${deDate(k.collection_date)}</span>` : fehlt('offen'),
+    e3 ? null : gesperrt ? ['muted', `Gesperrt bis zum Einzugstag am ${deDate(k.collection_date)}: Vorher kann kein Geld da sein.`] : !e2 ? ['mv-warn', 'Die SEPA-Datei wurde hier noch nicht geholt. Nur buchen, wenn das Geld wirklich da ist.'] : ['muted', 'Erst buchen, wenn keine Rücklastschrift mehr kommt (meist nach 1–2 Wochen). Rückläufer vorher unten erfassen.'],
+    e3 ? '' : `<button class="btn${g(3)}" id="kBooked"${gesperrt ? ' disabled' : ''}>Zahlung erfolgt</button>`)}
+      </ol>`}
       <div class="scroll" style="max-height:56vh"><table class="tbl kompakt k-name-voll"><tr><th>Zahler</th><th>E-Mail</th><th>Posten</th><th class="r">Betrag</th><th></th></tr>
         ${k.rows.map(r => `<tr class="${r.returned ? 'off' : ''}"><td><b>${esc(GK.lastFirst(r.name))}</b>${r.member_no ? `<div class="muted s">Nr. ${esc(r.member_no)}</div>` : ''}</td><td class="s">${esc(r.email || '–')}</td><td class="s" translate="no">${esc(r.texts)}</td><td class="r">${euro(r.cents)}</td>
           <td class="r">${k.status !== 'verworfen' ? `<button class="btn small danger" data-ret="${r.member_id}">Rücklastschrift</button>` : ''}</td></tr>`).join('')}
         ${k.returnedOnly.map(r => `<tr class="off"><td><b>${esc(GK.lastFirst(r.name))}</b></td><td></td><td class="s">zurückgebucht</td><td></td><td></td></tr>`).join('')}</table></div>
       <div id="kMv" class="hidden" style="margin-top:14px"></div>
-      <div class="btns"><button class="btn primary" id="c">Schließen</button></div>`, true);
+      ${open ? '<div class="dz"><button class="btn danger" id="kDel">Einzug verwerfen …</button></div>' : ''}
+      <div class="btns"><button class="btn${dran ? '' : ' primary'}" id="c">Schließen</button></div>`, true);
     $('c').onclick = () => { closeDialog(); again(); };
+    // nach dem Holen von Datei oder Briefen: Stand neu zeigen, sobald der Server ihn hat (das Fenster muss noch offen sein)
+    const geholt = (el, feld) => { if (el) el.onclick = () => { let n = 0; const alt = k[feld], schau = async () => { if (!el.isConnected) return; const x = await api('collections/' + id).catch(() => null); if (!el.isConnected) return; if (x && x[feld] !== alt) back(); else if (++n < 6) setTimeout(schau, 1000); }; setTimeout(schau, 700); }; };
+    geholt($('kFile'), 'file_at'); geholt($('kBrief'), 'letters_at');
     mailPrevIn($('kPrev'), $('kMv'), () => ({ art: ART('vorabinfo'), params: { collection: id } }));
     const back = () => collectionDetail(id, again).catch(fail);
-    $('kMail').onclick = () => confirmIn(`Vorabinformation an ${k.rows.filter(r => r.email).length} Zahler schicken?`, `Jede/r bekommt Betrag, Termin, Mandatsreferenz und Gläubiger-ID.${k.rows.some(r => !r.email) ? ` ${k.rows.filter(r => !r.email).length} ohne E-Mail – für sie gibt es die Briefe als PDF.` : ''}`, 'Senden', async () => {
+    if ($('kMail')) $('kMail').onclick = () => confirmIn(`Vorabinformation an ${k.rows.filter(r => r.email).length} Zahler schicken?`, `Jede/r bekommt Betrag, Termin, Mandatsreferenz und Gläubiger-ID.${k.rows.some(r => !r.email) ? ` ${k.rows.filter(r => !r.email).length} ohne E-Mail – für sie gibt es die Briefe als PDF.` : ''}`, 'Senden', async () => {
       try { const r = await api(`collections/${id}/prenotify`, 'POST', {}); versandFenster('Vorabinformation', r.job, r.missing.length ? GK.T('{0} ohne E-Mail – für sie gibt es die Briefe als PDF.', [r.missing.length]) : '', back); } catch (e) { if (e.status === 409 && e.job) versandFenster('Vorabinformation', e.job, '', back); else fail(e); }
     }, back, { safe: true });
-    if ($('kBooked')) $('kBooked').onclick = () => confirmIn('Zahlung erfolgt?', `${GK.T('Alle noch nicht gebuchten Lastschriften dieses Einzugs (insgesamt {0} über {1}) werden als bezahlt gebucht. Das lässt sich danach nicht mehr im Ganzen zurücknehmen, nur noch als Rücklastschrift je Zahler.', [k.count, euro(k.cents)])}${kommt ? `\n\n${GK.T('Achtung: Der Einzugstag ist erst am {0}. Bitte erst buchen, wenn das Geld auf dem Vereinskonto ist.', [deDate(k.collection_date)])}` : ''}`, kommt ? 'Trotzdem buchen' : 'Buchen', async () => {
+    if ($('kBooked')) $('kBooked').onclick = () => confirmIn('Zahlung erfolgt?', `${GK.T('Alle noch nicht gebuchten Lastschriften dieses Einzugs (insgesamt {0} über {1}) werden als bezahlt gebucht. Das lässt sich danach nicht mehr im Ganzen zurücknehmen, nur noch als Rücklastschrift je Zahler.', [k.count, euro(k.cents)])}${e2 ? '' : `\n\n${GK.T('Achtung: Die SEPA-Datei wurde hier noch nicht geholt.')}`}`, 'Buchen', async () => {
       try { await api(`collections/${id}/booked`, 'POST', { date: val('kbD') || undefined }); toast('Verbucht.'); back(); } catch (e) { fail(e); }
-    }, back, { safe: !kommt, html: `<label class="f">Datum der Gutschrift auf dem Vereinskonto<input id="kbD" type="date" value="${esc(st.meta.today)}"></label>` });
+    }, back, { safe: e2, html: `<label class="f">Datum der Gutschrift auf dem Vereinskonto<input id="kbD" type="date" min="${esc(k.collection_date)}" value="${esc(st.meta.today)}"></label>` });
     if ($('kDel')) $('kDel').onclick = () => {
       const runs = k.runs.filter(r => r.undo), drinks = runs.some(r => r.kind === 'getraenke');
       dialog(`<h2>Einzug verwerfen?</h2><p class="muted" style="margin-top:0">Nur, wenn die SEPA-Datei <b>nicht</b> bei der Bank eingereicht wurde. Alle Posten werden wieder offen.</p>

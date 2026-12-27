@@ -189,11 +189,11 @@
   window.GKPin = {
     dots,
     pad: (title, sub, n = 0) => `<h2>${title}</h2><div class="sub">${sub}</div><div class="pin-dots" id="dots">${dots(n)}</div>
-      <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button class="fn" data-k="x">Abbrechen</button><button data-k="0">0</button><button class="fn" data-k="ok">OK</button></div><div class="err" id="perr"></div>`,
+      <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button class="fn" data-k="del" aria-label="Letzte Ziffer löschen">⌫</button><button data-k="0">0</button><button class="fn" data-k="ok">OK</button><button class="fn weit" data-k="x">Abbrechen</button></div><div class="err" id="perr"></div>`,
   };
 
   /* PIN-Fenster der Modul-Tablets: Ziffernblock zeigen und bedienen. o: { show(html), close(), title, sub (fertig maskiert), auto (bei der 6. Ziffer
-     gleich absenden), min + minText (zu kurz: nur Hinweis) }. submit(pin) liefert bei Erfolg nichts, bei Fehler den Text (kommt in die Fehlerzeile,
+     gleich absenden), max (höchstens so viele Ziffern, sonst 6 – 8 für PINs aus der Mitglieder-App), min + minText (zu kurz: nur Hinweis) }. submit(pin) liefert bei Erfolg nichts, bei Fehler den Text (kommt in die Fehlerzeile,
      die Eingabe wird geleert). */
   window.GKPin.ask = (o, submit) => {
     const $e = id => document.getElementById(id);
@@ -212,7 +212,8 @@
         const k = b.dataset.k;
         if (k === 'x') return o.close();
         if (k === 'ok') return go();
-        if (pin.length < 6) { pin += k; dots(); $e('perr').textContent = ''; }
+        if (k === 'del') { pin = pin.slice(0, -1); dots(); $e('perr').textContent = ''; return; }
+        if (pin.length < (o.max || 6)) { pin += k; dots(); $e('perr').textContent = ''; }
         if (o.auto && pin.length === 6) go();
       };
     });

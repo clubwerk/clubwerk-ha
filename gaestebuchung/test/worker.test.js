@@ -116,7 +116,11 @@ test('Bezahlen per Weiterleitung: Capture serverseitig, nur COMPLETED = bezahlt,
   s = await sync({ quittungen: [{ ref: r.ref, version: b.version, stand: 'eingetragen' }] });
   s = await sync(); assert.ok(!s.d.buchungen.some(x => x.ref === r.ref), 'nach Quittung nicht mehr gemeldet');
   assert.match(await (await rufe(`/buchung/${r.ref}?t=${r.t}`)).text(), /Code fürs Tor ist unterwegs/);
-  assert.equal((await rufe(`/buchung/${r.ref}?t=falsch`)).status, 404, 'Link ohne richtiges Token');
+  const falsch = await rufe(`/buchung/${r.ref}?t=falsch`); assert.equal(falsch.status, 404, 'Link ohne richtiges Token');
+  assert.match(await falsch.text(), /href="\/">Freie Zeiten ansehen/, 'Fehlerseite mit Rückweg');
+  const kurz = await rufe('/buchung/G-12', { headers: { Accept: 'text/html,*/*' } }); assert.equal(kurz.status, 404);
+  assert.match(await kurz.text(), /Diese Seite gibt es nicht[^]*href="\/">Freie Zeiten ansehen/, 'abgeschnittener Buchungslink: Seite mit Rückweg');
+  assert.equal(await (await rufe('/gibt-es-nicht.png')).text(), 'Nicht gefunden', 'fehlende Datei: keine Seite');
   // Zeit ist jetzt belegt
   const [s2] = await jrufe('/api/v1/reservieren', gast({ platz: 2, datum: D2, beginn: '10:00', email: 'x@example.com' })); assert.equal(s2, 409);
   // Storno durch den Gast vor der Frist: Erstattung, danach „erstattet“

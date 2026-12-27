@@ -7,7 +7,7 @@
    unabhängig von der Getränke-PIN. Gespeichert werden nur Hashes, nie Schlüssel oder PINs im Klartext. */
 const crypto = require('crypto');
 const { db, getSetting, audit, once } = require('./db');
-const auth = require('./auth');
+const auth = require('./auth'), pintext = require('./pintext');
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS member_devices (
@@ -297,7 +297,7 @@ async function checkJetzt(scope, deviceToken, pin, row, opts) {
     if (!w) return { error: 'Dieses Gerät ist nicht (mehr) freigeschaltet. Bitte beim Vorstand einen neuen QR-Code holen.', status: 403, device: true };
     d = db.prepare('SELECT * FROM member_devices WHERE id = ?').get(w.deviceId);
   }
-  if (d.locked_until && d.locked_until > Date.now()) return { error: `Zu viele falsche PINs – bitte ${Math.ceil((d.locked_until - Date.now()) / 60000)} Min. warten.`, status: 429 };
+  if (d.locked_until && d.locked_until > Date.now()) return { error: pintext.gesperrt(Math.ceil((d.locked_until - Date.now()) / 60000)), status: 429 };
   if (!(await auth.verifySecret(String(pin || ''), d.pin_hash))) {
     // am gemeinsamen Tablet zählen Fehlversuche NICHT auf das Handy – sonst könnte jemand am Tablet das Handy eines anderen sperren.
     // Das Tablet hat eigene Grenzen (je Mitglied, je Gerät, insgesamt).
@@ -311,7 +311,7 @@ async function checkJetzt(scope, deviceToken, pin, row, opts) {
     }
     const lock = n >= LOCK_STREAK ? (total >= LOCK_LONG_AFTER ? 30 : 5) : 0;
     db.prepare('UPDATE member_devices SET failed = ?, failed_total = ?, locked_until = ? WHERE id = ?').run(lock ? 0 : n, total, lock ? Date.now() + lock * 60000 : null, d.id);
-    return { error: lock ? `PIN ${LOCK_STREAK}-mal falsch – ${lock} Minuten gesperrt. Nach ${BLOCK_AFTER} Fehlversuchen wird das Handy ganz gesperrt.` : 'Falsche PIN', status: lock ? 429 : 401, pin: true };
+    return { error: lock ? `PIN ${LOCK_STREAK}-mal falsch – ${lock} Minuten gesperrt. Nach ${BLOCK_AFTER} Fehlversuchen wird das Handy ganz gesperrt.` : pintext.falsch(Math.min(LOCK_STREAK - n, BLOCK_AFTER - total)), status: lock ? 429 : 401, pin: true };
   }
   if (auth.pinUmstellen(d.pin_hash)) db.prepare('UPDATE member_devices SET pin_hash = ? WHERE id = ? AND pin_hash = ?').run(await auth.hashPin(String(pin)), d.id, d.pin_hash);   // alte PIN auf Pfeffer umstellen
   // PIN am gemeinsamen Tablet zählt nicht als Nutzung des Handys – sonst bliebe ein verlorenes Handy gekoppelt, solange das Mitglied am Tablet bucht (expireIdle)

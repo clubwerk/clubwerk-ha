@@ -104,27 +104,31 @@ CREATE TABLE IF NOT EXISTS bh_cash_close (
   const DIR = () => path.join(C.require('./db').DATA_DIR, 'belege', 'buchhaltung', 'ausgaben');
 
   /* ---------- Bareinnahmen der Module (GoBD-Buchungen mit Zahlweg „bar“, ohne die eigenen Tabellen) je Tag und Art ---------- */
-  let memo = null;   // je Anfrage: dieselben Buchungen nicht mehrfach aus dem Journal rechnen
+  let memo = null;   // dieselben Buchungen nicht mehrfach aus dem Journal rechnen, solange dort nichts dazukommt
   function barIncome(from, to) {
-    const k = `${from}|${to}`;
+    const k = `${from}|${to}|${gobd().stand()}`;
     if (memo && memo.k === k && Date.now() - memo.at < 2000) return memo.v;
     const ks = new Map(gobd().keys().map(x => [x.key, x])), agg = new Map();
     for (const p of gobd().postings(from, to)) {
       if (p.via !== 'bar' || /^bh_(expense|cash_move):/.test(p.ref || '')) continue;
-      const g = `${p.date}|${p.key}`, e = agg.get(g) || { date: p.date, key: p.key, label: (ks.get(p.key) || { label: p.key }).label, cents: 0, n: 0 };
+      const g = `${p.date}|${p.key}|${p.rueck ? p.doc : ''}`, e = agg.get(g) || { date: p.date, key: p.key, label: (ks.get(p.key) || { label: p.key }).label, cents: 0, n: 0, ...(p.rueck ? { rueck: p.text, doc: p.doc } : {}) };   // Rückzahlungen einzeln, mit Beleg
       e.cents += p.cents; e.n++; agg.set(g, e);
     }
     const v = [...agg.values()].filter(e => e.cents);
     memo = { k, at: Date.now(), v };
     return v;
   }
+  /** In welche Kasse gehören Bareinnahmen (und Bar-Rückzahlungen) dieser Erlösart? */
+  const kasseFuer = key => { const z = cashRow(Number(cashMap()[key]) || 0); return z && z.active ? z : defCash(); };
   /** Alle Kassenbewegungen einer Kasse vom Anfangsbestand bis to: [{ date, cents, text, sub, doc, src, id }] */
   function entries(c, to) {
     if (!c || to < c.start_date) return [];
-    const out = [], map = cashMap(), def = defCash();
+    const out = [];
+    const kasse = new Map();
     for (const e of barIncome(c.start_date, to)) {
-      const target = Number(map[e.key]) && cashRow(Number(map[e.key])) && cashRow(Number(map[e.key])).active ? Number(map[e.key]) : def && def.id;
-      if (target === c.id) out.push({ date: e.date, cents: e.cents, text: `Bareinnahmen – ${e.label.replace(/^Verkauf bar\/Karte: /, 'Verkauf: ')}`, sub: e.n === 1 ? '1 Buchung' : `${e.n} Buchungen`, doc: '', src: 'ein', key: e.key });
+      const target = (kasse.get(e.key) || kasse.set(e.key, kasseFuer(e.key)).get(e.key) || {}).id;
+      if (target === c.id && e.rueck) out.push({ date: e.date, cents: e.cents, text: `Rückzahlung bar – ${e.label}`, sub: e.rueck.replace(/^Rückzahlung: /, 'Storno: '), doc: e.doc, src: 'ein', key: e.key });
+      else if (target === c.id) out.push({ date: e.date, cents: e.cents, text: `Bareinnahmen – ${e.label.replace(/^Verkauf bar\/Karte: /, 'Verkauf: ')}`, sub: e.n === 1 ? '1 Buchung' : `${e.n} Buchungen`, doc: '', src: 'ein', key: e.key });
     }
     for (const x of db.prepare("SELECT * FROM bh_expense WHERE paid_from = 'kasse' AND cash_id = ? AND date <= ?").all(c.id, to)) {
       if (x.date >= c.start_date) out.push({ date: x.date, cents: -x.gross, text: `${x.payee}: ${x.purpose}`, sub: typeName(x.type_id), doc: x.no, src: 'aus', id: x.id });
@@ -655,6 +659,12 @@ CREATE TABLE IF NOT EXISTS bh_cash_close (
           level: list.length === 1 && word && x.payee.toLowerCase().includes(word) ? 'sicher' : 'wahrscheinlich', note: `vom ${deD(x.date)}: ${x.purpose}` });
       }
       return out;
+    },
+    /** Bar-Rückzahlung heute: Reicht der Bestand der zuständigen Kasse(n)? parts = [{ key, cents }] → Meldung oder null (Zuordnung wie im Kassenbuch) */
+    barRueckzahlung: parts => {
+      const je = new Map(), d = today();
+      for (const p of parts) { const c = kasseFuer(p.key); if (c && c.start_date <= d) je.set(c.id, (je.get(c.id) || 0) + p.cents); }
+      try { for (const [id, cents] of je) noMinus(cashRow(id), d, -cents); return null; } catch (e) { if (e.fachlich) return e.message; throw e; }
     },
     paymentTargets: () => db.prepare("SELECT * FROM bh_expense WHERE status = 'aktiv' AND paid_from = 'bank' AND bank_entry_id IS NULL ORDER BY date DESC LIMIT 200").all()
       .map(x => ({ key: `a:${x.id}`, label: x.payee, sub: `${x.no} vom ${deD(x.date)}`, cents: -x.gross, kind: 'ausgabe' })),

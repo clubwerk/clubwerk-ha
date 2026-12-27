@@ -420,7 +420,7 @@
         if (r === false) { pin = ''; draw(onDone.lastError || 'PIN falsch.'); } else closeDialog();
         return;
       }
-      if (pin.length < max) pin += key;
+      if (key === 'del') pin = pin.slice(0, -1); else if (pin.length < max) pin += key;
       draw();
     };
   }
@@ -707,7 +707,7 @@
         <div class="chips">${chips.map(c => `<button data-c="${c}" class="${note === c ? 'on' : ''}">${c}</button>`).join('')}</div>
         <div class="pad">
           ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}
-          <button class="fn" data-k="del">⌫</button><button data-k="0">0</button><button class="fn" data-k="00">00</button>
+          <button class="fn" data-k="del" aria-label="Letzte Ziffer löschen">⌫</button><button data-k="0">0</button><button class="fn" data-k="00">00</button>
         </div>
         <div class="err">${esc(err)}</div>
         <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-k="x">Abbrechen</button><button class="btn primary" data-k="ok">Hinzufügen</button></div>`;

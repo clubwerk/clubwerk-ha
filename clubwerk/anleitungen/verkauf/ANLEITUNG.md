@@ -60,7 +60,7 @@ Hier trägst du etwas nach, das am Tablet vergessen wurde: **Konto**, **Artikel*
 
 ![Rückfrage beim Stornieren einer Buchung.](bild: seite=buchungen; klick=[data-cx]; ziel=#askBox)
 
-Der Knopf „Storno“ nimmt eine Buchung zurück: Der Betrag verschwindet vom Konto, der Artikel kommt wieder in den Bestand. Ist die Buchung **schon abgerechnet**, sagt Clubwerk dir, in welcher Abrechnung sie steckt. Du hast dann diese Möglichkeiten:
+Der Knopf „Storno“ nimmt eine Buchung zurück: Der Betrag verschwindet vom Konto, der Artikel kommt wieder in den Bestand. Hat ein Gast **bar bezahlt**, nennt die Rückfrage den Betrag, um den die Kasse heute sinkt; der Verkaufstag bleibt im Kassenbuch, wie er war. Ist die Buchung **schon abgerechnet**, sagt Clubwerk dir, in welcher Abrechnung sie steckt. Du hast dann diese Möglichkeiten:
 
 - **Gutschrift buchen:** Der Betrag wird bei der nächsten Abrechnung vom Konto abgezogen.
 - **Lauf zurücknehmen und stornieren:** Gibt es einen Verkaufs-Einzug, aus dem noch nichts eingezogen wurde, nimmst du lieber den ganzen Lauf zurück. Die Buchung wird dann normal storniert, die übrigen Konten des Laufs sind wieder offen.
@@ -72,11 +72,11 @@ Der Knopf „Storno“ nimmt eine Buchung zurück: Der Betrag verschwindet vom K
 
 ![Die Reiter des Verkaufs mit den Knöpfen der Abrechnung rechts daneben.](bild: seite=abrechnung; ziel=.tabrow:has(> .drinktabs))
 
-Hier rechnet ihr ab: Liste holen, in der Vereinsverwaltung abbuchen, hier als abgerechnet markieren. Die Liste zeigt genau den Stand von „Stand der Liste“. Was danach am Tablet gebucht wird, bleibt für die nächste Abrechnung offen.
+Hier rechnet ihr ab. Ist die Lastschrift eingerichtet (Mitgliederverwaltung mit Gläubiger-ID und IBAN), zieht ihr die Beträge mit einem Knopf ein. Ohne Lastschrift: Liste holen, in der Vereinsverwaltung abbuchen, hier als abgerechnet markieren. Die Liste zeigt genau den Stand von „Stand der Liste“. Was danach am Tablet gebucht wird, bleibt für die nächste Abrechnung offen.
 
 #### Knöpfe oben
 
-Die Knöpfe stehen rechts neben den Reitern (siehe Bild oben).
+Die Knöpfe stehen rechts neben den Reitern (siehe Bild oben). Mit eingerichteter Lastschrift stehen „Abtippliste“, „Alle als abgerechnet markieren“ und „Excel“ in der Karte „Ohne Lastschrift abrechnen“.
 
 - **Liste aktualisieren** holt den aktuellen Stand.
 - **+ Betrag auf Konto** bucht einen freien Betrag mit Text (Essen, Startgeld, eine Kiste fürs Fest) auf ein Konto. Er wird bezahlt wie jede Tablet-Buchung.
@@ -86,11 +86,11 @@ Die Knöpfe stehen rechts neben den Reitern (siehe Bild oben).
 
 ![Das Fenster „Betrag auf ein Konto buchen“.](bild: seite=abrechnung; klick=#addAmt; ziel=dialog)
 
-#### So geht's
+#### Ohne Lastschrift abrechnen
 
-![Die aufklappbare Kurzanleitung.](bild: seite=abrechnung; klick=details.howto summary; ziel=details.howto)
+![Die aufgeklappte Karte „Ohne Lastschrift abrechnen“.](bild: seite=abrechnung; klick=#ohneLast summary; ziel=#ohneLast)
 
-Unter „So geht's“ steht der Ablauf in drei Schritten: Excel herunterladen oder Abtippliste öffnen, in der Vereinsverwaltung abbuchen, hier die Konten als abgerechnet markieren. Ihr offener Betrag steht danach auf 0.
+Für Mannschaften und alle, die anders zahlen. Aufgeklappt zeigt die Karte die Knöpfe, und in der Liste erscheint je Konto **Abrechnen …**. Ohne eingerichtete Lastschrift stehen die Knöpfe oben, und die Kurzanleitung heißt „So geht's“. Dort steht der Ablauf in drei Schritten: Excel herunterladen oder Abtippliste öffnen, in der Vereinsverwaltung abbuchen, hier die Konten als abgerechnet markieren. Ihr offener Betrag steht danach auf 0.
 
 #### Kennzahlen
 
@@ -106,13 +106,13 @@ Diese Karte gibt es nur mit der Mitgliederverwaltung und dem Recht „Beiträge 
 
 #### Liste der offenen Konten
 
-Die Tabelle zeigt je Konto: **Konto**, **offen seit**, die Stückzahlen je **Kategorie** (in eurer Reihenfolge), **Betrag** und – mit dem Recht „Abrechnung“ – den Knopf **Abrechnen …**. Die Summe steht unten. Mannschaften tragen die Markierung „Mannschaft“. Rot markiert ist, was zusätzlich noch auf einer Veranstaltungsliste offen ist. Mit **Abrechnen …** schließt du ein einzelnes Konto ab, Clubwerk fragt vorher nach.
+Die Tabelle zeigt je Konto: **Konto**, **offen seit**, die Stückzahlen je **Kategorie** (in eurer Reihenfolge), **Betrag** und – mit dem Recht „Abrechnung“ – den Knopf **Abrechnen …** (mit eingerichteter Lastschrift erst, wenn „Ohne Lastschrift abrechnen“ aufgeklappt ist). Die Summe steht unten. Mannschaften tragen die Markierung „Mannschaft“. Rot markiert ist, was zusätzlich noch auf einer Veranstaltungsliste offen ist. Mit **Abrechnen …** schließt du ein einzelnes Konto ab, Clubwerk fragt vorher nach.
 
-![Rückfrage beim Abrechnen eines Kontos.](bild: seite=abrechnung; klick=[data-settle]; ziel=#askBox)
+![Rückfrage beim Abrechnen eines Kontos.](bild: seite=abrechnung; klick=#ohneLast summary; klick2=[data-settle]; ziel=#askBox)
 
 #### Abtippliste
 
-![Die Abtippliste: Der fertige Buchungstext zum Kopieren (darunter folgen die Konten zum Abhaken).](bild: seite=abrechnung; klick=#abtipp; ziel=#dialog .row:has(#btCopy))
+![Die Abtippliste: Der fertige Buchungstext zum Kopieren (darunter folgen die Konten zum Abhaken).](bild: seite=abrechnung; klick=#ohneLast summary; klick2=#abtipp; ziel=#dialog .row:has(#btCopy))
 
 Für die Vereinsverwaltung ohne Einzug: Die Liste ist nach Nachname sortiert, Mannschaften stehen am Ende. Über der Liste steht der fertige **Buchungstext**. Er lässt sich als Vorlage ändern (Platzhalter `{von}`, `{bis}`, `{jahr}`, `{verein}`) und mit „Buchungstext kopieren“ übernehmen. Ein Tipp auf einen Betrag kopiert ihn. Mit dem Kästchen hakst du ab, was schon eingetragen ist (der Haken gilt auf diesem Gerät und nur, solange der Betrag gleich bleibt). „Drucken / als PDF speichern“ macht eine Papierliste.
 
@@ -412,7 +412,7 @@ Oben stehen die Mitglieder, die in letzter Zeit oft hier waren („Gerade oft hi
 
 > Tipp: Ist **Nur anschreiben** eingeschaltet (Verkauf › Einstellungen › Kassenpflicht), fehlen „Gast · bar zahlen“, der Barverkauf ohne Namen und alle Knöpfe zum Bezahlen mit Bargeld oder Karte.
 
-1. **Namen antippen.** Dann fragt das Tablet nach der PIN. Wer noch keine hat, legt beim ersten Mal eine fest (4 bis 6 Ziffern, zweimal eingeben, leicht zu erratende wie 1234 gehen nicht). „Später“ ist möglich, buchen geht dann weiter.
+1. **Namen antippen.** Dann fragt das Tablet nach der PIN. Wer noch keine hat, legt beim ersten Mal eine fest (4 bis 6 Ziffern, zweimal eingeben, leicht zu erratende wie 1234 gehen nicht). „Später“ ist möglich, buchen geht dann weiter. Vertippt? **⌫** nimmt die letzte Ziffer zurück. Nach einer falschen PIN steht da, wie viele Versuche noch bleiben („PIN falsch – noch 3 Versuche.“), nach fünf Fehlversuchen, wie lange gesperrt ist.
 2. **Artikel antippen.** Jeder Tipp ist ein Stück, die Zahl steht auf der Kachel. Rechts steht der Warenkorb mit **+** und **−**, „Auswahl leeren“ beginnt von vorn.
 3. **Auf mein Konto buchen.** Die Bestätigung zeigt, was gebucht ist und wie viel offen ist.
 4. **Rückgängig** ist 20 Sekunden lang möglich. Danach nur noch in der Verwaltung (Storno).

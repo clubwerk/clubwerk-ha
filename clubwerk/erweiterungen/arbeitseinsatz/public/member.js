@@ -54,7 +54,8 @@
               <p class="vh-lead">${d.rate_cents ? T('{0} von {1} geleistet – bitte bis {2}, danach {3} je fehlender Stunde.', [hh(d.done), hh(d.target), deD(d.to), euro(d.rate_cents)]) : T('{0} von {1} geleistet – bitte bis {2}.', [hh(d.done), hh(d.target), deD(d.to)])}${d.open ? ' ' + T('{0} werden noch geprüft.', [hh(d.open)]) : ''}</p>`
               : `<div class="vh-big"><b>${hh(d.done)}</b><span>geleistet – danke!</span></div>
               ${d.open ? `<p class="vh-lead" style="margin-top:8px">${T('{0} werden noch geprüft.', [hh(d.open)])}</p>` : ''}`}
-            ${d.text ? `<p class="vh-lead" style="margin-top:8px" translate="no">${esc(d.text)}</p>` : ''}</div>`;
+            ${d.text ? `<p class="vh-lead" style="margin-top:8px" translate="no">${esc(d.text)}</p>` : ''}
+            ${d.report ? '<div class="ds-ans" style="grid-template-columns:1fr"><button class="vh-btn sm sec" id="dsRep">Stunden melden</button></div>' : ''}</div>`;
         const duties = `${mineHtml(d)}${d.plans.map(planHtml).join('')}
           ${d.events.length || !d.plans.length ? `<div class="vh-card"><h3>${d.plans.length ? 'Weitere Termine' : 'Termine'}</h3>${d.events.length ? d.events.map(e => shiftHtml(e, true)).join('') : '<p class="vh-none">Gerade keine Termine geplant.</p>'}</div>` : ''}`;
         const openT = d.termine.filter(t => !t.answer && t.can).length;
@@ -62,7 +63,7 @@
         const tabs = [['dienste', 'Dienste'], ...(d.termine.length || kal.length ? [['termine', `Termine${openT ? ` (${openT})` : ''}`]] : []), ...(tasks.length ? [['aufgaben', `Aufgaben${openA ? ` (${openA})` : ''}`]] : [])];
         const seg = tabs.length > 1 ? `<div class="vh-seg">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
         el.innerHTML = tab === 'aufgaben' ? seg + tasks.map(taskHtml).join('') : tab === 'termine' ? seg + d.termine.map(termHtml).join('') + kalHtml(kal) : `${seg}${met ? duties + hours : hours + duties}
-          ${d.hours === false ? '' : `<div class="vh-card"><h3>Meine Stunden${d.report ? '<button id="dsRep">Stunden melden</button>' : ''}</h3><div class="vh-rows">${d.entries.length ? d.entries.map(x => `<div><span><span translate="no">${esc(x.text || '')}</span><small>${deD(x.date)}${d.family ? ' · ' + esc(x.name) : ''} <span class="vh-chip ${(ST[x.status] || [''])[0]}">${esc((ST[x.status] || ['', x.status])[1])}</span>${x.reason ? ' ' + esc(x.reason) : ''}</small></span><b class="num">${x.minutes ? hh(x.minutes) : '–'}</b></div>`).join('') : '<p class="vh-none">Noch keine Stunden in diesem Jahr.</p>'}</div></div>`}`;
+          ${d.hours === false ? '' : `<div class="vh-card"><h3>Meine Stunden</h3><div class="vh-rows">${d.entries.length ? d.entries.map(x => `<div><span><span translate="no">${esc(x.text || '')}</span><small>${deD(x.date)}${d.family ? ' · ' + esc(x.name) : ''} <span class="vh-chip ${(ST[x.status] || [''])[0]}">${esc((ST[x.status] || ['', x.status])[1])}</span>${x.reason ? ' ' + esc(x.reason) : ''}</small></span><b class="num">${x.minutes ? hh(x.minutes) : '–'}</b></div>`).join('') : '<p class="vh-none">Noch keine Stunden in diesem Jahr.</p>'}</div></div>`}`;
         el.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { tab = b.dataset.tab; load(); }; });
         el.querySelectorAll('[data-ans]').forEach(b => { b.onclick = () => answer(d.termine.find(x => x.id === +b.dataset.t), b.dataset.ans); });
         el.querySelectorAll('[data-tk-done]').forEach(b => { b.onclick = () => taskDone(tasks.find(x => x.id === +b.dataset.tkDone), false); });

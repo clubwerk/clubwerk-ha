@@ -540,7 +540,7 @@ function activate(ctx) {
   /* Probe-Wiederherstellung: Zählerstände (nur Anzahlen) */
   ctx.hooks.probeCounts = () => [{ label: 'Türprotokoll', n: db.prepare("SELECT COUNT(*) n FROM zugang_log").get().n }];
   ctx.hooks.setupSteps = () => [
-    { id: 'anbindung', title: 'Anbindung der Türen', text: 'Welcher Hersteller die Schlösser steuert – Clubwerk schaltet sie über Home Assistant.', page: 'zugang-einstellungen', card: ['Anbindung'] },
+    { id: 'anbindung', title: 'Anbindung der Türen', text: 'Welcher Hersteller die Schlösser steuert – Clubwerk schaltet sie über Home Assistant.', page: 'zugang-einstellungen', card: ['Anbindung'], leer: !ha.available() },
     { id: 'tueren', title: 'Türen anlegen', text: 'Türen, Tore und Schlösser mit dem passenden Gerät aus Home Assistant – danach unter „Bedienen“ einmal testweise öffnen.', page: 'zugang-tueren', card: [], done: cfg().doors.length > 0 },
   ];
   ctx.hooks.overview = async () => {

@@ -2,7 +2,7 @@
 /* Mitglieder-App: ein QR-Code, eine PIN, alle freigeschalteten Bereiche (Zugang, Beregnung …).
    Bereiche melden sich mit VA.registerSection({ id, render(el, ctx) }) aus /m/<id>/member.js an. */
 (() => {
-  const APP_VER = '2026.12.22';   // muss zur Version in config.yaml passen (pack.sh prüft das) – eine veraltete Home-Bildschirm-App lädt sich damit einmal neu
+  const APP_VER = '2026.12.23';   // muss zur Version in config.yaml passen (pack.sh prüft das) – eine veraltete Home-Bildschirm-App lädt sich damit einmal neu
   const $ = id => document.getElementById(id);
   /* Inlay-Modus: die öffentliche App bettet im Vereinsheim die lokale Adresse ein und zeigt dort nur einen Bereich
      (?embed=<bereich>) – ohne Kopf, Reiter und Fußzeile; Größe und Zustand gehen per postMessage an die einbettende Seite */
@@ -150,14 +150,14 @@
     if (ev.data.type === 'size' && Number(ev.data.height) > 0) { embedWorked = true; embedFrame.style.height = Math.min(4000, Math.max(300, Number(ev.data.height))) + 'px'; const w = $('embWait'); if (w) { w.classList.add('ok'); w.remove(); } clearTimeout(Number(embedFrame.dataset.timer)); }
   });
   function show(id, focus = '') {
+    const s = me.sections.find(x => x.id === id);
+    if (!EMBED) { if (!s) id = FM; CWZurueck.ort(id); }
     if (cleanup) { try { cleanup(); } catch (e) { /* egal */ } cleanup = null; }
     current = id;
     markTab();
-    $('who').textContent = id === FM ? FM_T : (((x => x && fullTitle(x))(me.sections.find(x => x.id === id))) || '');   // Kopf: der offene Bereich
+    $('who').textContent = s ? fullTitle(s) : FM_T;
     const el = $('sec');
-    if (id === FM) { forMe(el); return; }
-    const s = me.sections.find(x => x.id === id);
-    if (!s) { el.innerHTML = ''; return; }
+    if (!s) { forMe(el); return; }
     if (!s.ok && s.wlanOnly && embedWorked && me.lanUrl && !me.wlan) { el.innerHTML = ''; call('handover', 'POST', {}).then(r => { if (current === id) embedLocal(el, id, r); }).catch(() => { embedWorked = false; show(id); }); return; }
     if (!s.ok && s.wlanOnly) { el.innerHTML = `<div class="vh-wlan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/></svg><b>${esc(WLAN_T)}</b><span>${esc(fullTitle(s))} funktioniert nur, wenn dein Handy im WLAN des Vereinsheims ist. Dort einfach die App öffnen – alles andere geht auch unterwegs.</span>${me.lanUrl && !me.wlan ? `<button class="vh-btn" id="lanGo">Im Vereinsheim lokal öffnen</button><small class="vh-wlan-diag">Bist du gerade im Vereinsheim? Dann öffnet dieser Knopf die App über die lokale Adresse – mit deiner PIN. ${lanProbe ? (lanProbe.ok ? 'Das Vereins-WLAN ist gerade erreichbar.' : 'Das Vereins-WLAN ist gerade nicht erreichbar.') : 'Vereins-WLAN wird gesucht …'}</small>` : ''}</div>`;
       wlanRetry(id);
@@ -450,8 +450,9 @@
       show(EMBED); embedPost('ready');
       return;
     }
-    // Startseite: fester Bereich (Verwaltung → Mitglieder-App → Bereiche), sonst „Für mich“
-    if (!openNachricht()) show(me.sections.some(s => s.id === me.start && s.ok) ? me.start : FM);
+    // Startseite: fester Bereich, sonst „Für mich“
+    const da = id => me.sections.some(s => s.id === id && s.ok) ? id : FM, alt = CWZurueck.an({ start: da(me.start), gehe: show });
+    if (!openNachricht()) show(da(alt || me.start));
     probeInBackground();
   }
   /* Push: #n=<Nr.> (Nachricht) oder #<Bereich>/<Eintrag> (ctx.focus); neuer Bereich: /me neu laden */
@@ -783,7 +784,7 @@
       const r = await call('transfer', 'POST', {});
       // Startadresse der Home-Bildschirm-App mit Code (Manifest und aktuelle Adresse – je nach iOS-Version zählt das eine oder das andere)
       const m = document.querySelector('link[rel="manifest"]'); if (m) m.setAttribute('href', 'manifest.json?k=' + r.code);
-      history.replaceState(null, '', location.pathname + location.search + '#k=' + r.code);
+      history.replaceState(history.state, '', '#k=' + r.code);
       if (isIOS && store.get('va_hint_off') !== '1' && !haveDone()) { $('installCode').textContent = fmtCode(r.code); codeCopied = false; mark(false, 'Code kopieren'); installText(); $('istep3new').classList.toggle('hidden', store.get('va_pinneu') !== '1'); $('installHint').classList.remove('hidden'); if (pushReload) pushReload(); }
     } catch (e) { /* kein Code – App lässt sich trotzdem per QR neu freischalten */ }
   }

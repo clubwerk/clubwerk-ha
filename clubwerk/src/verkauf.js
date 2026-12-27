@@ -581,6 +581,8 @@ module.exports = function verkaufRouten(h) {
     res.json({ ok: true });
   });
 
+  /** direkt bar bezahlt (ohne Deckel, ohne Veranstaltungsliste) – wie verkaufPaid in src/gobd.js */
+  const barVerkauf = b => b.total_cents > 0 && !b.tab_id && !b.event_guest_id && (b.kind === 'gast' || (b.kind === 'event' && b.paid_cash === 1));
   admin.post('/bookings/:id/cancel', need('buchungen'), (req, res) => {
     const b = db.prepare(`SELECT b.*, COALESCE(b.article_name, a.name) AS article, a.custom, m.name AS member, m.kind AS member_kind, m.deleted AS member_deleted FROM bookings b JOIN articles a ON a.id = b.article_id
     LEFT JOIN members m ON m.id = b.member_id WHERE b.id = ?`).get(int(req.params.id));
@@ -617,11 +619,12 @@ module.exports = function verkaufRouten(h) {
       audit(req.user, 'Gutschrift (Storno abgerechnet)', `${what}, ${euro(b.total_cents)} für die nächste Abrechnung gutgeschrieben`);
       return res.json({ ok: true, credit: true, message: `Die Buchung ist schon abgerechnet. Deshalb wurde eine Gutschrift über ${euro(b.total_cents)} gebucht – sie wird bei der nächsten Abrechnung abgezogen.` });
     }
-    const r = db.prepare(`UPDATE bookings SET cancelled_at = datetime('now','localtime'), cancelled_by = ?
-    WHERE id = ? AND cancelled_at IS NULL`).run(req.user.username, b.id);
+    const bar = barVerkauf(b);   // Geld geht heute aus der Kasse zurück, der Verkaufstag bleibt, wie er war
+    const r = db.prepare(`UPDATE bookings SET cancelled_at = datetime('now','localtime'), cancelled_by = ?, cash_back = ?
+    WHERE id = ? AND cancelled_at IS NULL`).run(req.user.username, bar ? 1 : null, b.id);
     if (!r.changes) return bad(res, 'Diese Buchung ist bereits storniert.', 409);   // zwischenzeitlich von jemand anderem
     if (b.credit_for) reverseCreditStock(b.id);
-    audit(req.user, 'Buchung storniert', what);
+    audit(req.user, 'Buchung storniert', what + (bar ? ` – ${euro(b.total_cents)} bar zurück` : ''));
     res.json({ ok: true });
   });
 
@@ -657,16 +660,21 @@ module.exports = function verkaufRouten(h) {
     const cat = String(req.query.cat || '');
     const load = yy => { const r = gj.range(yy, fm); return db.prepare(`SELECT b.*, a.name AS aname, a.category FROM bookings b JOIN articles a ON a.id = b.article_id WHERE b.created_at >= ? AND b.created_at < ? ${cat ? 'AND a.category = ?' : ''}`)
       .all(r.from, gj.range(yy + 1, fm).from, ...(cat ? [cat] : [])); };
+    // Barverkauf erst in einem späteren Monat storniert: Der Verkauf bleibt in seinem Monat, die Rückgabe zählt im Monat des Stornos
+    const spaeter = b => b.cash_back === 1 && b.cancelled_at.slice(0, 7) !== b.created_at.slice(0, 7);
+    const zurueck = yy => { const r = gj.range(yy, fm); return db.prepare(`SELECT b.*, a.name AS aname, a.category FROM bookings b JOIN articles a ON a.id = b.article_id WHERE b.cash_back = 1 AND b.cancelled_at >= ? AND b.cancelled_at < ? ${cat ? 'AND a.category = ?' : ''}`)
+      .all(r.from, gj.range(yy + 1, fm).from, ...(cat ? [cat] : [])).filter(spaeter).map(b => ({ ...b, created_at: b.cancelled_at, qty: -b.qty, total_cents: -b.total_cents, minus: 1 })); };
+    const eins = b => (b.minus ? -1 : 1);
     const mi = b => (+b.created_at.slice(5, 7) - fm + 12) % 12;   // 0 = erster Monat des Geschäftsjahres
     const calc = yy => {
-      const all = load(yy), act = all.filter(b => !b.cancelled_at), can = all.filter(b => b.cancelled_at);
+      const all = load(yy), act = [...all.filter(b => !b.cancelled_at || spaeter(b)), ...zurueck(yy)], can = all.filter(b => b.cancelled_at);
       const rev = b => (b.kind === 'verein' ? 0 : b.total_cents);
       const m = (list, f) => { const out = Array(12).fill(0); for (const b of list) out[mi(b)] += f(b); return out; };
-      return { act, can, revenue: act.reduce((x, b) => x + rev(b), 0), units: act.reduce((x, b) => x + b.qty, 0), count: act.length, cancelled: can.length,
-        month: m(act, rev), monthUnits: m(act, b => b.qty), monthCount: m(act, () => 1), monthCan: m(can, () => 1), rev };
+      return { act, can, revenue: act.reduce((x, b) => x + rev(b), 0), units: act.reduce((x, b) => x + b.qty, 0), count: act.reduce((x, b) => x + eins(b), 0), cancelled: can.length,
+        month: m(act, rev), monthUnits: m(act, b => b.qty), monthCount: m(act, eins), monthCan: m(can, () => 1), rev };
     };
     const c = calc(y), p = calc(y - 1);
-    const group = (key, nameOf) => { const mp = new Map(); for (const b of c.act) { const k = key(b); const v = mp.get(k) || { name: nameOf(b), units: 0, cents: 0, count: 0 }; v.units += b.qty; v.cents += c.rev(b); v.count++; mp.set(k, v); } return [...mp.values()]; };
+    const group = (key, nameOf) => { const mp = new Map(); for (const b of c.act) { const k = key(b); const v = mp.get(k) || { name: nameOf(b), units: 0, cents: 0, count: 0 }; v.units += b.qty; v.cents += c.rev(b); v.count += eins(b); mp.set(k, v); } return [...mp.values()]; };
     const prevUnits = new Map(); for (const b of p.act) prevUnits.set(b.article_id, (prevUnits.get(b.article_id) || 0) + b.qty);
     const freeId = require('./db').customArticleId();   // „Freier Betrag“ zählt zum Umsatz, aber nicht als Bestseller
     const arts = group(b => b.article_id, b => b.aname).filter(a => a.name);
@@ -693,7 +701,8 @@ module.exports = function verkaufRouten(h) {
     const { from, to } = defaultRange(req.query);
     const sums = db.prepare(`SELECT kind, COALESCE(SUM(total_cents),0) cents, COALESCE(SUM(qty),0) qty,
       COALESCE(SUM(unit_cents * qty),0) list_cents
-    FROM bookings WHERE cancelled_at IS NULL AND created_at >= ? AND created_at < date(?, '+1 day') GROUP BY kind`).all(from, to);   // wie date(created_at) BETWEEN, aber über den Index
+    FROM (SELECT kind, total_cents, qty, unit_cents FROM bookings WHERE (cancelled_at IS NULL OR cash_back = 1) AND created_at >= @from AND created_at < date(@to, '+1 day')
+      UNION ALL SELECT kind, -total_cents, -qty, unit_cents FROM bookings WHERE cash_back = 1 AND cancelled_at >= @from AND cancelled_at < date(@to, '+1 day')) GROUP BY kind`).all({ from, to });   // wie date(created_at) BETWEEN, aber über den Index; Barverkauf storniert: Rückgabe am Tag des Stornos
     // Hinweis: Was Mitglieder auf Veranstaltungslisten noch offen haben, kommt erst nach der Übernahme auf die Getränkeliste
     const evOpen = db.prepare(`SELECT e.name, SUM(b.total_cents) c FROM bookings b JOIN events e ON e.id = b.event_id
     JOIN event_guests g ON g.id = b.event_guest_id WHERE g.member_id IS NOT NULL AND b.${OPEN_GUEST.replace(/ AND /g, ' AND b.')}
@@ -701,7 +710,8 @@ module.exports = function verkaufRouten(h) {
     const categories = db.prepare('SELECT category FROM articles WHERE deleted = 0 OR id IN (SELECT article_id FROM bookings) GROUP BY category ORDER BY cat_rank(category), de_key(category)').all().map(r => r.category);
     // Offene Verkaufs-Posten der Mitgliederverwaltung (z. B. von Hand angelegt oder nach verworfenem Einzug) – damit nichts übersehen wird
     const mvOpen = plugins.withHook('drinksOpenCharges').flatMap(p => { try { return p.hooks.drinksOpenCharges() || []; } catch (e) { return []; } });
-    res.json({ asOf, upTo, from, to, categories, rows: list, sums, total_cents: list.reduce((s, r) => s + r.total_cents, 0), eventOpen: evOpen, mvOpen });
+    const lastschrift = plugins.withHook('lastschriftBereit').some(p => { try { return p.hooks.lastschriftBereit(); } catch (e) { return false; } });
+    res.json({ lastschrift, asOf, upTo, from, to, categories, rows: list, sums, total_cents: list.reduce((s, r) => s + r.total_cents, 0), eventOpen: evOpen, mvOpen });
   });
 
   /* ---------- Abtippliste für die Vereinsverwaltung (ohne Importfunktion) ----------
@@ -947,12 +957,14 @@ module.exports = function verkaufRouten(h) {
   function eventSummary(id) {
     const ev = db.prepare('SELECT * FROM events WHERE id = ?').get(id);
     if (!ev) return null;
+    // Barverkauf erst nach dem Abschluss storniert: Die Abrechnung der Veranstaltung bleibt, die Rückgabe steht an ihrem Tag in der Kasse
+    const zaehlt = '(cancelled_at IS NULL OR (cash_back = 1 AND cancelled_at > ?))', schluss = ev.closed_at || '9999';
     ev.articles = db.prepare(`SELECT ea.article_id AS id, a.name, a.category, ea.price_cents
     FROM event_articles ea JOIN articles a ON a.id = ea.article_id WHERE ea.event_id = ? AND a.custom = 0 ORDER BY cat_rank(a.category), de_key(a.category), de_key(a.name)`).all(id);
     ev.items = db.prepare(`SELECT a.name, a.category, a.custom, SUM(b.qty) qty, SUM(b.total_cents) total_cents,
       SUM(CASE WHEN b.kind = 'verein' THEN b.qty ELSE 0 END) free_qty
     FROM bookings b JOIN articles a ON a.id = b.article_id
-    WHERE b.event_id = ? AND b.cancelled_at IS NULL GROUP BY a.id ORDER BY cat_rank(a.category), de_key(a.category), de_key(a.name)`).all(id);
+    WHERE b.event_id = ? AND ${zaehlt} GROUP BY a.id ORDER BY cat_rank(a.category), de_key(a.category), de_key(a.name)`).all(id, schluss);
     ev.guests = db.prepare(`SELECT g.id, g.name, g.member_id, m.name AS member_name, m.kind AS member_kind, g.created_by, g.created_at,
       COALESCE(SUM(b.qty),0) qty, COALESCE(SUM(b.total_cents),0) total_cents,
       COALESCE(SUM(CASE WHEN b.kind = 'event' AND b.payment_id IS NULL AND b.transferred_at IS NULL THEN b.total_cents END),0) open_cents,
@@ -966,8 +978,8 @@ module.exports = function verkaufRouten(h) {
     WHERE g.event_id = ? GROUP BY g.id ORDER BY name_key(g.name, 'mitglied')`).all(id);
     ev.payments = db.prepare(`SELECT p.*, g.name, m.kind AS member_kind FROM event_payments p JOIN event_guests g ON g.id = p.guest_id LEFT JOIN members m ON m.id = g.member_id
     WHERE p.event_id = ? ORDER BY p.at DESC, p.id DESC`).all(id);
-    const sale = db.prepare(`SELECT COALESCE(SUM(total_cents),0) c FROM bookings WHERE event_id = ? AND cancelled_at IS NULL
-    AND event_guest_id IS NULL AND (kind = 'gast' OR (kind = 'event' AND paid_cash = 1))`).get(id).c;
+    const sale = db.prepare(`SELECT COALESCE(SUM(total_cents),0) c FROM bookings WHERE event_id = ? AND ${zaehlt}
+    AND event_guest_id IS NULL AND (kind = 'gast' OR (kind = 'event' AND paid_cash = 1))`).get(id, schluss).c;
     const sumG = k => ev.guests.reduce((t, g) => t + g[k], 0);
     ev.sale_cents = sale;                                   // sofort bar (Barverkauf ohne Namen, Gastkonto)
     ev.bar_cents = sale + sumG('bar_cents');                // gehört in die Kasse
@@ -994,7 +1006,7 @@ module.exports = function verkaufRouten(h) {
     const ev = db.prepare('SELECT * FROM events WHERE id = ? AND deleted = 0').get(int(req.params.id));
     if (!ev) return res.json({ ok: true });
     if (ev.active) return bad(res, 'Die Veranstaltung ist noch aktiv – bitte zuerst deaktivieren.');
-    const booked = db.prepare('SELECT COUNT(*) n FROM bookings WHERE event_id = ? AND cancelled_at IS NULL').get(ev.id).n;
+    const booked = db.prepare('SELECT COUNT(*) n FROM bookings WHERE event_id = ? AND (cancelled_at IS NULL OR cash_back = 1)').get(ev.id).n;   // stornierte Barverkäufe stehen mit Verkauf und Rückgabe in den Auswertungen
     if (booked) {
       const open = db.prepare(`SELECT COALESCE(SUM(total_cents),0) c FROM bookings WHERE event_id = ? AND event_guest_id IS NOT NULL AND ${OPEN_GUEST}`).get(ev.id).c;
       if (open) return bad(res, `Auf der Liste sind noch ${euro(open)} offen – erst bezahlen lassen oder auf die Konten übernehmen.`);
@@ -1218,13 +1230,18 @@ module.exports = function verkaufRouten(h) {
 
   /* ---------- Export & Sicherung ---------- */
   async function buildExport(from, to, asOf = nowTs(), upTo = maxBookingId()) {
-    const bookings = db.prepare(`SELECT b.*, ${ARTICLE_LABEL} AS article, COALESCE(b.article_category, a.category) AS category, COALESCE(m.name, g.name, 'Deckel: ' || t.name) AS member, e.name AS event,
+    // Barverkauf in einem anderen Zeitraum storniert: Der Verkauf bleibt in seinem Zeitraum, die Rückgabe steht am Tag des Stornos
+    const zeilen = (wo, ...a) => db.prepare(`SELECT b.*, ${ARTICLE_LABEL} AS article, COALESCE(b.article_category, a.category) AS category, COALESCE(m.name, g.name, 'Deckel: ' || t.name) AS member, e.name AS event,
       p.method AS pay_method, t.status AS tab_status, t.method AS tab_method
     FROM bookings b JOIN articles a ON a.id = b.article_id
     LEFT JOIN members m ON m.id = b.member_id LEFT JOIN events e ON e.id = b.event_id
     LEFT JOIN event_guests g ON g.id = b.event_guest_id LEFT JOIN event_payments p ON p.id = b.payment_id
     LEFT JOIN guest_tabs t ON t.id = b.tab_id
-    WHERE b.cancelled_at IS NULL AND b.created_at >= ? AND b.created_at < date(?, '+1 day') ORDER BY b.created_at`).all(from, to);   // wie date(created_at) BETWEEN, aber über den Index
+    WHERE ${wo}`).all(...a);
+    const drin = t => t >= from && t.slice(0, 10) <= to;
+    const bookings = [...zeilen("(b.cancelled_at IS NULL OR b.cash_back = 1) AND b.created_at >= ? AND b.created_at < date(?, '+1 day')", from, to).filter(b => !b.cancelled_at || !drin(b.cancelled_at)),   // wie date(created_at) BETWEEN, aber über den Index
+      ...zeilen("b.cash_back = 1 AND b.cancelled_at >= ? AND b.cancelled_at < date(?, '+1 day')", from, to).filter(b => !drin(b.created_at)).map(b => ({ ...b, created_at: b.cancelled_at, qty: -b.qty, total_cents: -b.total_cents, rueckgabe: 1 }))]
+      .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
     const events = db.prepare('SELECT id FROM events WHERE date BETWEEN ? AND ? ORDER BY date').all(from, to).map(r => eventSummary(r.id));
     const tabs = tabRows("date(t.created_at) BETWEEN ? AND ? ORDER BY t.created_at", from, to);
     const categories = db.prepare('SELECT category FROM articles WHERE deleted = 0 OR id IN (SELECT article_id FROM bookings) GROUP BY category ORDER BY cat_rank(category), de_key(category)').all().map(r => r.category);

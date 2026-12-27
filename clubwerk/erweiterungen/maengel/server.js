@@ -365,7 +365,7 @@ CREATE TABLE IF NOT EXISTS mg_also (report_id INTEGER NOT NULL, member_id INTEGE
   /* Probe-Wiederherstellung: Zählerstände (nur Anzahlen) */
   ctx.hooks.probeCounts = () => [{ label: 'Mängelmeldungen', n: db.prepare("SELECT COUNT(*) n FROM mg_report").get().n }];
   ctx.hooks.setupSteps = () => [
-    { id: 'orte', title: 'Mängel: Orte und Meldungen', text: 'Wo Mängel auftreten können (Plätze, Clubhaus …) und wer neue Meldungen bekommt.', page: 'maengel', tab: ['maengel', 'einstellungen'], card: ['Orte', 'Benachrichtigungen'] },
+    { id: 'orte', title: 'Mängel: Orte und Meldungen', text: 'Wo Mängel auftreten können (Plätze, Clubhaus …) und wer neue Meldungen bekommt.', page: 'maengel', tab: ['maengel', 'einstellungen'], card: ['Orte', 'Benachrichtigungen'], leer: !places().length },
   ];
   ctx.hooks.overview = () => {
     const open = db.prepare("SELECT COUNT(*) n FROM mg_report WHERE status IN ('neu','arbeit')").get().n;

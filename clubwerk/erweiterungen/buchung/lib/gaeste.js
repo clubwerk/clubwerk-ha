@@ -480,7 +480,9 @@ CREATE TABLE IF NOT EXISTS bk_gast_diff (
   admin.get('/gaeste', PV, (req, res) => {
     const c = cfg(), f = ['kommend', 'alle', 'storniert', 'abweichung'].includes(req.query.f) ? req.query.f : 'kommend';
     const m = today().slice(0, 7);
-    const monat = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(amount_cents - refunded_cents), 0) c, COALESCE(SUM(fee_cents - fee_back_cents), 0) f FROM bk_gast WHERE status IN ('bezahlt','storniert','storno') AND paid_at LIKE ?").get(m + '%');
+    const monat = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(amount_cents), 0) c, COALESCE(SUM(fee_cents), 0) f FROM bk_gast WHERE status IN ('bezahlt','storniert','storno') AND paid_at LIKE ?").get(m + '%');
+    const back = db.prepare("SELECT COALESCE(SUM(refunded_cents), 0) c, COALESCE(SUM(fee_back_cents), 0) f FROM bk_gast WHERE status IN ('storniert','storno') AND paid_at IS NOT NULL AND cancelled_at LIKE ?").get(m + '%');   // Erstattung zählt im Monat der Erstattung
+    monat.c -= back.c; monat.f -= back.f;
     const diffs = db.prepare('SELECT * FROM bk_gast_diff WHERE done_at IS NULL ORDER BY id DESC LIMIT 100').all();
     const probs = db.prepare("SELECT * FROM bk_gast WHERE problem IS NOT NULL AND status NOT IN ('storniert') ORDER BY id DESC LIMIT 100").all();
     const st = stand();

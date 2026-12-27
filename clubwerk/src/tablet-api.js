@@ -6,7 +6,7 @@ const { db, isPerson, customArticleId, DATA_DIR, getSetting, stockList, audit, c
 const { euro } = require('./util');
 const artIcons = require('./articleicons');
 const { securityAlert } = require('./security');
-const auth = require('./auth');
+const auth = require('./auth'), pintext = require('./pintext');
 const plugins = require('./plugins');
 module.exports = function tabletApi(h) {
   const {
@@ -208,8 +208,7 @@ module.exports = function tabletApi(h) {
   }
   async function checkPinJetzt(m, pin) {
     if (m.locked_until && m.locked_until > new Date().toISOString()) {
-      const until = new Date(m.locked_until).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: process.env.TZ || 'Europe/Berlin' });
-      return { msg: `Zu viele falsche PINs – gesperrt bis ${until} Uhr. Der Vorstand kann die PIN zurücksetzen.`, code: 429 };
+      return { msg: pintext.gesperrtVorstand(Math.ceil((new Date(m.locked_until).getTime() - Date.now()) / 60000)), code: 429 };
     }
     if (!(await auth.verifySecret(String(pin || ''), m.pin_hash))) {
       pinFailAll();
@@ -220,8 +219,9 @@ module.exports = function tabletApi(h) {
         db.prepare('UPDATE members SET failed_pins = 0, pin_strikes = ?, locked_until = ? WHERE id = ?')
           .run(strikes, new Date(Date.now() + mins * 60000).toISOString(), m.id);
         audit('tablet', 'PIN gesperrt', `${m.name}: 5 falsche PINs, Sperre ${mins >= 60 ? Math.round(mins / 60) + ' h' : mins + ' min'}`);
+        return { msg: pintext.gesperrtVorstand(mins), code: 401 };
       } else db.prepare('UPDATE members SET failed_pins = ? WHERE id = ?').run(fails, m.id);
-      return { msg: 'PIN falsch.', code: 401 };
+      return { msg: pintext.falsch(5 - fails), code: 401, rest: 5 - fails };
     }
     if (m.failed_pins || m.pin_strikes || m.locked_until) db.prepare('UPDATE members SET failed_pins = 0, pin_strikes = 0, locked_until = NULL WHERE id = ?').run(m.id);
     if (auth.pinUmstellen(m.pin_hash)) db.prepare('UPDATE members SET pin_hash = ? WHERE id = ? AND pin_hash = ?').run(await auth.hashPin(String(pin)), m.id, m.pin_hash);   // alte PIN auf Pfeffer umstellen
@@ -513,7 +513,7 @@ module.exports = function tabletApi(h) {
     if (!isPerson(m.kind)) return bad(res, 'Für dieses Konto kann keine PIN gesetzt werden.');
     if (m.pin_hash) {
       const err = await checkPin(m, currentPin);           // zählt in dieselbe Sperre wie das Entsperren
-      if (err) return bad(res, err.msg === 'PIN falsch.' ? 'Aktuelle PIN falsch.' : err.msg, err.code);
+      if (err) return bad(res, err.rest === 1 ? 'Aktuelle PIN falsch – noch 1 Versuch.' : err.rest ? `Aktuelle PIN falsch – noch ${err.rest} Versuche.` : err.msg, err.code);
     }
     // Die PIN ist eine Zentralfunktion (Verkauf, Platzbuchung, Helferdienste) – entfernen kann sie nur der Vorstand (zurücksetzen)
     if (newPin === '' || newPin === null) return bad(res, 'Die PIN kann nicht entfernt werden – sie gilt für Verkauf, Platzbuchung und Helferdienste. Vergessen? Der Vorstand setzt sie zurück.');

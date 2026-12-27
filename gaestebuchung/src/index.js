@@ -417,7 +417,10 @@ async function route(req, env) {
     return new Response(Uint8Array.from(atob(mm[2]), c => c.charCodeAt(0)), { headers: { 'Content-Type': mm[1], 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
   }
   if (m === 'GET' && p === '/api/v1/status') { const l = await lage(env); return json({ schnittstelle: SCHNITTSTELLE, offline: l.offline, zu: l.zu, paypal: PP.umgebung(env).art }); }
-  return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Nicht gefunden', { status: 404, headers: SEITE.apiKopf() });
+  const datei = env.ASSETS ? await env.ASSETS.fetch(req) : new Response('Nicht gefunden', { status: 404, headers: SEITE.apiKopf() });
+  // Seite im Browser aufgerufen, die es nicht gibt (z. B. abgeschnittener Buchungslink): verständliche Seite mit Rückweg statt der nackten Meldung
+  if (m === 'GET' && datei.status === 404 && /text\/html/.test(req.headers.get('accept') || '')) return SEITE.html(await lage(env), SEITE.fehlerSeite('Diese Seite gibt es nicht. Vielleicht ist der Link unvollständig – der ganze Link steht in der E-Mail zur Buchung.'), 404);
+  return datei;
 }
 
 export default {

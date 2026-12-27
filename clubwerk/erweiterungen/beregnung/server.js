@@ -32,6 +32,7 @@ const DEF = {
 };
 const ha = require('../../src/ha');   // Home Assistant (gemeinsam mit Beregnung bzw. Zugang)
 const G = require('../../src/geraete');   // Geräte neu zuordnen: Rechte und eigenes Passwort
+const pintext = require('../../src/pintext');   // Restversuche und Sperrdauer nach falscher PIN
 const Monat = require('../../src/monatsprotokoll');   // Protokoll je Monat: Liste, Excel, Auszug für die Sicherung
 const HW_BASE = () => (process.env.HYDRAWISE_BASE || 'https://api.hydrawise.com/api/v1').replace(/\/$/, '');
 const { pad, nowTs: localTs } = require('../../src/util');   // gemeinsame Helfer des Kerns (auch als ctx.util)
@@ -591,7 +592,7 @@ async function pinGuard(req, res) {
   const ip = req.ip || '?';
   limits();
   const wAll = allFails.blocked('*'), wIp = pinFails.blocked(ip);
-  if (wAll || wIp) { res.status(429).json({ error: `Zu viele falsche PINs – bitte ${Math.max(wAll, wIp)} Min. warten.` }); return null; }
+  if (wAll || wIp) { res.status(429).json({ error: pintext.gesperrt(Math.max(wAll, wIp)) }); return null; }
   if (!getSetting('ext_beregnung_pin_hash', '')) { res.status(403).json({ error: 'In der Verwaltung ist noch keine PIN für die Beregnung festgelegt.' }); return null; }
   if (!(await pinOk(req))) {
     const one = pinFails.fail(ip), all = allFails.fail('*');
@@ -599,7 +600,7 @@ async function pinGuard(req, res) {
       audit(null, 'Beregnung: PIN-Eingabe für alle gesperrt', `20 falsche PINs, zuletzt von ${ip}`);
       H.securityAlert('pin', `Bei der Beregnung wurde 20-mal eine falsche Vereins-PIN eingegeben (zuletzt von ${ip}). Die PIN-Eingabe ist für ${all.minutes} Minuten für alle gesperrt. Falls das kein Versehen war: bitte in der Verwaltung unter Beregnung eine neue PIN festlegen.`);
     }
-    res.status(401).json({ error: one.locked ? `PIN mehrfach falsch – ${one.minutes} Minuten gesperrt.` : 'Falsche PIN', pin: true });
+    res.status(401).json({ error: one.locked || all.locked ? pintext.gesperrt(Math.max(one.minutes, all.minutes)) : pintext.falsch(Math.min(one.rest, all.rest)), pin: true });
     return null;
   }
   pinFails.ok(ip);
@@ -843,7 +844,8 @@ function activate(ctx) {
   /* Probe-Wiederherstellung: Zählerstände (nur Anzahlen) */
   ctx.hooks.probeCounts = () => [{ label: 'Beregnungsprotokoll', n: db.prepare("SELECT COUNT(*) n FROM irr_log").get().n }];
   ctx.hooks.setupSteps = () => [
-    { id: 'anbindung', title: 'Anbindung der Bewässerung', text: 'Über Home Assistant oder direkt beim Hersteller der Steuerung. Über Home Assistant im Gerät eine Höchstlaufzeit einstellen – falls Home Assistant ausfällt.', page: 'beregnung', tab: ['beregnung', 'einstellungen'], card: ['Anbindung'] },
+    { id: 'anbindung', title: 'Anbindung der Bewässerung', text: 'Über Home Assistant oder direkt beim Hersteller der Steuerung. Über Home Assistant im Gerät eine Höchstlaufzeit einstellen – falls Home Assistant ausfällt.', page: 'beregnung', tab: ['beregnung', 'einstellungen'], card: ['Anbindung'],
+      leer: cfg().backend === 'hydrawise' ? !H.geheim.locked('hw_key') && !H.geheim.get('hw_key', '') : !ha.available() },
     { id: 'plaetze', title: 'Plätze und Zonen', text: 'Welche Ventile zu welchem Platz gehören und wie lange sie laufen – danach einen Platz testweise starten.', page: 'beregnung', tab: ['beregnung', 'plaetze'], card: ['Plätze & Zonen'], done: cfg().plaetze.length > 0 },
   ];
   ctx.hooks.overview = async () => {

@@ -411,6 +411,8 @@
       try { await api('events/' + e.id, 'DELETE'); closeDialog(); toast('Einsatz gelöscht.'); after(); } catch (x) { fail(x); }
     }, () => eventDialog(e, after, mode)));
   }
+  /** „Zuletzt erinnert am … (an n Mitglieder)“ – sonst (Antworten) nichts bzw. nie (Fenster „Erinnern“) „Noch nicht erinnert.“ */
+  const erinnert = (d, nie = '') => { const t = d.remind_at ? T(d.remind_n === 1 ? 'Zuletzt erinnert am {0} um {1} Uhr (an 1 Mitglied)' : 'Zuletzt erinnert am {0} um {1} Uhr (an {2} Mitglieder)', [deDate(d.remind_at.slice(0, 10)), d.remind_at.slice(11, 16), d.remind_n]) : nie && T(nie); return t ? `<p class="muted s aw-erinnert" style="margin:6px 0 0">${esc(t)}</p>` : ''; };
   /** Termin: wer kommt (mit Personen), wer nicht, wer hat noch nicht geantwortet – die Verwaltung kann auch für ein Mitglied antworten (z. B. telefonisch) */
   async function answersDialog(e, after) {
     const d = await api(`events/${e.id}/answers`).catch(fail); if (!d) return;
@@ -428,7 +430,7 @@
     const block = (title, list, kopf) => `<div class="aw-ar aw-ahd"><h3 class="aw-lbl">${esc(title)} (${list.length})</h3>${kopf && list.length ? `<span class="aw-lbl">Antwort</span><span class="aw-lbl">Anzahl</span>${BR.length ? '<span class="aw-lbl">Bringt mit</span>' : ''}` : ''}</div>${list.length ? `<div class="aw-al">${list.map(person).join('')}</div>` : '<p class="empty">Niemand.</p>'}`;
     dialog(`<h2>Antworten: ${esc(e.title)}</h2><p class="muted" style="margin-top:0">${esc([deDate(e.date), e.start ? `${e.start} Uhr` : '', e.deadline ? `Antwort bis ${deDate(e.deadline)}` : ''].filter(Boolean).join(' · '))}</p>
       <div class="dkopf"><div class="aw-people" style="margin:0">${pill(['g', `${d.yes.length} ${d.yes.length === 1 ? 'Zusage' : 'Zusagen'} · ${sum} ${sum === 1 ? 'Person' : 'Personen'}${e.slots ? ` von ${e.slots}` : ''}`])}${pill(['', `${d.no.length} ${d.no.length === 1 ? 'Absage' : 'Absagen'}`])}${d.none.length ? pill(['a', `${d.none.length} ohne Antwort`]) : ''}</div></div>
-      <div${BR.length ? ' class="aw-amb"' : ''}>${bringBox}${block('Kommen', d.yes, true)}${block('Kommen nicht', d.no)}${block('Noch keine Antwort', d.none)}</div>
+      ${erinnert(d.event)}<div${BR.length ? ' class="aw-amb"' : ''}>${bringBox}${block('Kommen', d.yes, true)}${block('Kommen nicht', d.no)}${block('Noch keine Antwort', d.none)}</div>
       <div class="btns"><a class="btn" href="${BASE}events/${e.id}/answers.xlsx" id="anX">Excel</a>${e.cancelled || e.date < st.meta.today ? '' : '<button class="btn" id="anInv">Einladen …</button>'}<button class="btn" id="anAsk" ${d.none.length && !e.cancelled ? '' : 'disabled'}>Ohne Antwort erinnern</button><button class="btn primary" id="c">Fertig</button></div>`, !!BR.length);   // mit Mitbringliste breites Fenster: vier Spalten, der Name behält Platz
     const dlg = $('dialog');
     dlg.querySelectorAll('select[data-a]').forEach(sl => { sl.onchange = async () => {
@@ -502,6 +504,7 @@
       <div class="aw-people" style="margin:0 0 4px">${pill(['g', T('{0} per Push', [d.push])])}<span id="rmMailP">${pill(['g', T('{0} per E-Mail', [d.mail - (d.via || 0)])])}${d.via ? pill(['g', T('{0} per E-Mail an Familienoberhaupt/Zahler', [d.via])]) : ''}</span>${d.none ? pill(['a', T('{0} weder App noch E-Mail', [d.none])]) : ''}</div>
       <p class="muted s" style="margin:6px 0 0">${esc(T('Erinnert werden alle Eingeladenen, die noch nicht geantwortet haben. Wer eine E-Mail-Adresse hat, bekommt die E-Mail; wer die App mit Push hat, zusätzlich Push. Eine Person kann in beiden Zahlen stehen.'))}</p>
       ${d.why ? `<p class="muted s" style="margin:6px 0 0">${esc(d.why)}</p>` : ''}${d.active ? '' : `<p class="muted s" style="margin:6px 0 0">${esc(T('Der Termin ist vorbei oder deaktiviert – erinnern geht nicht mehr.'))}</p>`}
+      ${erinnert(d, 'Noch nicht erinnert.')}
       ${tb.modes}
       <p class="muted s" style="margin:12px 0 0">${esc(T('Einmal vor Ende der Antwortfrist erinnert Clubwerk noch einmal von selbst – mit dem zuletzt gespeicherten Text dieses Termins.'))}</p>
       ${tb.edit}

@@ -235,10 +235,32 @@
     if ($('iaUn')) $('iaUn').onclick = () => run(api(`invoices/${r.id}/unpaid`, 'POST'), 'Wieder offen.');
     if ($('iaPaid')) $('iaPaid').onclick = () => paidDialog(r, after, () => invoiceActions(r, after));
     if ($('iaX')) $('iaX').onclick = async () => {
+      if (r.status === 'bezahlt' && !r.charge_id) return refundDialog(r, after, () => invoiceActions(r, after));
       const why = await askText(`Rechnung ${r.no} stornieren?\nDie Nummer bleibt vergeben, die Rechnung zählt nicht mehr als offen.`, '', { ok: 'Stornieren', label: 'Begründung' });
       if (why == null) return;
       run(api(`invoices/${r.id}/cancel`, 'POST', { reason: why }), 'Storniert.');
     };
+  }
+
+  /** Schon bezahlte Rechnung stornieren: Was passiert mit dem Geld? Der Eingang bleibt stehen, die Rückzahlung ist eine Buchung von heute. */
+  function refundDialog(r, after, back) {
+    dialog(`<h2>Bezahlte Rechnung stornieren</h2><p class="muted" style="margin-top:0">${nm(r.no)} · ${esc(r.recipient.name)} · ${eur(r.gross)} · bezahlt am ${deDate(r.paid_at)}${r.paid_via ? ` (${esc(VIA[r.paid_via] || r.paid_via)})` : ''}</p>
+      <label class="f">Begründung<input id="irR" maxlength="200" placeholder="z. B. Vertrag aufgehoben"></label>
+      <p class="s" style="margin:14px 0 6px">Was passiert mit dem Geld?</p>
+      <div style="display:flex;flex-direction:column;gap:10px"><label class="chk"><input type="radio" name="irV" value="bar"> Heute bar zurückgezahlt</label>
+      <label class="chk"><input type="radio" name="irV" value="ueberweisung"> Heute zurücküberwiesen</label>
+      <label class="chk"><input type="radio" name="irV" value="verrechnet"> Noch nicht zurückgezahlt – wird mit einer späteren Rechnung verrechnet</label></div>
+      ${r.paid_via === 'kontoauszug' ? '<p class="s" style="margin:12px 0 0">Gehört die Zahlung zu einer anderen Rechnung? Dann nicht stornieren, sondern zuerst im Kontoauszug die Zuordnung aufheben.</p>' : ''}
+      <p class="muted s" id="irF" aria-live="polite" style="margin:8px 0 0">Der Zahlungseingang bleibt stehen, die Rückzahlung wird mit heutigem Datum gebucht.</p>
+      <div class="btns"><button class="btn ghost" id="c">Abbrechen</button><button class="btn danger" id="irOk">Stornieren</button></div>`);
+    $('c').onclick = back;
+    const via = () => (document.querySelector('[name="irV"]:checked') || {}).value;
+    document.querySelectorAll('[name="irV"]').forEach(x => { x.onchange = () => { $('irF').innerHTML = `${via() === 'bar' ? `Die Kasse sinkt heute um ${euro(r.gross)}.` : via() === 'ueberweisung' ? `Das Bankkonto sinkt heute um ${euro(r.gross)}, die Kasse bleibt unverändert.` : `Kasse und Bankkonto bleiben unverändert. Die nächste Rechnung an diesen Empfänger mit dem Zahlungsweg „${esc(VIA.verrechnet)}“ buchen.`} Der Zahlungseingang vom ${deDate(r.paid_at)} bleibt stehen.`; }; });
+    $('irOk').onclick = () => GK.busy($('irOk'), async () => {
+      if (val('irR').length < 3) return toast('Bitte kurz begründen.', true);
+      if (!via()) return toast('Bitte wählen, was mit dem Geld passiert.', true);
+      try { await api(`invoices/${r.id}/cancel`, 'POST', { reason: val('irR'), refund: via() }); closeDialog(); toast('Storniert.'); after(); } catch (e) { fail(e); }
+    });
   }
 
   /** Zahlung buchen; zurück = Fenster der Rechnung (Abbrechen führt dorthin), null = Abbrechen schließt */

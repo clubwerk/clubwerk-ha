@@ -176,7 +176,7 @@ Switching only works on the clubhouse Wi-Fi, never over the internet, not even w
 
 ![The “Lights” page on the tablet.](bild: tablet=Lights; hoehe=560)
 
-**On the tablet** there is a “Lights” tab once you switch it on under Settings › Tablet. After tapping, choose the duration, type the first letters of your name and enter the app PIN. Only authorised members with a paired phone appear. The protection against wrong PINs is the same as for the doors: after 10 wrong PINs within 24 hours, switching lights on the tablet turns itself off and the board receives a warning.
+**On the tablet** there is a “Lights” tab once you switch it on under Settings › Tablet. After tapping, choose the duration, type the first letters of your name, choose yourself and enter the app PIN in the next window. Only authorised members with a paired phone appear. The protection against wrong PINs is the same as for the doors: after 10 wrong PINs within 24 hours, switching lights on the tablet turns itself off and the board receives a warning.
 
 ## Permissions {#rechte}
 

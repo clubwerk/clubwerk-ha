@@ -219,7 +219,7 @@ function savePerson(id, fields, user) {
   const keys = Object.keys(fields).filter(k => store.PERSON_FIELDS.includes(k));
   if (!keys.length) return;
   if (keys.includes('payer_id') && fields.payer_id && fields.payer_id !== cur.payer_id) { const err = store.payerError(id, fields.payer_id); if (err) throw new Error(err); }   // Zahlungsweg: zentrale Prüfung (kein Kreis, keine Selbstzahlung)
-  const shown = (k, v) => k === 'notes' ? (v ? '…' : '') : (k === 'payer_id' || k === 'family_of') && v ? (C.db.prepare('SELECT name FROM members WHERE id = ?').get(v) || {}).name || v : v;   // Verlauf: Namen statt Nummern
+  const shown = (k, v) => k === 'notes' ? (v ? '…' : '') : (k === 'payer_id' || k === 'family_of') && v ? (m => (m ? C.require('./db').lastFirst(m.name, m.kind) : v))(C.db.prepare('SELECT name, kind FROM members WHERE id = ?').get(v)) : v;   // Verlauf: Namen statt Nummern
   for (const k of keys) store.hist(id, user, LABEL[k] || k, shown(k, cur[k]), shown(k, fields[k]));
   C.db.prepare(`UPDATE mv_person SET ${keys.map(k => `${k} = ?`).join(', ')}, updated_at = ? WHERE member_id = ?`).run(...keys.map(k => fields[k]), nowTs(), id);
   if (keys.includes('member_no')) store.noteMemberNo(fields.member_no);
@@ -307,7 +307,7 @@ function createPerson(fields, user, { memberNo } = {}) {
   const f = { ...fields }; delete f.member_no;
   savePerson(id, f, user);
   C.db.prepare('DELETE FROM mv_history WHERE member_id = ?').run(id);   // beim Anlegen kein Änderungsverlauf
-  store.hist(id, user, 'angelegt', null, name);
+  store.hist(id, user, 'angelegt', null, C.require('./db').lastFirst(name, 'mitglied'));
   return id;
 }
 
@@ -625,7 +625,8 @@ function activate(ctx) {
         const ib = sepa.checkIban(b.iban); if (!ib.ok) return bad(res, ib.error || 'Bitte eine gültige IBAN eintragen.');
         const holder = one(b.holder, 70);
         if (holder.length < 3) return bad(res, 'Bitte den Kontoinhaber eintragen (wie auf dem SEPA-Mandat).');
-        if (!isDate(b.mandate_date) || b.mandate_date > today()) return bad(res, 'Bitte das Datum der Unterschrift unter dem SEPA-Mandat angeben.');
+        if (!isDate(b.mandate_date)) return bad(res, 'Bitte das Datum der Unterschrift unter dem SEPA-Mandat angeben.');
+        if (b.mandate_date > today()) return bad(res, 'Das Datum der Unterschrift darf nicht in der Zukunft liegen.');
         bank = { iban: ib.iban, holder, mandate_date: b.mandate_date, bic: (sepa.checkBic(b.bic || '').bic) || null };
       }
     }
@@ -761,7 +762,7 @@ function activate(ctx) {
       const want = store.payerOf(r.family_of);
       if (want && want !== r.member_id && r.payer_id !== want && !store.payerError(r.member_id, want) && !store.payerChain(r.member_id).ring && !ctx.db.prepare('SELECT 1 FROM mv_person WHERE payer_id = ? AND member_id != ?').get(r.member_id, r.member_id)) {   // Kreis: nichts still ändern (Reparatur in der Verwaltung)
         ctx.db.prepare('UPDATE mv_person SET payer_id = ? WHERE member_id = ?').run(want, r.member_id);
-        store.hist(r.member_id, 'System', 'Zahler', null, `${(personRow(want) || {}).name || want} (Oberhaupt der Familienmitgliedschaft)`);
+        store.hist(r.member_id, 'System', 'Zahler', null, `${(x => (x ? C.require('./db').lastFirst(x.name, 'mitglied') : want))(personRow(want))} (Oberhaupt der Familienmitgliedschaft)`);
       }
     }
   } catch (e) { console.error('[mitglieder] Zahler der Familien angleichen:', e.message); }
@@ -1506,7 +1507,7 @@ function activate(ctx) {
       const mine = listRows({ status: 'aktuell' }).filter(r => r.dept_ids.some(d => scope.includes(d)));
       const al = [];
       const apps = ctx.db.prepare("SELECT * FROM mv_application WHERE status = 'eingegangen'").all().filter(a => appInScope(a, scope)).length;
-      if (apps) al.push({ level: 'a', text: `${apps} neue Beitrittserklärung(en) für deine Abteilung warten auf Bestätigung.` });
+      if (apps) al.push({ level: 'a', text: apps === 1 ? '1 neue Beitrittserklärung für deine Abteilung wartet auf Bestätigung.' : `${apps} neue Beitrittserklärungen für deine Abteilung warten auf Bestätigung.` });
       const ch = ctx.db.prepare("SELECT member_id, kind FROM mv_change WHERE status = 'offen'").all().filter(c => c.kind !== 'bank' && inScope(c.member_id, scope)).length;
       if (ch) al.push({ level: 'a', text: `${ch} Änderungswunsch/-wünsche aus der Mitglieder-App.` });
       const inc = mine.filter(r => scopedIssues(r.issues).length).length;
@@ -1517,7 +1518,7 @@ function activate(ctx) {
     const rows = listRows({ status: 'aktuell' });
     const alerts = [];
     const apps = ctx.db.prepare("SELECT COUNT(*) n FROM mv_application WHERE status = 'eingegangen'").get().n;
-    if (apps) alerts.push({ level: 'a', text: `${apps} neue Beitrittserklärung(en) warten auf Bestätigung.` });
+    if (apps) alerts.push({ level: 'a', text: apps === 1 ? '1 neue Beitrittserklärung wartet auf Bestätigung.' : `${apps} neue Beitrittserklärungen warten auf Bestätigung.` });
     const ch = ctx.db.prepare("SELECT COUNT(*) n FROM mv_change WHERE status = 'offen'").get().n;
     if (ch) alerts.push({ level: 'a', text: `${ch} Änderungswunsch/-wünsche aus der Mitglieder-App.` });
     const noMandate = rows.filter(r => r.issues.some(i => /Mandat|Bankverbindung|IBAN/.test(i))).length;
@@ -1594,7 +1595,7 @@ function activate(ctx) {
     // zurückgezahlter erster Teil: es geht um den Rest
     if (c.status === 'storniert') { for (const x of restsOf(id)) ctx.hooks.cancelCharge(x.id, reason, by); return true; }
     if (c.status === 'eingezogen') throw new Error('Der Posten steckt in einer laufenden Lastschrift – erst im Einzug klären.');
-    if (c.status === 'bezahlt' && c.cents > 0) throw new Error('Der Posten ist schon bezahlt – bitte in den Mitgliedern stornieren (Guthaben oder zurücküberwiesen).');
+    if (c.status === 'bezahlt' && c.cents > 0) throw new Error('Der Posten ist schon bezahlt – bitte in den Mitgliedern stornieren (Guthaben oder zurückgezahlt).');
     if (c.status === 'offen' || c.status === 'bezahlt') ctx.db.prepare("UPDATE mv_charge SET status = 'storniert', note = ? WHERE id = ?").run(`storniert von ${by || '–'}: ${one(reason, 100)}`, id);
     return true;
   };
@@ -1611,18 +1612,26 @@ function activate(ctx) {
   /* ----- GoBD (src/gobd.js): Tabellen fürs Änderungsjournal und Zahlungseingänge je Erlösart ----- */
   const KIND_KEY = { beitrag: 'mv.beitrag', getraenke: 'mv.getraenke', arbeitsstunden: 'mv.arbeitsstunden', aufnahme: 'mv.aufnahme', ruecklastschrift: 'mv.ruecklastschrift', mahngebuehr: 'mv.mahngebuehr' };
   const chargeKey = c => {
-    if (c.rest_of && !c.ext_key) { const p = ctx.db.prepare('SELECT * FROM mv_charge WHERE id = ?').get(c.rest_of); if (p) return chargeKey(p); }   // Rest einer Teilzahlung: Erlösart wie der bezahlte Teil
+    { const v = c.rest_of || c.credit_of; if (v && !c.ext_key) { const p = ctx.db.prepare('SELECT * FROM mv_charge WHERE id = ?').get(v); if (p) return chargeKey(p); } }   // Rest einer Teilzahlung und Guthaben: Erlösart wie der bezahlte Posten
     if (c.kind === 'beitrag') return c.member_dept_id ? 'mv.abteilung' : 'mv.beitrag';
     if (KIND_KEY[c.kind]) return KIND_KEY[c.kind];
     if (c.ext_key && /^bh-inv-/.test(c.ext_key)) return 'mv.rechnung';
     return ctx.require('./gobd').keyForExt(c.ext_key) || 'mv.sonstiges';
   };
+  shared.chargeKey = chargeKey;   // Bar-Rückzahlung: welche Kasse?
   const payerName = id => { const m = ctx.db.prepare('SELECT name, kind FROM members WHERE id = ?').get(id); return m ? ctx.require('./db').lastFirst(m.name, m.kind) : ''; };
   ctx.hooks.gobdTables = () => [
-    { table: 'mv_charge', date: 'due_date', paid: c => (c.status === 'bezahlt' && c.paid_at && c.cents ? [{ cents: c.cents, via: ctx.require('./gobd').viaOf(c.paid_via), date: c.paid_at,
-      key: chargeKey(c), text: c.text, doc: c.invoice_no || `F-${c.id}`, get name() { return payerName(c.member_id); } }] : []) },   // Name erst, wenn ein Export ihn braucht
+    { table: 'mv_charge', date: 'due_date', paid: c => {
+      if (!(c.status === 'bezahlt' || (c.status === 'storniert' && c.refund_via)) || !c.paid_at || !c.cents) return [];
+      const p = { key: chargeKey(c), doc: c.invoice_no || `F-${c.id}`, get name() { return payerName(c.member_id); } };   // Name erst, wenn ein Export ihn braucht
+      const mit = x => Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(p)), x);
+      const out = [mit({ cents: c.cents, via: ctx.require('./gobd').viaOf(c.paid_via), date: c.paid_at, text: c.text })];
+      // storniert und zurückgezahlt: eigene Buchung am Tag der Rückzahlung; Guthaben: gebucht wird erst, wenn es verrechnet oder ausgezahlt wird
+      if (c.status === 'storniert' && c.refund_via !== 'guthaben') out.push(mit({ cents: -c.cents, via: c.refund_via, date: c.refund_at, text: `Rückzahlung: ${c.text}`, rueck: 1 }));
+      return out;
+    } },
     { table: 'mv_run', date: 'created_at' },
-    { table: 'mv_collection', date: 'collection_date', cols: ['id', 'collection_date', 'msg_id', 'count', 'cents', 'status', 'prenotified_at', 'booked_at', 'by_user', 'created_at', 'note'] },
+    { table: 'mv_collection', date: 'collection_date', cols: ['id', 'collection_date', 'msg_id', 'count', 'cents', 'status', 'prenotified_at', 'file_at', 'booked_at', 'by_user', 'created_at', 'note'] },
     { table: 'mv_dunning', date: 'created_at' },
     { table: 'mv_fee', date: null },
     { table: 'mv_member_fee', date: 'start_date' },
@@ -1680,7 +1689,7 @@ function activate(ctx) {
       for (const n of ctx.db.prepare('SELECT id FROM mv_age_notice WHERE member_id = ?').all(fromId)) {
         try { ctx.db.prepare('UPDATE mv_age_notice SET member_id = ? WHERE id = ?').run(intoId, n.id); } catch (e) { ctx.db.prepare('DELETE FROM mv_age_notice WHERE id = ?').run(n.id); }
       }
-      store.hist(intoId, 'System', 'Zusammengeführt', null, `Konto „${from.name}“ (Nr. ${fromId}) übernommen`);
+      store.hist(intoId, 'System', 'Zusammengeführt', null, `Konto „${C.require('./db').lastFirst(from.name, from.kind)}“ (Nr. ${fromId}) übernommen`);
       return;
     }
     // Löschen: Dateien der Dokumente entfernen (die Zeilen löscht der Kern über den Fremdschlüssel), Verweise ohne Fremdschlüssel lösen

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS bh_donation (
 );`);
   addColumns(db, 'bh_partner', { department_id: 'INTEGER' });
   addColumns(db, 'bh_invoice', {
+    refund_via: 'TEXT', refund_at: 'TEXT',   // Storno einer schon bezahlten Rechnung: Zahlweg (bar | ueberweisung | verrechnet) und Tag der Rückzahlung – der Eingang bleibt stehen
     department_id: 'INTEGER', account_id: 'INTEGER',
     bank: 'TEXT',   // Bankverbindung zum Zeitpunkt der Rechnung (bleibt so, auch wenn das Konto später geändert wird)
     // GoBD: das ausgegebene PDF bleibt genau so erhalten (Datei unter belege/buchhaltung, Prüfsumme hier) – auch wenn sich Anschrift, Steuernummer o. Ä. später ändern
@@ -199,10 +200,14 @@ function activate(ctx) {
     const y = Number(today().slice(0, 4));   // Kalenderjahr: Spenden (Zuwendungsbestätigungen gelten je Kalenderjahr), Jahresrechnungen
     const G = ctx.geschaeftsjahr, gy = G.yearOf(today()), gr = G.range(gy);   // Geschäftsjahr: „Bezahlt …“ und Jahresfilter der Rechnungen
     const sum = (where, ...a) => db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(gross),0) c FROM bh_invoice WHERE ${where}`).get(...a);
+    // Eingänge am Zahltag, auch wenn die Rechnung später storniert wurde; Rückzahlungen am Tag der Rückzahlung (wie gobdTables)
+    const bezahlt = (from, to) => { const a = sum("(status = 'bezahlt' OR (status = 'storniert' AND refund_via IS NOT NULL)) AND substr(COALESCE(paid_at, date),1,10) BETWEEN ? AND ?", from, to);
+      const zurueck = sum("status = 'storniert' AND refund_via IS NOT NULL AND substr(COALESCE(paid_at, date),1,10) BETWEEN ? AND ? AND refund_at BETWEEN ? AND ?", from, to, from, to).n;   // im selben Zeitraum zurückgezahlt: zählt nicht als bezahlte Rechnung
+      return { n: a.n - zurueck, c: a.c - sum("status = 'storniert' AND refund_via IS NOT NULL AND refund_at BETWEEN ? AND ?", from, to).c }; };
     const members = db.prepare("SELECT m.id, m.name, m.active FROM members m WHERE m.kind = 'mitglied' ORDER BY m.active DESC, name_key(m.name, m.kind)").all();
     const nos = mvSync('memberNumbers') || {};
     res.json({ today: today(), year: y, gj: { year: gy, label: G.label(gy), fiscal: G.month(), years: Array.from({ length: 6 }, (_, i) => ({ y: gy - i, label: G.label(gy - i) })) }, settings: settings(), mv: ctx.isModuleActive('mitglieder'), mail: ctx.mail.ready(),
-      kpis: { open: sum("status = 'offen'"), overdue: sum("status = 'offen' AND due_date < ?", today()), paidYear: sum("status = 'bezahlt' AND substr(COALESCE(paid_at, date),1,10) BETWEEN ? AND ?", gr.from, gr.to),
+      kpis: { open: sum("status = 'offen'"), overdue: sum("status = 'offen' AND due_date < ?", today()), paidYear: bezahlt(gr.from, gr.to),
         donations: db.prepare("SELECT COUNT(*) n, COALESCE(SUM(cents),0) c FROM bh_donation WHERE status = 'aktiv' AND year = ?").get(y) },
       partners: db.prepare('SELECT id, name, active, department_id FROM bh_partner ORDER BY active DESC, name COLLATE NOCASE').all(),
       accounts: C.bank.list().map(a => ({ id: a.id, name: a.name, iban: a.iban, is_default: a.is_default, departments: a.departments })), departments: departments(),
@@ -402,19 +407,23 @@ function activate(ctx) {
     ctx.audit(req.user, 'Rechnung wieder offen', r.no);
     res.json({ ok: true });
   });
+  const REFUND = { bar: 'bar zurückgezahlt', ueberweisung: 'zurücküberwiesen', verrechnet: 'noch nicht zurückgezahlt' };
   admin.post('/invoices/:id/cancel', P, ar(async (req, res) => {
     const r = invOr404(req, res); if (!r) return;
     if (r.status === 'storniert') return bad(res, 'Schon storniert.');
-    if (r.status === 'bezahlt' && r.paid_via === VIA_KA) return bad(res, 'Diese Rechnung ist per Kontoauszug bezahlt – bitte zuerst dort die Zuordnung aufheben (das Geld ist auf dem Vereinskonto).');
     const reason = one((req.body || {}).reason, 200);
     if (reason.length < 3) return bad(res, 'Bitte kurz begründen.');
     if (r.charge_id && !ctx.isModuleActive('mitglieder')) return bad(res, NO_MV);
+    // schon bezahlt: nie still stornieren – erst sagen, was mit dem Geld passiert (Rechnungen mit Posten klärt die Mitgliederverwaltung, siehe unten)
+    const paid = r.status === 'bezahlt' && !r.charge_id, refund = (req.body || {}).refund;
+    if (paid && !REFUND[refund]) return res.status(409).json({ error: `Diese Rechnung ist schon bezahlt (${euro(r.gross)}). Bitte wählen: bar zurückgezahlt, zurücküberwiesen oder noch nicht zurückgezahlt.`, refund: true, cents: r.gross });
+    if (paid && refund === 'bar') { const nein = K.hooks.barRueckzahlung(steuerTeile(r).map(([key, cents]) => ({ key, cents }))); if (nein) return bad(res, nein); }
     if (r.charge_id) {
       const out = (await ctx.callHooks('cancelCharge', r.charge_id, reason, uname(req))).find(x => x.id === 'mitglieder');
-      if (ctx.isModuleActive('mitglieder') && !out) return bad(res, 'Der zugehörige Posten bei den Mitgliedern lässt sich hier nicht stornieren (laufende Lastschrift oder per Kontoauszug bezahlt) – bitte dort erst klären.');
+      if (ctx.isModuleActive('mitglieder') && !out) return bad(res, 'Der zugehörige Posten bei den Mitgliedern lässt sich hier nicht stornieren (laufende Lastschrift oder schon bezahlt) – bitte dort stornieren, die Rechnung folgt dann von selbst.');
     }
-    db.prepare("UPDATE bh_invoice SET status = 'storniert', cancel_reason = ? WHERE id = ?").run(reason, r.id);
-    ctx.audit(req.user, 'Rechnung storniert', `${r.no}: ${reason}`);
+    db.prepare("UPDATE bh_invoice SET status = 'storniert', cancel_reason = ?, refund_via = ?, refund_at = ? WHERE id = ?").run(reason, paid ? refund : null, paid ? today() : null, r.id);
+    ctx.audit(req.user, 'Rechnung storniert', `${r.no}: ${reason}${paid ? ` – ${euro(r.gross)} ${REFUND[refund]}` : ''}`);
     try { await invoicePdf(db.prepare('SELECT * FROM bh_invoice WHERE id = ?').get(r.id)); } catch (e) { console.error('Buchhaltung – Storno einfrieren:', e.message); }
     res.json({ ok: true });
   }));
@@ -597,6 +606,7 @@ function activate(ctx) {
   ctx.hooks.undoPayment = (key, ref) => {
     if (String(key).startsWith('a:')) return K.hooks.undoPayment(String(key), ref);
     const r = ref && db.prepare('SELECT * FROM bh_invoice WHERE id = ?').get(ref.id);
+    if (r && r.status === 'storniert' && r.refund_via) throw Object.assign(new Error(`Rechnung ${r.no} ist storniert und das Geld als Rückzahlung gebucht – die Zuordnung bleibt deshalb bestehen.`), { fachlich: true });
     if (!r || r.status !== 'bezahlt' || r.paid_via !== VIA_KA || r.paid_at !== ref.date) throw Object.assign(new Error(`Rechnung ${r ? r.no : ''} wurde inzwischen geändert – bitte das zuerst zurücknehmen.`), { fachlich: true });
     db.prepare("UPDATE bh_invoice SET status = 'offen', paid_at = NULL, paid_via = NULL WHERE id = ?").run(r.id);
     return true;
@@ -605,7 +615,7 @@ function activate(ctx) {
   /* Probe-Wiederherstellung: Zählerstände (nur Anzahlen) */
   ctx.hooks.probeCounts = () => [{ label: 'Belege', n: db.prepare("SELECT COUNT(*) n FROM bh_invoice").get().n }, { label: 'Firmen und Personen', n: db.prepare("SELECT COUNT(*) n FROM bh_partner").get().n }, ...K.hooks.probeCounts()];
   ctx.hooks.setupSteps = () => [
-    { id: 'rechnungen', title: 'Rechnungen und Steuer', text: 'Nummernkreis, Zahlungsziel und Angaben zum Finanzamt für Rechnungen und Spendenquittungen.', page: 'bh-einstellungen', card: ['Rechnungen', 'Steuer & Finanzamt'] },
+    { id: 'rechnungen', title: 'Rechnungen und Steuer', text: 'Nummernkreis, Zahlungsziel und Angaben zum Finanzamt für Rechnungen und Spendenquittungen.', page: 'bh-einstellungen', card: ['Rechnungen', 'Steuer & Finanzamt'], leer: !S('tax_no') && !S('fa_tax_no') && !S('vat_id') },
   ];
   /** Zahl an der Seitenleiste der Verwaltung (api/admin/badges): überfällige Rechnungen (Stand wie in der Übersicht des Moduls) */
   ctx.hooks.adminBadges = async user => {
@@ -638,20 +648,27 @@ function activate(ctx) {
   };
   /* GoBD (src/gobd.js): Tabellen fürs Änderungsjournal, Zahlungseingänge je Erlösart (Rechnungen mit offenem Posten bucht die Mitgliederverwaltung) */
   const rateKey = (inv, v) => `bh.${inv.kind === 'member' ? 'mitglied' : 'firma'}.${inv.small_business ? 0 : VATS.includes(Number(v)) ? Number(v) : 19}`;
+  /** Rechnungsbetrag je Steuersatz → [[Erlösart, Cent brutto]] */
+  const steuerTeile = inv => {
+    const by = new Map();
+    for (const it of J(inv.items, [])) { const k = rateKey(inv, it.vat); by.set(k, (by.get(k) || 0) + Math.round((Number(it.qty) || 0) * (Number(it.unit_cents) || 0))); }
+    const parts = [...by.entries()].map(([k, net]) => [k, net + Math.round(net * Number(k.split('.').pop()) / 100)]);   // wie totals(): USt je Satz gerundet
+    if (parts.length) parts[parts.length - 1][1] += inv.gross - parts.reduce((t, [, c]) => t + c, 0);   // Rundung: Summe = Rechnungsbetrag
+    return parts;
+  };
   ctx.hooks.gobdTables = () => [
     { table: 'bh_invoice', date: 'date', paid: inv => {
-      if (inv.status !== 'bezahlt' || !inv.paid_at || (inv.charge_id && ctx.isModuleActive('mitglieder'))) return [];
-      const by = new Map();
-      for (const it of J(inv.items, [])) { const k = rateKey(inv, it.vat); by.set(k, (by.get(k) || 0) + Math.round((Number(it.qty) || 0) * (Number(it.unit_cents) || 0))); }
-      const parts = [...by.entries()].map(([k, net]) => [k, net + Math.round(net * Number(k.split('.').pop()) / 100)]); if (!parts.length) return [];   // wie totals(): USt je Satz gerundet
-      parts[parts.length - 1][1] += inv.gross - parts.reduce((t, [, c]) => t + c, 0);   // Rundung: Summe = Rechnungsbetrag
+      if (!(inv.status === 'bezahlt' || (inv.status === 'storniert' && inv.refund_via)) || !inv.paid_at || (inv.charge_id && ctx.isModuleActive('mitglieder'))) return [];
+      const parts = steuerTeile(inv); if (!parts.length) return [];
       const name = () => (J((db.prepare('SELECT recipient FROM bh_invoice WHERE id = ?').get(inv.id) || {}).recipient, {}) || {}).name || '';   // Empfänger steht verschlüsselt (Tresor), nicht im Journal – erst lesen, wenn ein Export ihn braucht
-      return parts.map(([key, cents]) => ({ cents, key, via: ctx.require('./gobd').viaOf(inv.paid_via), date: inv.paid_at, text: `Rechnung ${inv.no}`, doc: inv.no, get name() { return name(); } }));
+      const viaOf = ctx.require('./gobd').viaOf, buche = (sign, via, date, text, x) => parts.map(([key, cents]) => ({ cents: sign * cents, key, via: viaOf(via), date, text, doc: inv.no, ...x, get name() { return name(); } }));
+      return [...buche(1, inv.paid_via, inv.paid_at, `Rechnung ${inv.no}`), ...(inv.status === 'storniert' ? buche(-1, inv.refund_via, inv.refund_at, `Rückzahlung: Rechnung ${inv.no}`, { rueck: 1 }) : [])];   // Eingang bleibt, Rückzahlung an ihrem Tag
     } },
     { table: 'bh_donation', date: 'date' },
     { table: 'bh_partner', date: null, cols: ['id', 'name', 'contact', 'street', 'zip', 'city', 'country', 'vat_id', 'customer_no', 'active'] },
     ...K.hooks.gobdTables(),
   ];
+  ctx.hooks.barRueckzahlung = K.hooks.barRueckzahlung;
   ctx.hooks.gobdKeys = () => [
     ...VATS.map(v => ({ key: `bh.firma.${v}`, label: `Rechnungen an Firmen und Sponsoren (${v} % USt)`, sphere: 'wgb' })),
     ...VATS.map(v => ({ key: `bh.mitglied.${v}`, label: `Rechnungen an Mitglieder ohne offenen Posten (${v} % USt)`, sphere: '' })),

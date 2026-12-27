@@ -60,7 +60,7 @@ Here you add something that was forgotten at the tablet: **Account**, **Item**, 
 
 ![Confirmation when cancelling a booking.](bild: seite=buchungen; klick=[data-cx]; ziel=#askBox)
 
-The “Cancellation” button takes a booking back: the amount disappears from the account, and the item goes back into stock. If the booking is **already billed**, Clubwerk tells you which billing it is in. You then have these options:
+The “Cancellation” button takes a booking back: the amount disappears from the account, and the item goes back into stock. If a guest **paid in cash**, the confirmation names the amount by which the cash box goes down today; the day of the sale stays as it was in the cash book. If the booking is **already billed**, Clubwerk tells you which billing it is in. You then have these options:
 
 - **Book credit:** the amount is deducted from the account in the next billing.
 - **Undo run and cancel:** if there is a sales collection from which nothing has been collected yet, it is better to undo the whole run. The booking is then cancelled normally, and the other accounts in the run are open again.
@@ -72,11 +72,11 @@ The “Cancellation” button takes a booking back: the amount disappears from t
 
 ![The tabs of Sales with the billing buttons next to them on the right.](bild: seite=abrechnung; ziel=.tabrow:has(> .drinktabs))
 
-This is where you bill: get the list, debit the amounts in the club administration, mark them as billed here. The list shows exactly the status given under “List status”. Anything booked at the tablet afterwards stays open for the next billing.
+This is where you bill. If direct debit is set up (member management with creditor ID and IBAN), you collect the amounts with one button. Without direct debit: get the list, debit the amounts in the club administration, mark them as billed here. The list shows exactly the status given under “List status”. Anything booked at the tablet afterwards stays open for the next billing.
 
 #### Buttons at the top
 
-The buttons are on the right next to the tabs (see the picture above).
+The buttons are on the right next to the tabs (see the picture above). With direct debit set up, “Manual entry list”, “Mark all as billed” and “Excel” are in the card “Bill without direct debit”.
 
 - **Refresh list** fetches the current status.
 - **+ Amount to account** books a free amount with a text (food, entry fee, a crate for the party) to an account. It is paid like any tablet booking.
@@ -86,11 +86,11 @@ The buttons are on the right next to the tabs (see the picture above).
 
 ![The “Book an amount to an account” window.](bild: seite=abrechnung; klick=#addAmt; ziel=dialog)
 
-#### How it works
+#### Bill without direct debit
 
-![The collapsible short guide.](bild: seite=abrechnung; klick=details.howto summary; ziel=details.howto)
+![The unfolded card “Bill without direct debit”.](bild: seite=abrechnung; klick=#ohneLast summary; ziel=#ohneLast)
 
-“How it works” gives the procedure in three steps: download Excel or open the manual entry list, debit the amounts in the club administration, mark the accounts as billed here. Their open amount is then 0.
+For teams and everyone who pays another way. Unfolded, the card shows the buttons, and **Settle up …** appears for each account in the list. Without direct debit the buttons are at the top, and the short guide is called “How it works”. It gives the procedure in three steps: download Excel or open the manual entry list, debit the amounts in the club administration, mark the accounts as billed here. Their open amount is then 0.
 
 #### Key figures
 
@@ -106,13 +106,13 @@ This card only exists with member management and the “Fees & collection” per
 
 #### List of open accounts
 
-The table shows for each account: **Account**, **open since**, the piece counts per **category** (in your order), **Amount** and – with the “Billing” permission – the **Settle up …** button. The total is at the bottom. Teams carry the label “Team”. Red marks what is additionally still open on an event list. With **Settle up …** you close a single account; Clubwerk asks first.
+The table shows for each account: **Account**, **open since**, the piece counts per **category** (in your order), **Amount** and – with the “Billing” permission – the **Settle up …** button (with direct debit set up only once “Bill without direct debit” is unfolded). The total is at the bottom. Teams carry the label “Team”. Red marks what is additionally still open on an event list. With **Settle up …** you close a single account; Clubwerk asks first.
 
-![Confirmation when billing an account.](bild: seite=abrechnung; klick=[data-settle]; ziel=#askBox)
+![Confirmation when billing an account.](bild: seite=abrechnung; klick=#ohneLast summary; klick2=[data-settle]; ziel=#askBox)
 
 #### Manual entry list
 
-![The manual entry list: the ready-made booking text to copy (the accounts to tick off follow below).](bild: seite=abrechnung; klick=#abtipp; ziel=#dialog .row:has(#btCopy))
+![The manual entry list: the ready-made booking text to copy (the accounts to tick off follow below).](bild: seite=abrechnung; klick=#ohneLast summary; klick2=#abtipp; ziel=#dialog .row:has(#btCopy))
 
 For the club administration without a collection: the list is sorted by surname, teams are at the end. Above the list is the ready-made **booking text**. You can change it as a template (placeholders `{von}`, `{bis}`, `{jahr}`, `{verein}`) and apply it with “Copy booking text”. Tapping an amount copies it. With the box you tick off what has already been entered (the tick applies on this device and only as long as the amount stays the same). “Print / save as PDF” makes a paper list.
 
@@ -412,7 +412,7 @@ At the top are the members who have been here often lately (“Frequently here�
 
 > Tip: If **Charge to account only** is switched on (Sales › Settings › Cash register duty), “Guest · pay cash”, the cash sale without a name and all buttons for paying in cash or by card are missing.
 
-1. **Tap your name.** The tablet then asks for the PIN. If you do not have one yet, you set one the first time (4 to 6 digits, entered twice; easy-to-guess ones like 1234 are refused). “Later” is possible, and booking carries on.
+1. **Tap your name.** The tablet then asks for the PIN. If you do not have one yet, you set one the first time (4 to 6 digits, entered twice; easy-to-guess ones like 1234 are refused). “Later” is possible, and booking carries on. Mistyped? **⌫** removes the last digit. After a wrong PIN it says how many attempts are left (“Wrong PIN – 3 attempts left.”), and after five wrong attempts how long the lock lasts.
 2. **Tap items.** Each tap is one piece, and the number is shown on the tile. On the right is the basket with **+** and **−**; “Clear selection” starts again.
 3. **Book to my account.** The confirmation shows what was booked and how much is open.
 4. **Undo** is possible for 20 seconds. After that only in the admin area (cancellation).

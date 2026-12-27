@@ -40,6 +40,7 @@ CREATE INDEX IF NOT EXISTS ix_time_staff ON time_entries(staff_id, start_at);
 }
 
 const OPEN_LIMIT_MIN = 12 * 60;           // länger eingestempelt = vermutlich vergessen
+const pintext = require('../../src/pintext');   // Restversuche und Sperrdauer nach falscher PIN
 const konfigio = require('../../src/konfigio');   // gemeinsame Regeln für Funktionsexport/-import
 const { pad, nextMonth, euroText: euro, nowTs: localTs } = require('../../src/util');   // gemeinsame Helfer des Kerns (auch als ctx.util)
 const toDate = ts => new Date(ts.replace(' ', 'T'));
@@ -312,7 +313,7 @@ function activate(ctx) {
   ctx.hooks.probeCounts = () => [{ label: 'Zeiteinträge', n: db.prepare("SELECT COUNT(*) n FROM time_entries").get().n }, { label: 'Personal', n: db.prepare("SELECT COUNT(*) n FROM staff").get().n }];
   ctx.hooks.setupSteps = () => [
     { id: 'personal', title: 'Personal', text: 'Wer seine Stunden am Tablet erfasst – mit PIN und Stundensatz.', page: 'zeit-personal', card: [], done: Boolean(ctx.db.prepare('SELECT 1 FROM staff').get()) },
-    { id: 'nachweis', title: 'Monatsnachweis', text: 'An wen der Stundennachweis jeden Monat per E-Mail geht.', page: 'zeit-einstellungen', card: ['Monatsnachweis per E-Mail'] },
+    { id: 'nachweis', title: 'Monatsnachweis', text: 'An wen der Stundennachweis jeden Monat per E-Mail geht.', page: 'zeit-einstellungen', card: ['Monatsnachweis per E-Mail'], leer: !mailTo() },
   ];
   ctx.hooks.overview = async () => {
     const st = staffState();
@@ -342,7 +343,7 @@ function activate(ctx) {
     // wachsende Sperre je Person (5 Min., 10, 20 … 24 Std.) – Erraten einer PIN dauert so praktisch ewig
     const dev = String(req.ip || '');
     const w = Math.max(zlim.blocked(s.id), zdev.blocked(dev));
-    if (w) return bad(res, `Zu viele falsche PINs – bitte ${w} Min. warten.`, 429);
+    if (w) return bad(res, pintext.gesperrt(w), 429);
     if (!(await auth.verifySecret(String(pin || ''), s.pin_hash))) {
       const d = zdev.fail(dev);
       if (d.locked) { audit(null, 'Zeiterfassung: Gerät gesperrt (falsche PINs)', `${dev} · ${d.minutes} Min.`); ctxRef.securityAlert('geraet', `Bei der Zeiterfassung wurden an einem Gerät (${dev}) viele falsche PINs eingegeben. Das Gerät ist jetzt ${d.minutes} Minuten gesperrt.`); }
@@ -351,7 +352,7 @@ function activate(ctx) {
         audit(null, 'Zeiterfassung: PIN gesperrt', `${s.name} · ${r.minutes} Min.`);
         if (r.strikes >= 2) ctxRef.securityAlert('pin', `Bei der Zeiterfassung wurde für „${s.name}“ wiederholt eine falsche PIN eingegeben. Die PIN ist jetzt ${r.minutes} Minuten gesperrt.`, { key: s.id });
       }
-      return bad(res, r.locked ? `PIN mehrfach falsch – ${r.minutes} Minuten gesperrt.` : 'Falsche PIN.', 401);
+      return bad(res, r.locked || d.locked ? pintext.gesperrt(Math.max(r.minutes, d.minutes)) : pintext.falsch(Math.min(r.rest, d.rest)), 401);
     }
     zlim.soft(s.id);
     if (auth.pinUmstellen(s.pin_hash)) db.prepare('UPDATE staff SET pin_hash = ? WHERE id = ? AND pin_hash = ?').run(await auth.hashPin(String(pin)), s.id, s.pin_hash);   // alte PIN auf Pfeffer umstellen

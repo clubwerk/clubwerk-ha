@@ -26,7 +26,7 @@ The menu is on the left, sorted into areas: **Catering**, **Sport**, **Facilitie
 
 The overview is your home page. It shows what matters today.
 
-#### Setup … % complete
+#### Setup: … of … done
 
 A single line with a bar. “All items” opens the “Setup” page, “Continue setup” jumps to the next open item. It disappears once everything is done.
 
@@ -50,16 +50,16 @@ The **System** page in the “Club” area has three tabs: Backup, Log and Setup
 
 ![The “Setup” tab: open, done and hidden items.](bild: seite=einrichtung; ziel=.card:has(.wizbar))
 
-The checklist for everything that belongs to setting up. At the top it says “Setup … % complete”. Items are sorted into three lists: **Open**, **Done** and **Hidden**. They cover the general steps (language, admin account, club, “How do you use Clubwerk?”, choose modules, security, mailbox, member app, club network, backups) and the steps of your modules (for example “Items and prices” in Sales or “Create courts” in Courts). Each module reports its own steps.
+The checklist for everything that belongs to setting up. At the top you see how many items are done (for example “4 of 23 done”). Items are sorted into three lists: **Open**, **Done** and **Hidden**. They cover the general steps (language, admin account, club, “How do you use Clubwerk?”, choose modules, security, mailbox, member app, club network, backups) and the steps of your modules (for example “Items and prices” in Sales or “Create courts” in Courts). Each module reports its own steps.
 
 - **Set up** opens the assistant at this item.
 - **View** on a finished item shows the setting again.
 - **Hide** removes an item from the checklist if you do not need it. “Show again” brings it back.
 - **Go through the assistant again** starts from the beginning.
 
-![The assistant at one step: progress at the top, the matching setting below, “Later” and “Next” at the bottom.](bild: seite=einrichtung; klick=[data-wgo="sicherheit"])
+![The assistant at one step: progress at the top, the matching setting below, “Back”, “Later” and “Next” at the bottom.](bild: seite=einrichtung; klick=[data-wgo="sicherheit"])
 
-In the assistant you see “Step x of y” with the progress at the top and a short explanation. Below it is exactly the card of that setting; everything else is hidden. **Next** goes to the next step, **Later** leaves the item open, **Back** goes one step back, **Finish setup** closes the assistant. The steps “Choose modules” and “Done” have their own view.
+In the assistant you see “Step x of y” at the top, how many items are already done, and a short explanation. Below it is exactly the card of that setting; everything else is hidden. **Next** goes to the next step, **Later** leaves the item open, **Back** (at the bottom next to “Later”) goes one step back. A step in which you entered nothing does not count as done, even with “Next”. **Finish setup** closes the assistant. The steps “Choose modules” and “Done” have their own view.
 
 > In a demo installation a bar at the top says “Demo – all data is made up”. “End demo and set up …” deletes all sample data completely (confirm with your password). Real setup then begins.
 
@@ -700,13 +700,13 @@ Everything that applies only to you. You reach the page through your name at the
 
 ![The “For me” start page in the member app.](bild: app=start)
 
-**Member app:** With the QR code and PIN the app opens on the phone. The icon at the top (profile picture or initials) opens “My account”; “More” at the bottom shows the remaining areas, “Install app” (as long as the app is not installed) and a “My account ›” row that opens the same sheet (“Back” then returns to “More”). It contains: profile picture, notifications, language, appearance, **Change PIN** (with the old PIN; it also applies on the tablet) and **Log out** (only unpairs this phone; it then needs a new invitation). The app always stays inside itself and never opens a new window. Without a connection (or when the club is not responding) it shows **“No connection”** with **Try again** instead of a browser error page; when the connection is back, it reloads by itself. Only this notice page is stored for that; if the phone has stored a membership card (Members module), it also shows **Show membership card**. The **Messages** section shows the club's messages: newest first, unread in bold, pinned at the top. While a **special design** is active (Member app › Settings), its image sits behind the page and the greeting is at the top of “For me”.
+**Member app:** With the QR code and PIN the app opens on the phone. The icon at the top (profile picture or initials) opens “My account”; “More” at the bottom shows the remaining areas, “Install app” (as long as the app is not installed) and a “My account ›” row that opens the same sheet (“Back” then returns to “More”). It contains: profile picture, notifications, language, appearance, **Change PIN** (with the old PIN; it also applies on the tablet) and **Log out** (only unpairs this phone; it then needs a new invitation). The app always stays inside itself and never opens a new window. **Back on the phone** (the back button or swiping from the edge) first closes the open window and then returns to the previous section; only on the start page does it leave the app. The admin area in the browser works the same way; if a window contains unsaved input, Clubwerk asks first. Without a connection (or when the club is not responding) it shows **“No connection”** with **Try again** instead of a browser error page; when the connection is back, it reloads by itself. Only this notice page is stored for that; if the phone has stored a membership card (Members module), it also shows **Show membership card**. The **Messages** section shows the club's messages: newest first, unread in bold, pinned at the top. While a **special design** is active (Member app › Settings), its image sits behind the page and the greeting is at the top of “For me”.
 
 ![The “My account” sheet in the app.](bild: app=mehr; klick=#accKonto)
 
 ![Messages in the member app.](bild: app=nachrichten)
 
-**Tablet:** Open the clubhouse tablet in the browser at the tablet address (`…:3100`) and enter the tablet password once. The device then stays authorised. The header at the top shows the modules in the order you set under Settings › Tablet. The tablet returns to the start tab after 30 seconds without input; if anything has been entered on the page (a filled-in field, a tick, a signature), “Returning to the start page shortly” appears 10 seconds before, with **Stay here**, and every action by name asks for the member PIN. Whoever has no PIN yet sets one the first time on the tablet.
+**Tablet:** Open the clubhouse tablet in the browser at the tablet address (`…:3100`) and enter the tablet password once. The device then stays authorised. The header at the top shows the modules in the order you set under Settings › Tablet. The tablet returns to the start tab after 30 seconds without input; if anything has been entered on the page (a filled-in field, a tick, a signature), “Returning to the start page shortly” appears 10 seconds before, with **Stay here**, and every action by name asks for the member PIN. Whoever has no PIN yet sets one the first time on the tablet. On the number pad **⌫** removes the last digit; after a wrong PIN it says how many attempts are left or how long the lock lasts.
 
 ![The start page of the tablet with the header.](bild: tablet=start; hoehe=520)
 

@@ -386,7 +386,9 @@
     const mo = new MutationObserver(sync);
     [ov, ask].forEach(o => mo.observe(o, { attributes: true, attributeFilter: ['class'] }));
     [dlg, box].forEach(b => mo.observe(b, { childList: true }));
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && offen(ov) && !offen(ask) && !dlg.dataset.sticky && !e.defaultPrevented) dialogWeg(); });
+    document.addEventListener('keydown', e => { if (e.key !== 'Escape' || offen(ask) || e.defaultPrevented) return;
+      const drueber = document.getElementById('artDlg');   // Artikel-Fenster über dem Beleg: nur dieses schließt
+      if (drueber) drueber.querySelector('[data-a="cancel"]').click(); else if (offen(ov) && !dlg.dataset.sticky) dialogWeg(); });
   })();
 
   /* Lange Tabellen: erst 150 Zeilen, der Rest auf Knopfdruck – sonst baut der Browser tausende Zeilen auf einmal auf.
@@ -1237,7 +1239,7 @@
     p = OLD_PAGE[p] || p;
     if (!RENDER[p] || !allowed(p)) { p = 'uebersicht'; det = null; }
     page = p; detailCur = det;
-    history.replaceState(null, '', '#' + hashOf());
+    CWZurueck.ort(ortNow());   // Adresse #seite… und Verlauf („Zurück“, theme-init.js)
     // Reiter der Module: neu einsetzen, sobald eine Seite ihren Inhalt schreibt. Nach erneuter Anmeldung (z. B. nach einem Update des Add-ons)
     // baut die Verwaltung ihr Grundgerüst neu – dann muss auch der Beobachter an das neue <main>, sonst fehlen die Reiter bis zum Neuladen.
     if ($('main') && go.obsEl !== $('main')) { if (go.obs) go.obs.disconnect(); go.obsEl = $('main'); go.obs = new MutationObserver(() => { placeDrinkTabs(); pageH1(); drawMissing(); }); go.obs.observe(go.obsEl, { childList: true }); }
@@ -1260,7 +1262,15 @@
   const hashOf = () => page + (detailCur ? `/${detailCur.key}/${encodeURIComponent(detailCur.id)}` : '');
   const renderCur = () => { fehltNow.clear(); return detailCur ? renderDetail(detailCur) : RENDER[page](); };   // jede Ansicht meldet fehlende Rechte selbst neu (GK.rechtFehlt)
 
-  window.addEventListener('hashchange', () => { const p = location.hash.slice(1); if (me && p && p !== hashOf()) go(p); });
+  window.addEventListener('hashchange', () => { const p = location.hash.slice(1); if (me && p && p !== hashOf() && !(history.state && history.state.cwz)) go(p); });   // Einträge mit cwz: „Zurück“ (CWZurueck) hat die Seite schon gewechselt
+  /* „Zurück“ (theme-init.js): Ort = Adresse, im Einrichtungs-Assistenten mit „|Schritt“ – so geht es dort zum vorigen Schritt */
+  const ortNow = () => { const w = window.GK.wiz && window.GK.wiz.auf(page); return hashOf() + (w ? '|' + w : ''); };
+  CWZurueck.an({ start: 'uebersicht', adresse: wo => '#' + wo.split('|')[0],
+    gehe: wo => { const [p, w] = wo.split('|'); if (!me) { page = p; return; }   // abgemeldet: erst nach dem Anmelden
+      if (w) window.GK.wiz.open(w); else { if (window.GK.wiz) window.GK.wiz.aus(); go(p); } },
+    frage: () => (window.GK.wiz && window.GK.wiz.dirty() ? window.GK.wiz.leave : dirty ? leaveOk : null) });
+  /** Seite wählen und die Verwaltung neu laden (Module geändert) */
+  const neuLaden = p => { page = p; detailCur = null; CWZurueck.ort(ortNow()); location.reload(); };
 
   /* ---------- Detailansicht eines Datensatzes (Regel 9) ----------
      Ersetzt die Seite: Überschrift = Name des Datensatzes, darunter genau eine Reiterzeile mit „← Zurück“ und den Reitern des Datensatzes –
@@ -1272,7 +1282,7 @@
     const d = DETAIL[det.key];
     if (d.lazy) throw new Error('Nicht mehr vorhanden.');
     const rec = await d.load(det.id);
-    if (!rec) { toast('Nicht mehr vorhanden.'); detailCur = null; history.replaceState(null, '', '#' + page); return RENDER[page](); }
+    if (!rec) { toast('Nicht mehr vorhanden.'); detailCur = null; CWZurueck.ort(ortNow(), true); return RENDER[page](); }
     const list = rec.tabs && rec.tabs.length ? rec.tabs : [['', '']];
     const store = 'tab_detail_' + det.key;
     let cur = sget(store); if (!list.some(t => t[0] === cur)) cur = list[0][0];
@@ -1441,6 +1451,7 @@
     me: () => me,
     /** Antwort von api/admin/status beim Start der Verwaltung (spart eine zweite Anfrage) */
     startStatus: () => startStatus,
+    page: () => page, neuLaden: p => neuLaden(p),
     /** ungespeicherte Änderungen? Rückfrage „Verwerfen?“ → true = weiter */
     leaveOk: () => leaveOk(),
     /** Verwaltung neu aufbauen (nach der Ersteinrichtung) */
@@ -2081,7 +2092,7 @@
   /* =================== Buchungen =================== */
   function openLog(memberId) {
     page = 'buchungen';
-    history.replaceState(null, '', '#buchungen');
+    CWZurueck.ort(ortNow());
     setChrome('buchungen');
     $('main').onclick = null; $('main').oninput = null;
     RENDER.buchungen('2000-01-01', null, memberId).catch(fail);
@@ -2131,7 +2142,8 @@
     $('buTbl').onclick = async e => {
       const b = e.target.closest('[data-cx]'); if (!b) return;
       const row = r.rows.find(x => x.id === Number(b.dataset.cx));
-      if (!row || !row.settled_id) { if (await ask(`Diese Buchung stornieren?${row ? `\n\n${buWas(row)}` : ''}`, { ok: 'Stornieren', danger: true })) cancel(b.dataset.cx); return; }
+      if (!row || !row.settled_id) { const bar = row && row.total_cents > 0 && !row.tab_id && !row.event_guest_id && (row.kind === 'gast' || (row.kind === 'event' && row.paid_cash === 1));   // direkt bar bezahlt: Folge für die Kasse nennen
+        if (await ask(`Diese Buchung stornieren?${row ? `\n\n${buWas(row)}` : ''}${bar ? `\n\n${T('Sie wurde bar bezahlt: Die Kasse sinkt heute um {0}, der Verkaufstag bleibt unverändert.', [euro(row.total_cents)])}` : ''}`, { ok: 'Stornieren', danger: true })) cancel(b.dataset.cx); return; }
       // schon abgerechnet: sagen, wo – solange aus einem Verkaufs-Einzug nichts eingezogen ist, lieber den Lauf zurücknehmen
       let st; try { st = await api(`bookings/${row.id}/settlement`); } catch (e2) { fail(e2); return; }
       dialog(`<h2>Buchung ist schon abgerechnet</h2>
@@ -2366,6 +2378,7 @@
     });
   }
 
+  let st_ohneLast = false;   // „Ohne Lastschrift abrechnen“ bleibt aufgeklappt, bis es jemand schließt
   RENDER.abrechnung = async (from, to) => {
     const q = new URLSearchParams(); if (from) q.set('from', from); if (to) q.set('to', to);
     const mayClose = can('abrechnung');
@@ -2377,18 +2390,21 @@
     const stand = deTime(r.asOf);
     // Einzug per Lastschrift gibt es nur mit der Mitgliederverwaltung (deren Verwaltungsseite stellt GK.drinksCollect bereit)
     const sepa = (GK.drinksCollect || PROVIDES.drinksCollect) && (cache.modules || []).includes('mitglieder') && can('mitglieder_finanzen');
+    const ein = sepa && r.lastschrift;   // Lastschrift ist eingerichtet: nur dieser Weg steht offen da, der andere aufklappbar darunter
+    const auf = ein && st_ohneLast;
+    const abtipp = r.rows.length ? '<button class="btn" id="abtipp">Abtippliste</button>' : '';
+    const alle = mayClose ? (r.rows.length ? '<button class="btn" id="settleAll">Alle als abgerechnet markieren</button>' : '') : rechtFehlt('abrechnung', 'Alle als abgerechnet markieren');
+    const excel = `<a class="btn ${sepa ? '' : 'primary'}" href="${xls}">Excel</a>`;
+    const soGehts = `<b>1.</b> Excel herunterladen oder die <b>Abtippliste</b> öffnen (nach Nachnamen sortiert, mit fertigem Buchungstext, zum Abhaken oder Ausdrucken) · <b>2.</b> in der Vereinsverwaltung bei den Mitgliedern abbuchen ·
+        <b>3.</b> hier einzelne oder alle Konten als <b>abgerechnet</b> markieren – ihr offener Betrag steht danach auf 0. Erfasst wird genau der Stand der Liste (${stand} Uhr); was danach am Tablet gebucht wird, bleibt für die nächste Abrechnung offen.`;
     $('main').innerHTML = `<h2 class="page">Abrechnung & Export</h2>
-      <p class="lead">${sepa ? 'Offene Beträge per Lastschrift einziehen – oder die Liste außerhalb von Clubwerk abrechnen und hier als abgerechnet markieren.' : 'Liste holen, in der Vereinsverwaltung abbuchen, hier als abgerechnet markieren.'}</p>
+      <p class="lead">${ein ? 'Offene Beträge der Mitglieder per Lastschrift einziehen.' : sepa ? 'Offene Beträge per Lastschrift einziehen – oder die Liste außerhalb von Clubwerk abrechnen und hier als abgerechnet markieren.' : 'Liste holen, in der Vereinsverwaltung abbuchen, hier als abgerechnet markieren.'}</p>
       <div class="toolbar">
         <button class="btn ghost" id="reload">Liste aktualisieren</button>
         ${can('buchungen') ? '<button class="btn" id="addAmt">+ Betrag auf Konto</button>' : rechtFehlt('buchungen', '+ Betrag auf Konto')}
-        ${r.rows.length ? '<button class="btn" id="abtipp">Abtippliste</button>' : ''}
-        ${mayClose ? (r.rows.length ? '<button class="btn" id="settleAll">Alle als abgerechnet markieren</button>' : '')
-          : rechtFehlt('abrechnung', 'Alle als abgerechnet markieren')}
-        <a class="btn ${sepa ? '' : 'primary'}" href="${xls}">Excel</a>
+        ${ein ? '' : abtipp + alle + excel}
       </div>
-      <details class="howto mb14"><summary>${sepa ? 'Ohne Lastschrift abrechnen – so geht\'s' : 'So geht\'s'}</summary><p class="muted s m-8-0-0"><b>1.</b> Excel herunterladen oder die <b>Abtippliste</b> öffnen (nach Nachnamen sortiert, mit fertigem Buchungstext, zum Abhaken oder Ausdrucken) · <b>2.</b> in der Vereinsverwaltung bei den Mitgliedern abbuchen ·
-        <b>3.</b> hier einzelne oder alle Konten als <b>abgerechnet</b> markieren – ihr offener Betrag steht danach auf 0. Erfasst wird genau der Stand der Liste (${stand} Uhr); was danach am Tablet gebucht wird, bleibt für die nächste Abrechnung offen.</p></details>
+      ${ein ? '' : `<details class="howto mb14"><summary>${sepa ? 'Ohne Lastschrift abrechnen – so geht\'s' : 'So geht\'s'}</summary><p class="muted s m-8-0-0">${soGehts}</p></details>`}
       ${r.eventOpen.length ? `<div class="banner r mb14">Auf ${r.eventOpen.length === 1 ? 'der Liste' : 'den Listen'} ${r.eventOpen.map(e => `„${esc(e.name)}“ (${euro(e.c)})`).join(', ')} haben Mitglieder noch offene Beträge.
         Diese erscheinen hier erst, wenn der Kassierer sie unter „Veranstaltungen“ auf die Konten übernimmt – am besten vor dem Export.</div>` : ''}
       <div class="kpis">
@@ -2400,12 +2416,14 @@
       ${sepa ? `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;align-items:center">
         <div style="flex:1 1 260px;min-width:0"><h3 style="margin:0 0 4px">Per Lastschrift einziehen</h3><p class="muted s m0">Alle Mitglieder mit Mandat in einem Schritt bis zur SEPA-Datei, getrennt von den Beiträgen. Die Konten werden dabei als abgerechnet markiert; Mannschaften und Konten ohne Mandat bleiben offen.</p></div>
         <button class="btn primary" id="sepaGo">Per Lastschrift einziehen …</button></div></div>` : ''}
-      <div class="scroll"><table class="tbl kompakt" id="abTbl"><tr><th>Konto</th><th class="hide-md">offen seit</th>${cats.map(c => `<th class="r hide-md">${esc(c)}</th>`).join('')}<th class="r">Betrag</th>${mayClose ? '<th></th>' : ''}</tr>
+      ${ein ? `<details class="card" id="ohneLast"${auf ? ' open' : ''} style="margin-bottom:16px"><summary><b>Ohne Lastschrift abrechnen</b> <span class="muted s">für Mannschaften und alle, die anders zahlen</span></summary>
+        <p class="muted s" style="margin:10px 0 12px">${soGehts}</p><div class="row" style="gap:8px;flex-wrap:wrap">${abtipp}${alle}${excel}</div></details>` : ''}
+      <div class="scroll"><table class="tbl kompakt${ein && !auf ? ' ohne-einzeln' : ''}" id="abTbl"><tr><th>Konto</th><th class="hide-md">offen seit</th>${cats.map(c => `<th class="r hide-md">${esc(c)}</th>`).join('')}<th class="r">Betrag</th>${mayClose ? '<th class="einzeln"></th>' : ''}</tr>
         ${moreRows(r.rows.map(x => `<tr><td>${pName(x)} ${x.kind === 'mannschaft' ? '<span class="pill">Mannschaft</span>' : ''}${x.eventOpen_cents ? ` <span class="pill r" title="Noch auf einer Veranstaltungsliste offen – erst nach Übernahme auf der Getränkeliste">+ ${euro(x.eventOpen_cents)} Veranstaltung</span>` : ''}</td>
           <td class="hide-md">${deDate(x.since.slice(0, 10))}</td>${cats.map(c => `<td class="r k-lbl hide-md">${x.byCategory[c] || ''}</td>`).join('')}<td class="r">${euro(x.total_cents)}</td>
-          ${mayClose ? `<td class="r"><button class="btn small" data-settle="${x.id}">Abrechnen …</button></td>` : ''}</tr>`), cats.length + 3 + (mayClose ? 1 : 0))
+          ${mayClose ? `<td class="r einzeln"><button class="btn small" data-settle="${x.id}">Abrechnen …</button></td>` : ''}</tr>`), cats.length + 3 + (mayClose ? 1 : 0))
           || ''}
-        ${r.rows.length ? `<tr class="sum"><td>Summe</td><td class="hide-md"></td>${cats.map(c => `<td class="r k-weg hide-md">${r.rows.reduce((a, x) => a + (x.byCategory[c] || 0), 0)}</td>`).join('')}<td class="r">${euro(r.total_cents)}</td>${mayClose ? '<td></td>' : ''}</tr>` : ''}</table></div>${r.rows.length ? '' : '<p class="empty">Keine offenen Beträge – alles abgerechnet.</p>'}
+        ${r.rows.length ? `<tr class="sum"><td>Summe</td><td class="hide-md"></td>${cats.map(c => `<td class="r k-weg hide-md">${r.rows.reduce((a, x) => a + (x.byCategory[c] || 0), 0)}</td>`).join('')}<td class="r">${euro(r.total_cents)}</td>${mayClose ? '<td class="einzeln"></td>' : ''}</tr>` : ''}</table></div>${r.rows.length ? '' : '<p class="empty">Keine offenen Beträge – alles abgerechnet.</p>'}
       ${(r.mvOpen || []).length ? `<div class="card mt16"><h3>Offene Verkaufs-Posten in der Mitgliederverwaltung <span class="muted s">${r.mvOpen.length} · ${euro(r.mvOpen.reduce((a, c) => a + c.cents, 0))}</span></h3>
         <p class="muted s mt0">Schon abgerechnet oder von Hand angelegt, aber noch nicht bezahlt – sie kommen mit dem nächsten Einzug per Lastschrift mit.</p>
         <div class="scroll"><table class="tbl"><tr><th>Zahler</th><th>Posten</th><th>fällig</th><th class="r">Betrag</th></tr>
@@ -2438,6 +2456,7 @@
         RENDER.abrechnung(from, to);
       } catch (e) { fail(e); }
     };
+    if ($('ohneLast')) $('ohneLast').ontoggle = () => { st_ohneLast = $('ohneLast').open; $('abTbl').classList.toggle('ohne-einzeln', !st_ohneLast); };
     if ($('settleAll')) $('settleAll').onclick = () => settle(null,
       `Alle ${r.rows.length} Konten über zusammen ${euro(r.total_cents)} als abgerechnet markieren?\n\n${sepa ? 'Clubwerk zieht diese Beträge dann nicht mehr per Lastschrift ein. Nur tun, wenn sie auf anderem Weg bezahlt sind.' : 'Nur tun, wenn die Beträge in der Vereinsverwaltung abgebucht sind.'} Erfasst wird der Stand ${stand} Uhr.`);
     $('abTbl').onclick = e => {
@@ -4950,7 +4969,7 @@
       if (!await ask(`Wirklich „${name}“ deinstallieren?\n\nAlle Daten des Moduls werden jetzt gelöscht. Rückgängig nur über die heruntergeladene Sicherung.`, { ok: 'Ja, deinstallieren', danger: true })) return;
       try {
         await api(`extensions/${id}/uninstall`, 'POST', { file: bk.file, confirm: $('unName').value });
-        closeDialog(); toast(`„${name}“ deinstalliert.`); location.hash = '#einstellungen'; location.reload();
+        closeDialog(); toast(`„${name}“ deinstalliert.`); neuLaden('einstellungen');
       } catch (e) { fail(e); }
     });
   }
@@ -4982,7 +5001,7 @@
         } else d = await api(`extensions/${id}/install`, 'POST', v ? { file: v } : {});
         closeDialog();
         await ask(`„${name}“ installiert\n\n${d.summary}. Das Modul ist aktiv.`, { okOnly: true, danger: false });
-        location.hash = '#einstellungen'; location.reload();
+        neuLaden('einstellungen');
       } catch (e) { $('inOk').disabled = false; fail(e); }
     });
   }
@@ -5658,7 +5677,7 @@
     }
     if (ext) {
       $('main').querySelectorAll('[data-ext]').forEach(b => b.onclick = async () => {
-        try { await api('extensions/' + b.dataset.ext, 'PUT', { active: b.dataset.on === '1' }); location.hash = '#einstellungen'; location.reload(); } catch (e) { fail(e); }
+        try { await api('extensions/' + b.dataset.ext, 'PUT', { active: b.dataset.on === '1' }); neuLaden('einstellungen'); } catch (e) { fail(e); }
       });
       $('main').querySelectorAll('[data-fimp]').forEach(b => b.onclick = () => funcImport(b.dataset.fimp, b.dataset.fname));
       $('main').querySelectorAll('[data-demo]').forEach(b => b.onclick = () => startDemo(b));
@@ -5701,7 +5720,7 @@
       });
       $('main').querySelectorAll('.menu').forEach(m => m.addEventListener('click', () => setTimeout(closeMenus, 0)));
       // Klick außerhalb schließt die Menüs – ein einziger Listener für die ganze Sitzung (die Seite wird oft neu aufgebaut)
-      if (!closeMenusBound) { closeMenusBound = true; document.addEventListener('click', e => { if (!e.target.closest('.menu,[data-menu]')) { $('main').querySelectorAll('.menu').forEach(m => m.classList.add('hidden')); document.querySelectorAll('.dots.on').forEach(d => d.classList.remove('on')); } }); }
+      if (!closeMenusBound) { closeMenusBound = true; document.addEventListener('click', e => { if (!e.target.closest('.menu,[data-menu]')) { document.querySelectorAll('#main .menu').forEach(m => m.classList.add('hidden')); document.querySelectorAll('.dots.on').forEach(d => d.classList.remove('on')); } }); }
       $('main').querySelectorAll('[data-unin]').forEach(b => b.onclick = () => uninstallModule(b.dataset.unin, b.dataset.fname));
       $('main').querySelectorAll('[data-inst]').forEach(b => b.onclick = () => installModule(b.dataset.inst, b.dataset.fname));
     }

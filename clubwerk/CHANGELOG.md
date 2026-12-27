@@ -1,5 +1,34 @@
 # Änderungen
 
+## 2026.12.23
+
+### Neu
+- „Zurück“ (Zurück-Taste, Wischen vom Rand, Zurück im Browser) schließt zuerst das offene Fenster und führt dann zum vorigen Bereich. Erst auf der Startseite verlässt es die Mitglieder-App. In der Verwaltung und in den Web-Apps ist es genauso; ungespeicherte Eingaben in einem Fenster der Verwaltung gehen nicht ohne Rückfrage verloren.
+- PIN-Eingabe am Tablet: Die Taste „⌫“ nimmt die letzte Ziffer zurück. Türen und Licht nutzen jetzt dasselbe Ziffernfeld wie der Verkauf und die Zeiterfassung.
+- Falsche PIN: Verkauf, Zeiterfassung, Türen, Licht, Beregnung und Mitglieder-App zeigen, wie viele Versuche noch bleiben und wie lange nach zu vielen Fehlversuchen gesperrt ist.
+- Termine: Beim Erinnern und bei den Antworten steht, wann zuletzt erinnert wurde und wie viele Mitglieder es erreicht hat.
+- Lastschrift-Einzug in drei Schritten: Vorabinformation, SEPA-Datei, Zahlung erfolgt. Jeder Schritt zeigt, ob und wann er erledigt wurde; der nächste ist hervorgehoben. „Zahlung erfolgt“ geht erst ab dem Einzugstag.
+- Beitragslauf: Warten noch Stundenmeldungen auf Bestätigung, weist die Vorschau darauf hin, bevor nicht geleistete Stunden berechnet werden – mit Knopf dorthin.
+- Mitspielersuche: Kostet eine Zusage den Ersteller Platzgebühr, steht der Betrag beim Anlegen, im Gesuch und vor dem Zusagen.
+- Buchung eintragen (Verwaltung) und Serien in der App: Ein Hinweis nennt die Platzgebühr, die dort nicht berechnet wird.
+- Bezahlte Rechnungen an Firmen: Beim Stornieren wählt ihr, ob das Geld bar zurückgezahlt, überwiesen oder später verrechnet wird.
+
+### Verbessert
+- Einrichtungs-Assistent: „Zurück“ steht unten neben „Später“, und statt einer Prozentzahl steht dort zum Beispiel „4 von 23 erledigt“.
+- Mitglieder-App: „Stunden melden“ ist ein richtiger Knopf in der Karte „Arbeitsstunden“.
+- Gästebuchung: Wer einen unvollständigen oder abgelaufenen Buchungslink öffnet, sieht eine verständliche Seite mit dem Knopf „Freie Zeiten ansehen“. Dafür bitte die Buchungsseite einmal neu hochladen (`npx wrangler deploy`).
+- Abrechnung im Verkauf: Mit eingerichteter Lastschrift gibt es nur noch einen Hauptweg. „Ohne Lastschrift abrechnen“ lässt sich darunter aufklappen.
+- Rückfragen beim Stornieren bezahlter Posten nennen Betrag und Folge für die Kasse.
+
+### Behoben
+- Einrichtungs-Assistent: Übersprungene Schritte ohne Eintrag zählten als erledigt.
+- Neues Mitglied: Liegt das Datum der SEPA-Unterschrift in der Zukunft, sagt die Meldung das jetzt auch.
+- Beitragslauf: Der Hinweis auf offene Altersstufen nennt den richtigen Weg („Beiträge & Abteilungen › Altersstufen“).
+- Mitglieder: Namen im Verlauf stehen als „Nachname, Vorname“. Bei nur einer neuen Beitrittserklärung stimmt der Satz in der Übersicht.
+- Storno bezahlter Posten: Der Zahlungseingang bleibt mit seinem Datum stehen, die Rückzahlung wird mit heutigem Datum und eigenem Zahlweg gebucht. Bisher sanken Kasse und Einnahmen teils rückwirkend, und die Kasse auch dann, wenn das Geld überwiesen wurde oder als Guthaben blieb.
+- Barverkauf nachträglich storniert: Der Verkaufstag bleibt unverändert, die Rückgabe zählt am Tag des Stornos.
+- Erstattete Gästebuchungen erschienen in der Buchführung doppelt.
+
 ## 2026.12.22
 
 ### Neu

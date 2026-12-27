@@ -195,6 +195,7 @@ addColumn('members', 'pending', 'INTEGER NOT NULL DEFAULT 0');      // 1 = am Ta
 addColumn('members', 'first_name', 'TEXT');                          // aus dem Excel-Import, für die Abtippliste
 addColumn('members', 'last_name', 'TEXT');
 addColumn('articles', 'target_stock', 'INTEGER NOT NULL DEFAULT 0'); // „bestellen bis“ in Flaschen
+addColumn('bookings', 'cash_back', 'INTEGER'); db.exec('CREATE INDEX IF NOT EXISTS ix_bookings_back ON bookings(cancelled_at) WHERE cash_back = 1');                      // Barverkauf storniert: 1 = Geld am Tag des Stornos aus der Kasse zurück (der Verkaufstag bleibt unverändert)
 addColumn('bookings', 'paid_cash', 'INTEGER');                      // Veranstaltung: 1 bar bezahlt, 0 angeschrieben
 addColumn('bookings', 'transferred_at', 'TEXT');                    // angeschrieben → auf normale Liste übertragen
 addColumn('bookings', 'transferred_by', 'TEXT');

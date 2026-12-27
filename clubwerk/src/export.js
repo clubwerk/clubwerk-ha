@@ -14,6 +14,7 @@ function setColor(hex) {
 const KIND_LABEL = { mitglied: 'Mitglied', nichtmitglied: 'Kein Mitglied', mannschaft: 'Mannschaft', verein: 'Verein', gast: 'Gast' };
 const BOOK_LABEL = { konto: 'Konto', verein: 'Verein (frei)', gast: 'Gast (bar)', event: 'Veranstaltung (bar)' };
 function bookLabel(b) {
+  if (b.rueckgabe) return 'Barverkauf storniert – Rückgabe';
   if (b.tab_id && b.transferred_at) return 'Konto (von Gäste-Deckel übernommen)';
   if (b.tab_id) return 'Gäste-Deckel – ' + ({ offen: 'offen', bezahlt: b.tab_method === 'karte' ? 'Karte bezahlt' : 'bar bezahlt', abgeschrieben: 'abgeschrieben' }[b.tab_status] || '');
   if (b.transferred_at) return 'Konto (von Veranstaltung übernommen)';

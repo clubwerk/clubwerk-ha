@@ -46,7 +46,7 @@ function activate(ctx, sh) {
   db.prepare("UPDATE aw_invite SET push = 'ja' WHERE push IS NULL AND via IN ('push','beide')").run();   // Einladungen von vorher: ein Weg je Person
   db.prepare("UPDATE aw_invite SET mail = 1 WHERE mail = 0 AND via IN ('mail','beide')").run();
   ctx.addColumns('aw_event', { invite: 'TEXT' });
-  ctx.addColumns('aw_event', { invite_text: 'TEXT', invite_auto: 'INTEGER NOT NULL DEFAULT 0', remind_text: 'TEXT' });   // zuletzt verwendeter angepasster Text { subject, text, at, base } je Termin (Einladung / Erinnerung); Haken „Neue Mitglieder automatisch nachladen“   // Eingeladen: NULL = alle Mitglieder, sonst JSON { depts: [IDs], members: [IDs] }
+  ctx.addColumns('aw_event', { invite_text: 'TEXT', invite_auto: 'INTEGER NOT NULL DEFAULT 0', remind_text: 'TEXT', remind_at: 'TEXT', remind_n: 'INTEGER' });   // zuletzt verwendeter angepasster Text { subject, text, at, base } je Termin (Einladung / Erinnerung); Haken „Neue Mitglieder automatisch nachladen“   // Eingeladen: NULL = alle Mitglieder, sonst JSON { depts: [IDs], members: [IDs] }
   const mv = () => ctx.isModuleActive('mitglieder');
   const club = () => ctx.getSetting('club_name', 'Verein');
   const fromMv = (name, ...a) => { const x = ctx.callHooksSync(name, ...a).find(y => y.id === 'mitglieder'); return x ? x.result : null; };
@@ -278,6 +278,8 @@ function activate(ctx, sh) {
     if (p.open.length) ctx.push.send(p.open, 'termin', { title: `Bitte antworten: ${e.title}`, body: `${when(e)}${e.deadline ? ` · Antwort bis ${deD(e.deadline)}` : ''}`, url: './#arbeitseinsatz', tag: `aw-termin-${e.id}` }).catch(() => {});
     const list = mode === 'push' ? [] : p.mail;
     const job = list.length ? ctx.versand.start({ art: 'termin-erinnerung', key: `erinnerung:${e.id}`, title: e.title, params, items: list.map(m => ({ member_id: m.id })), by: user }).id : null;
+    const n = new Set([...p.push, ...list.map(m => m.id)]).size;   // wer über Push oder E-Mail erreicht wird – „Zuletzt erinnert am … (an n Mitglieder)“
+    if (n) db.prepare("UPDATE aw_event SET remind_at = datetime('now','localtime'), remind_n = ? WHERE id = ?").run(n, e.id);
     return { n: p.open.length, push: p.push.length, mail: list.length, job };
   }
   const remindMuster = () => { const e = { id: 0, title: 'Weihnachtsfeier', date: '2026-12-12', start: '18:00', end: '23:00', place: 'Vereinsheim', deadline: '2026-12-05', note: '' };
@@ -333,7 +335,7 @@ function activate(ctx, sh) {
   admin.get('/events/:id/ask', P, ctx.asyncRoute(async (req, res) => {
     const e = termin(req.params.id); if (!e) return bad(res, 'Nicht gefunden.', 404);
     const p = await remindPlan(e), sv = savedRemind(e);
-    res.json({ push: p.push.length, mail: p.mail.length, via: p.mail.filter(m => m.via).length, none: p.none, total: p.open.length, why: p.why, ...remindDefault(e), saved: sv, stale: isStale(e, sv), active: !e.cancelled && sh.isOpen(e), job: ctx.versand.running(`erinnerung:${e.id}`) });
+    res.json({ push: p.push.length, mail: p.mail.length, via: p.mail.filter(m => m.via).length, none: p.none, total: p.open.length, why: p.why, remind_at: e.remind_at, remind_n: e.remind_n, ...remindDefault(e), saved: sv, stale: isStale(e, sv), active: !e.cancelled && sh.isOpen(e), job: ctx.versand.running(`erinnerung:${e.id}`) });
   }));
   admin.post('/events/:id/ask', P, ctx.asyncRoute(async (req, res) => {
     const e = termin(req.params.id); if (!e || e.cancelled) return bad(res, 'Nicht gefunden.', 404);
