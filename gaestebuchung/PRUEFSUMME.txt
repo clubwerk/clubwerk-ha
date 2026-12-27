@@ -1,2 +1,2 @@
-Buchungsseite für Gäste zu Clubwerk 2026.12.23
+Buchungsseite für Gäste zu Clubwerk 2026.12.24
 SHA-256 des Ordners (ohne diese Datei, Verfahren wie PRUEFSUMMEN.md): c6bdaf5d7f4b7fb23d105d8dd82f7ea2ce81611d8ec823a7981a24821ff56a8b

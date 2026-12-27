@@ -80,7 +80,7 @@
       @media (max-width: 900px) { .mv-grid { grid-template-columns: 1fr 1fr; } .mv-grid .w2 { grid-column: 1 / -1; } }
       @media (max-width: 560px) { .mv-grid { grid-template-columns: 1fr; } }
       @media (max-width: 700px) { .tbl.kompakt .mv-nr { display: none; }
-        .tbl.kompakt.mv-ctbl td:first-child { flex-basis: 100%; } .tbl.kompakt.mv-ctbl td:last-child:not(:first-child):has(button, a.btn, .acts) { order: 4; margin-left: auto; } }   /* Postenlisten: Text über die ganze Breite, Knöpfe ans Ende der Wertezeile – lange Texte brechen nicht dreizeilig um */   /* Handy-Liste: Mitgliedsnummer weglassen, damit ein Eintrag höchstens 96 px hoch bleibt */
+        .tbl.kompakt.mv-ctbl td:first-child { flex-basis: 100%; } .tbl.kompakt.mv-ctbl td:last-child:not(:first-child):has(button, a.btn, .acts) { order: 3; margin-left: auto; } html.cw-liste .tbl.kompakt.mv-ctbl tr:has(td:last-child .btn) > td.k-betrag { margin-left: 0; } .tbl.kompakt.mv-ctbl tr { column-gap: 8px; } }   /* Postenlisten: Text über die ganze Breite, Knöpfe in der Wertezeile vor dem Betrag, der in jeder Karte rechts steht – lange Texte brechen nicht dreizeilig um */   /* Handy-Liste: Mitgliedsnummer weglassen, damit ein Eintrag höchstens 96 px hoch bleibt */
       .mv-cons { display: flex; flex-direction: column; gap: 10px; }
       .ph-chips { display: flex; flex-wrap: wrap; gap: 6px; } .ph-chips .btn { width: auto; flex: none; }   /* Platzhalter-Knöpfe nach Inhalt breit, nie fest breite Spalten (Regel knopftext-am-rand) */
       .mv-cons label.chk { align-items: flex-start; line-height: 1.4; } .mv-cons input { margin-top: 2px; flex: none; }
@@ -773,7 +773,7 @@
     }; });
     if ($('mvDel')) $('mvDel').onclick = () => GK.deleteMember({ id: p.id, name: p.name, kind: 'mitglied' }, () => GK.closeDetail());
     if ($('mvAnon')) $('mvAnon').onclick = async () => {
-      const t = await askText('Mitglied anonymisieren?\nName, Anschrift, Kontakt, Bankverbindung, Dokumente und Verlauf werden unwiderruflich gelöscht. Für die Statistik bleiben Geburtsjahr, Geschlecht, Ein-/Austritt und Abteilungen; Buchungen bleiben unter „Anonym …“.', '', { ok: 'Anonymisieren', label: 'Zur Bestätigung ANONYMISIEREN eingeben' });
+      const t = await askText('Mitglied anonymisieren?\nName, Anschrift, Kontakt, Bankverbindung, Dokumente und Verlauf werden unwiderruflich gelöscht. Für die Statistik bleiben Geburtsjahr, Geschlecht, Ein-/Austritt und Abteilungen; Buchungen bleiben unter „Anonym …“. Belege, Platzgebühren und die Turnier-Ehrentafel behalten den Namen.', '', { ok: 'Anonymisieren', label: 'Zur Bestätigung ANONYMISIEREN eingeben' });
       if (t == null) return;
       try { await api(`member/${p.id}/anonymize`, 'POST', { confirm: t.trim() }); toast('Anonymisiert.'); again(); } catch (e) { fail(e); }
     };
@@ -1770,7 +1770,7 @@
 
   /* ================================================================= Beiträge & Einzug */
   const finKpis = f => `<div class="kpis">
-        <div class="kpi"><div class="l">Offen</div><div class="v">${euro(f.open.c)}</div></div>
+        <div class="kpi"><div class="l">Offen</div><div class="v">${euro(f.open.c)}</div>${f.credit.c ? `<div class="muted s">abzüglich ${euro(f.credit.c)} Guthaben</div><div class="muted s">verbleiben ${euro(f.open.c - f.credit.c)}</div>` : ''}</div>
         <div class="kpi ${f.overdue.c > 0 ? 'warn' : ''}"><div class="l">davon überfällig</div><div class="v">${euro(f.overdue.c)}</div></div>
         <div class="kpi"><div class="l">im Einzug</div><div class="v">${euro(f.inCollection.c)}</div></div>
         <div class="kpi"><div class="l">eingegangen ${esc(f.year)}</div><div class="v">${euro(f.paidYear.c)}</div></div></div>`;
@@ -2064,7 +2064,7 @@
     const q = st.cf === 'ueber' ? 'status=offen&overdue=1' : `status=${st.cf}`;
     const [r, hint] = await Promise.all([api('charges?' + q), GK.kontoauszugHint ? GK.kontoauszugHint() : '']);
     el.innerHTML = `<div class="filterbar">${chipBar('cSeg', [['offen', 'Offen'], ['ueber', 'Überfällig'], ['eingezogen', 'Im Einzug'], ['bezahlt', 'Bezahlt'], ['alle', 'Alle']], st.cf)}
-        <span class="muted s" style="margin-left:auto">${r.rows.length} Posten · ${euro(r.sum)}</span></div>
+        <span class="muted s" style="margin-left:auto">${st.cf === 'offen' && r.credit ? `${r.rows.length} Posten · ${euro(r.claims)} offen, abzüglich ${euro(r.credit)} Guthaben: ${euro(r.sum)}` : `${r.rows.length} Posten · ${euro(r.sum)}`}</span></div>
       ${hint ? `<p class="muted s" style="margin:-6px 0 12px">${esc(hint)}</p>` : ''}
       ${st.cf === 'eingezogen' && r.rows.length ? `<div class="banner g"><span>Diese Posten stecken in einer eingereichten Lastschrift. Erst wenn keine Rücklastschrift mehr kommt (meist nach 1–2 Wochen), hier markieren und „Zahlung erfolgt“ buchen. Rücklastschriften vorher im Einzug beim Zahler erfassen.</span></div>
         <div class="toolbar"><label class="chk"><input type="checkbox" id="cAll"> Alle markieren</label><span class="muted s" id="cSel"></span><button class="btn" id="cPaid" style="margin-left:auto" disabled>Zahlung erfolgt</button></div>` : ''}
@@ -2531,7 +2531,7 @@
       dialog(`<h2>Ausgetreten seit über ${r.years} ${r.years === 1 ? 'Jahr' : 'Jahren'}</h2>
         <table class="tbl kompakt"><tr><th>Name</th><th>Austritt</th><th></th></tr>${r.rows.map(x => `<tr><td>${esc(GK.lastFirst(x.name))}${x.member_no ? ` <span class="muted s">(${esc(x.member_no)})</span>` : ''}</td><td class="nw">${deDate(x.exit_date)}</td>
           <td>${x.open ? '<span class="pill a">offene Forderung</span>' : x.deps ? `<span class="pill a">${esc(GK.T('zahlt noch für andere'))}</span>` : ''}</td></tr>`).join('')}</table>
-        <p class="muted s">Name, Anschrift, Kontakt, Bankverbindung, Dokumente und Verlauf werden unwiderruflich gelöscht. Für die Statistik bleiben Geburtsjahr, Geschlecht, Ein-/Austritt und Abteilungen; Beträge und Buchungen bleiben unter „Anonym …“.${can.length < r.rows.length ? ' Mitglieder mit offener Forderung bleiben, bis sie ausgeglichen oder storniert ist.' : ''}</p>
+        <p class="muted s">Name, Anschrift, Kontakt, Bankverbindung, Dokumente und Verlauf werden unwiderruflich gelöscht. Für die Statistik bleiben Geburtsjahr, Geschlecht, Ein-/Austritt und Abteilungen; Beträge und Buchungen bleiben unter „Anonym …“. Belege, Platzgebühren und die Turnier-Ehrentafel behalten den Namen.${can.length < r.rows.length ? ' Mitglieder mit offener Forderung bleiben, bis sie ausgeglichen oder storniert ist.' : ''}</p>
         ${can.length ? `<label class="f">Zur Bestätigung ANONYMISIEREN eingeben<input id="anConf" autocomplete="off"></label>` : ''}
         <div class="btns"><button class="btn ghost" id="c">Schließen</button>${can.length ? `<button class="btn danger" id="anGo">${can.length === 1 ? '1 Mitglied' : can.length + ' Mitglieder'} anonymisieren</button>` : ''}</div>`);
       $('c').onclick = closeDialog;

@@ -182,7 +182,7 @@ function register(sh) {
           mandate_first_used = NULL, mandate_last_used = NULL, mandate_revoked = NULL, updated_at = excluded.updated_at`).run(head, d.holder, d.iban, d.bic || null, d.bank || null, ref, (a.signed_at || nowTs()).slice(0, 10), nowTs());
       }
       if (a.document_id) db.prepare('UPDATE mv_document SET member_id = ? WHERE id = ?').run(head, a.document_id);
-      db.prepare("UPDATE mv_application SET status = 'angenommen', member_id = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?").run(head, by || null, nowTs(), id);
+      db.prepare("UPDATE mv_application SET status = 'angenommen', member_id = ?, person_ids = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?").run(head, JSON.stringify(ids), by || null, nowTs(), id);
     })();
     C.audit(by, 'Beitrittserklärung angenommen', d.persons.map(p => `${p.first_name} ${p.last_name}`).join(', '));
     // Willkommens-E-Mail (gemeinsamer Weg, lib/willkommen.js): an die Person, die den Antrag gestellt hat – ohne Adresse oder Postfach still nicht
@@ -218,11 +218,14 @@ function register(sh) {
   /* Code zur Unterschrift am Tablet (6 Ziffern, 3 Std.): gesalzen (scrypt) wie PINs – ein heller sha256 ließe sich aus einer
      Datenbank-Kopie sofort zurückrechnen. Nachschlagen: die wenigen wartenden Anträge der Reihe nach prüfen. (planung/geheimnisse.md) */
   const codeHash = c => C.auth.hashSecret('mvcode:' + c);
-  const vorfilter = C.require('./tabletcode').vorfilter();   // ein falscher Code kostet kein scrypt (src/tabletcode.js)
-  const appByCode = code => vorfilter.finde(code, {
+  const tabletcode = C.require('./tabletcode');
+  const vorfilter = tabletcode.vorfilter({   // ein falscher Code kostet kein scrypt; kurze Sperre je Antrag (src/tabletcode.js)
+    gesperrt: n => C.audit(null, 'Beitrittserklärung: Code für 5 Minuten gesperrt', `${n} ${n === 1 ? 'wartender Antrag' : 'wartende Anträge'} nach 10 falschen Codes`) });
+  const appZugriff = code => ({
     einer: id => db.prepare("SELECT * FROM mv_application WHERE id = ? AND status = 'unterschrift' AND code_hash IS NOT NULL AND code_expires > ?").get(id, Date.now()),
     alle: () => db.prepare("SELECT * FROM mv_application WHERE status = 'unterschrift' AND code_hash IS NOT NULL AND code_expires > ? ORDER BY id DESC LIMIT 200").all(Date.now()),
     pruefe: a => C.auth.verifySecret('mvcode:' + code, a.code_hash) });
+  const appByCode = (code, ip) => vorfilter.finde(code, appZugriff(code), ip);
   admin.post('/applications', P, async (req, res) => {
     const b = req.body || {};
     const r = validate(b.data, { needBank: true }); if (r.error) return bad(res, r.error);
@@ -301,7 +304,7 @@ function register(sh) {
   /* ---------- Tablet ---------- */
   const T = C.tablet;
   /* Sperre je Tablet; über alle Tablets zusammen nur eine Sicherheitswarnung, keine Sperre (src/tabletcode.js) */
-  const tBremse = C.require('./tabletcode').bremse({ alarmAlle: () => C.securityAlert('antragscode', 'Beitrittserklärung am Tablet: über alle Tablets mehr als 30 falsche Codes in 15 Minuten – bitte prüfen, wer Codes durchprobiert.') });
+  const tBremse = tabletcode.bremse({ alarmAlle: () => C.securityAlert('antragscode', 'Beitrittserklärung am Tablet: über alle Tablets mehr als 30 falsche Codes in 15 Minuten – bitte prüfen, wer Codes durchprobiert.') });
   T.get('/antrag/config', (req, res) => {
     const c = formConfig();
     res.json({ ...c, waiting: db.prepare("SELECT COUNT(*) n FROM mv_application WHERE status = 'unterschrift' AND code_expires > ?").get(Date.now()).n });
@@ -322,8 +325,8 @@ function register(sh) {
     const w = tBremse.wartet(ip);
     if (w) { bad(res, `Zu viele falsche Codes – bitte ${w} Min. warten.`, 429); return null; }
     const code = String((req.body || {}).code || '').replace(/\D/g, '');
-    const a = code.length === 6 ? await appByCode(code) : null;
-    if (!a) { tBremse.falsch(ip); bad(res, 'Der Code stimmt nicht oder ist abgelaufen.', 404); return null; }
+    const a = code.length === 6 ? await appByCode(code, ip) : null;
+    if (!a) { tBremse.falsch(ip); const n = tabletcode.ABGELEHNT(vorfilter.wartet(appZugriff(code))); bad(res, n.text, n.status); return null; }
     tBremse.richtig(ip);
     return a;
   }

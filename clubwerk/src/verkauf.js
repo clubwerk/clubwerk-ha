@@ -1205,8 +1205,18 @@ module.exports = function verkaufRouten(h) {
     const ev = getEvent(req.params.id);
     if (!ev) return bad(res, 'Nicht gefunden.', 404);
     const c = cash === '' || cash === undefined || cash === null ? null : int(cash);
-    db.prepare(`UPDATE events SET active = 0, closed_at = datetime('now','localtime'), cash_cents = ?, note = ? WHERE id = ?`)
-      .run(c, (req.body || {}).note ? String(req.body.note).slice(0, 300) : null, ev.id);
+    const note = (req.body || {}).note ? String(req.body.note).slice(0, 300) : null;
+    // schon abgeschlossen („Kasse neu zählen“, Doppelklick): Der Tag des Abschlusses bleibt – daran hängt, welche Stornos noch zur Abrechnung zählen
+    if (ev.closed_at) {
+      const alt = db.prepare('SELECT cash_cents, note FROM events WHERE id = ?').get(ev.id);
+      if (alt.cash_cents !== c || (note && note !== alt.note)) {
+        db.prepare('UPDATE events SET cash_cents = ?, note = COALESCE(?, note) WHERE id = ?').run(c, note, ev.id);
+        const z = v => (v === null ? 'nicht gezählt' : euro(v));
+        audit(req.user, 'Veranstaltung: Kasse neu gezählt', `${ev.name}: ${z(alt.cash_cents)} → ${z(c)}`);
+      }
+      return res.json({ ok: true });
+    }
+    db.prepare(`UPDATE events SET active = 0, closed_at = datetime('now','localtime'), cash_cents = ?, note = ? WHERE id = ?`).run(c, note, ev.id);
     audit(req.user, 'Veranstaltung abgeschlossen', `${ev.name}${c === null ? '' : ', Kasse ' + euro(c)}`);
     res.json({ ok: true });
   });

@@ -296,10 +296,11 @@ function register(sh) {
     if (q.member) { where.push('(c.member_id = ? OR c.for_member_id = ?)'); args.push(int(q.member), int(q.member)); }
     if (q.collection) { where.push('c.collection_id = ?'); args.push(int(q.collection)); }
     if (q.run) { where.push('c.run_id = ?'); args.push(int(q.run)); }
-    if (q.overdue === '1') { where.push("c.status = 'offen' AND c.due_date < ?"); args.push(today()); }
+    if (q.overdue === '1') { where.push("c.status = 'offen' AND c.cents > 0 AND c.due_date < ?"); args.push(today()); }   // Guthaben ist nie überfällig
     const rows = db.prepare(`SELECT c.*, m.name AS payer_name, f.name AS for_name, p.payment, p.member_no, p.debit_blocked FROM mv_charge c JOIN members m ON m.id = c.member_id LEFT JOIN members f ON f.id = c.for_member_id
       LEFT JOIN mv_person p ON p.member_id = c.member_id ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY c.due_date DESC, name_key(m.name, m.kind), c.id LIMIT 2000`).all(...args);
-    res.json({ rows, sum: rows.reduce((s, r) => s + r.cents, 0) });
+    const summe = f => rows.reduce((s, r) => s + (f(r.cents) ? Math.abs(r.cents) : 0), 0), claims = summe(c => c > 0), credit = summe(c => c < 0);
+    res.json({ rows, sum: claims - credit, claims, credit });
   });
   /** Ein Posten mit denselben Feldern wie in der Liste (für Klicks, ohne die ganze Liste zu laden) */
   admin.get('/charges/:id', PF, (req, res) => {
@@ -792,7 +793,10 @@ function register(sh) {
     // wie die Buchungen (gobdTables): Eingänge am Zahltag, auch wenn der Posten später storniert wurde; Rückzahlungen am Tag der Rückzahlung
     const bezahlt = (from, to) => { const a = sum("(status = 'bezahlt' OR (status = 'storniert' AND refund_via IS NOT NULL)) AND substr(paid_at,1,10) BETWEEN ? AND ?", from, to);
       return { c: a.c - sum("status = 'storniert' AND refund_via IN ('bar','ueberweisung') AND refund_at BETWEEN ? AND ?", from, to).c, n: a.n }; };
-    res.json({ year: G.label(yn), from: r.from, to: r.to, open: sum("status = 'offen'"), overdue: sum("status = 'offen' AND due_date < ?", today()), inCollection: sum("status = 'eingezogen'"),
+    res.json({ year: G.label(yn), from: r.from, to: r.to,
+      // Forderungen und Guthaben getrennt: So ist „davon überfällig“ immer ein Teil von „Offen“
+      open: sum("status = 'offen' AND cents > 0"), credit: (g => ({ c: -g.c, n: g.n }))(sum("status = 'offen' AND cents < 0")), overdue: sum("status = 'offen' AND cents > 0 AND due_date < ?", today()),
+      inCollection: sum("status = 'eingezogen'"),
       paidYear: bezahlt(r.from, r.to), billedYear: sum("status != 'storniert' AND due_date BETWEEN ? AND ?", r.from, r.to),
       byKind: db.prepare("SELECT kind, COALESCE(SUM(cents),0) c FROM mv_charge WHERE status != 'storniert' AND due_date BETWEEN ? AND ? GROUP BY kind").all(r.from, r.to),
       ready: { creditor: Boolean(S('creditor_id')), iban: Boolean(store.account().iban), mail: C.mail.ready() }, earliest: sepa.earliestCollection(today(), parseInt(S('prenotify_days', '14'), 10) || 14),

@@ -73,9 +73,13 @@ CREATE TABLE IF NOT EXISTS irr_log (
 );
 CREATE INDEX IF NOT EXISTS ix_irr_log_at ON irr_log(at);
 `);
+  // Mitglied zum Eintrag: nur so lässt sich der Name beim Anonymisieren sicher entfernen (Einträge von früher haben keins)
+  if (!db.prepare('PRAGMA table_info(irr_log)').all().some(c => c.name === 'member_id')) db.exec('ALTER TABLE irr_log ADD COLUMN member_id INTEGER');
 }
-const log = (action, who, platz, sec, detail) =>
-  db.prepare('INSERT INTO irr_log(at, who, action, platz, sec, detail) VALUES (?,?,?,?,?,?)').run(localTs(), who || null, action, platz ?? null, sec ?? null, detail || null);
+/** who: Mitglied ({ id, name }), sonst Text (Benutzer der Verwaltung, „Vereins-PIN“) */
+const nameOf = who => (who && typeof who === 'object' ? who.name : who) || null;
+const log = (action, who, platz, sec, detail) => db.prepare('INSERT INTO irr_log(at, who, member_id, action, platz, sec, detail) VALUES (?,?,?,?,?,?,?)')
+  .run(localTs(), nameOf(who), who && typeof who === 'object' ? who.id : null, action, platz ?? null, sec ?? null, detail || null);
 
 /* =================== Anbindung =================== */
 /* Hydrawise bremst je Konto: höchstens 3 Schaltbefehle in 30 s und 30 Aufrufe in 5 min, sonst Antwort 429. Das Konto teilen sich oft
@@ -795,8 +799,13 @@ function activate(ctx) {
   ctx.hooks.privacyRecord = () => [{ purpose: 'Steuerung der Beregnung, Nachweis der Laufzeiten', data: 'Name, Platz, Zeitpunkt und Dauer', persons: 'Mitglieder, die die Beregnung starten' }];
   ctx.hooks.memberData = id => {
     const m = db.prepare('SELECT name FROM members WHERE id = ?').get(id);
-    return m ? { beregnung: db.prepare('SELECT at AS zeit, action AS aktion, platz, sec AS sekunden FROM irr_log WHERE who = ? ORDER BY at').all(m.name) } : null;
+    return m ? { beregnung: db.prepare('SELECT at AS zeit, action AS aktion, platz, sec AS sekunden FROM irr_log WHERE member_id = ? OR (member_id IS NULL AND who = ?) ORDER BY at').all(id, m.name) } : null;
   };
+  ctx.hooks.memberAnonymized = (id, name, label, eindeutig) => {
+    db.prepare('UPDATE irr_log SET who = ? WHERE member_id = ?').run(label, id);
+    if (eindeutig) db.prepare('UPDATE irr_log SET who = ? WHERE member_id IS NULL AND who = ?').run(label, name);
+  };
+  ctx.hooks.memberRemoved = (fromId, intoId) => { db.prepare('UPDATE irr_log SET member_id = ? WHERE member_id = ?').run(intoId || null, fromId); };
   ctx.hooks.tabletVisible = () => { const c = cfg(); return Boolean(c.header && c.plaetze.length && c.mode !== 'app'); };   // „nur Mitglieder-App“ gilt fürs eigene Handy, nicht fürs Vereinstablet
   // Schalter „am Tablet zeigen“ liegt zentral unter Einstellungen › Tablet (Schlüssel header bleibt)
   ctx.hooks.tabletSwitch = { get: () => Boolean(cfg().header), set: on => { let c = {}; try { c = JSON.parse(getSetting('ext_beregnung_cfg', '{}')) || {}; } catch (e) { c = {}; } c.header = on; setSetting('ext_beregnung_cfg', JSON.stringify(c)); } };
@@ -810,15 +819,15 @@ function activate(ctx) {
       if (!String((req.body || {}).pin || '')) return res.status(428).json({ error: 'Unterwegs bitte mit deiner PIN bestätigen.', needPin: true });   // ohne PIN: nachfragen (428), nicht als Fehlversuch zählen
       if (!(await req.pinOk())) return;
     }
-    try { res.json({ ok: true, ...enqueue(parseInt((req.body || {}).platz, 10), req.member.name) }); } catch (e) { res.status(400).json({ error: e.message }); }
+    try { res.json({ ok: true, ...enqueue(parseInt((req.body || {}).platz, 10), req.member) }); } catch (e) { res.status(400).json({ error: e.message }); }
   });
   ctx.member.post('/stop', ctx.rateLimit('bgmstop', 10, 60000), async (req, res) => {
     const b = req.body || {};
     if (b.platz !== undefined && b.platz !== null && b.platz !== '') {
-      try { return stopAnswer(res, await stopPlatz(parseInt(b.platz, 10), req.member.name), 'Der Platz ließ sich nicht vollständig stoppen – bitte erneut versuchen!'); }
+      try { return stopAnswer(res, await stopPlatz(parseInt(b.platz, 10), req.member), 'Der Platz ließ sich nicht vollständig stoppen – bitte erneut versuchen!'); }
       catch (e) { return res.status(400).json({ error: e.message }); }
     }
-    stopAnswer(res, await stopAll(req.member.name), 'Nicht alle Zonen ließen sich stoppen – bitte erneut versuchen!');
+    stopAnswer(res, await stopAll(req.member), 'Nicht alle Zonen ließen sich stoppen – bitte erneut versuchen!');
   });
   /* Funktionsexport/-import: Anbindung, Plätze mit Zonen, Schutz-Modus, Webapp – ohne Vereins-PIN und API-Key */
   ctx.hooks.exportConfig = () => { const c = cfg(); const { backend, ...rest } = c; void backend; return { ...rest, keepMonths: keepMonths() }; };

@@ -152,7 +152,7 @@ Die Überschrift nennt Name und Datum, dahinter steht der Zustand: **aktiv – T
 
 - **Artikel & Preise (n):** Nur angehakte Artikel erscheinen während der Veranstaltung am Tablet, mit dem Preis aus der rechten Spalte. „alle Artikel“ und „keine“ haken alles an oder ab.
 - **Aktivieren / Deaktivieren:** Solange eine Veranstaltung aktiv ist, zeigt das Tablet nur deren Liste und bucht darauf.
-- **Kasse zählen & abschließen:** Du trägst das gezählte Bargeld ein (leer lassen, wenn nicht getrennt gezählt). Clubwerk rechnet die Differenz zum Soll aus. Nach dem Abschluss lassen sich offene Beträge weiter abhaken oder übernehmen. Der Knopf heißt dann „Kasse neu zählen“.
+- **Kasse zählen & abschließen:** Du trägst das gezählte Bargeld ein (leer lassen, wenn nicht getrennt gezählt). Clubwerk rechnet die Differenz zum Soll aus. Nach dem Abschluss lassen sich offene Beträge weiter abhaken oder übernehmen. Der Knopf heißt dann „Kasse neu zählen“: Er ändert nur den gezählten Betrag (mit Eintrag im Protokoll), Tag des Abschlusses und Soll bleiben.
 - **Löschen:** nur bei nicht aktiven Veranstaltungen. Wurde schon gebucht, verschwindet sie nur aus der Liste, Umsatz und Bestand bleiben in den Auswertungen.
 
 Darunter stehen fünf Kennzahlen: **Umsatz**, **Bar (gehört in die Kasse)** (mit „davon … ohne Namen“ und der gezählten Kasse samt Differenz), **Mit Karte bezahlt**, **Auf Konten übernommen** und **Noch offen**.

@@ -45,7 +45,7 @@ One row per person: keys with their ID, since when (and “until”, if limited)
 
 The window then shows the summary and terms. The person ticks “Read and agreed” and signs, and so does the person handing over the key. “Complete (binding)” creates the PDF record (number like “S-2026-014”, with a checksum) in the vault; if an email address is known, it is sent to the person. A completed record cannot be changed – if there is a mistake, cancel it and issue again.
 
-**On the club tablet:** Clubwerk shows a 6-digit code (valid for 3 hours). The “Keys” tab appears on the tablet, the person enters the code, checks the details, reads the terms and both sign. Anyone entering a wrong code too often is locked out; you get a security warning. While something is waiting, the row appears in the list as “Waiting for signature” – with “Create new code” or “Discard handover”.
+**On the club tablet:** Clubwerk shows a 6-digit code (valid for 3 hours). The “Keys” tab appears on the tablet, the person enters the code, checks the details, reads the terms and both sign. Anyone entering a wrong code too often is locked out; you get a security warning. After ten wrong attempts, no matter from which device, the code itself is also locked for 5 minutes. You can wait or create a new code in the admin area straight away. While something is waiting, the row appears in the list as “Waiting for signature” – with “Create new code” or “Discard handover”.
 
 #### Return {#rueckgabe}
 

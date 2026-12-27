@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS "zugang_log" (
   who    TEXT,
   door   TEXT,
   action TEXT NOT NULL,               -- auf | zu | oeffnen | abgelehnt | fehler | freischaltung | alarm | sperre
-  detail TEXT
+  detail TEXT, member_id INTEGER
 );
 CREATE INDEX IF NOT EXISTS ix_zugang_log_at ON zugang_log(at);
 INSERT INTO "member_access"(member_id, module, profile, valid_until, blocked, created_at, away, flags) VALUES(3,'zugang','mitglied',NULL,0,'2026-02-13 14:52:50',0,NULL);
@@ -62,4 +62,5 @@ INSERT INTO "zugang_log"(id, at, who, door, action, detail) VALUES(34,'2026-10-1
 INSERT INTO "zugang_log"(id, at, who, door, action, detail) VALUES(35,'2026-10-19 23:30:59',NULL,'Ballraum','alarm','steht seit 30 Minuten offen');
 INSERT INTO "zugang_log"(id, at, who, door, action, detail) VALUES(36,'2026-10-21 11:43:06','Peter Hofmann','Clubhaus','auf',NULL);
 INSERT INTO "zugang_log"(id, at, who, door, action, detail) VALUES(37,'2026-10-21 13:38:06','Jan Albrecht','Halle','oeffnen','am Tablet');
+UPDATE "zugang_log" SET member_id = (SELECT id FROM members m WHERE m.name = who) WHERE (SELECT COUNT(*) FROM members m WHERE m.name = who) = 1;   -- Einträge gehören zu einem Mitglied (beim Anonymisieren verschwindet der Name)
 COMMIT;

@@ -89,13 +89,17 @@ CREATE TABLE IF NOT EXISTS zugang_log (
 );
 CREATE INDEX IF NOT EXISTS ix_zugang_log_at ON zugang_log(at);
 `);
+  // Mitglied zum Eintrag: nur so lässt sich der Name beim Anonymisieren sicher entfernen (Einträge von früher haben keins)
+  if (!db.prepare('PRAGMA table_info(zugang_log)').all().some(c => c.name === 'member_id')) db.exec('ALTER TABLE zugang_log ADD COLUMN member_id INTEGER');
   // ältere Fassung (2.2): eigene Tabelle zugang_members → gemeinsame Freischaltungen der Mitglieder-App
   if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'zugang_members'").get()) {
     db.exec(`INSERT OR IGNORE INTO member_access(member_id, module, profile, valid_until, blocked) SELECT member_id, 'zugang', profile_id, valid_until, blocked FROM zugang_members;
       DROP TABLE zugang_members;`);
   }
 }
-const log = (action, who, door, detail) => db.prepare('INSERT INTO zugang_log(at, who, door, action, detail) VALUES (?,?,?,?,?)').run(localTs(), who || null, door || null, action, detail || null);
+/** who: Mitglied ({ id, name }) oder Name eines Benutzers der Verwaltung */
+const log = (action, who, door, detail) => db.prepare('INSERT INTO zugang_log(at, who, member_id, door, action, detail) VALUES (?,?,?,?,?,?)')
+  .run(localTs(), (who && typeof who === 'object' ? who.name : who) || null, who && typeof who === 'object' ? who.id : null, door || null, action, detail || null);
 
 /* =================== Zeitprofile =================== */
 const toMin = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s)); return m ? +m[1] * 60 + +m[2] : null; };
@@ -299,13 +303,13 @@ function countReject(member, door) {
 /** Tür schalten – gemeinsam für App und Tablet */
 async function operate(res, c, member, door, action, where) {
   const m = mayOpen(member.id, door, c);
-  if (!m.ok) { log('abgelehnt', member.name, door.name, m.reason); countReject(member, door); return res.status(403).json({ error: m.reason }); }
+  if (!m.ok) { log('abgelehnt', member, door.name, m.reason); countReject(member, door); return res.status(403).json({ error: m.reason }); }
   try {
     await act(door, action === 'oeffnen' ? 'auf' : action);
-    log(action, member.name, door.name, where || null);
+    log(action, member, door.name, where || null);
     res.json({ ok: true });
   } catch (e) {
-    log('fehler', member.name, door.name, e.message);
+    log('fehler', member, door.name, e.message);
     notify(`${door.name} ließ sich nicht ${action === 'zu' ? 'abschließen' : 'öffnen'} (${e.message}).`);
     if (action === 'zu') H.securityAlert('abschliessen', `Zugang: ${door.name} ließ sich nicht abschließen (${e.message}). Bitte vor Ort prüfen.`, { key: door.id });
     res.status(502).json({ error: `${door.name} reagiert nicht – bitte erneut versuchen.` });
@@ -510,11 +514,16 @@ function activate(ctx) {
     due: cut => db.prepare('SELECT COUNT(*) n FROM zugang_log WHERE at < ?').get(cut).n,
     purge: cut => db.prepare('DELETE FROM zugang_log WHERE at < ?').run(cut).changes, set: v => ctx.setSetting2('keep_days', String(v)) }];
   ctx.hooks.privacyRecord = () => [{ purpose: 'Zutritt zu Vereinsheim und Anlage, Aufklärung von Missbrauch und Schäden', data: 'Name, Tür, Zeitpunkt und Ergebnis jeder Öffnung; Freischaltung und Zeitprofil je Mitglied', persons: 'Mitglieder mit Zugang' }];
-  /* Datenauskunft (Mitgliederverwaltung): Einträge im Türprotokoll unter dem Namen des Mitglieds */
+  /* Datenauskunft (Mitgliederverwaltung): Einträge des Mitglieds im Türprotokoll, ältere ohne Mitglieds-ID unter seinem Namen */
   ctx.hooks.memberData = id => {
     const m = db.prepare('SELECT name FROM members WHERE id = ?').get(id);
-    return m ? { tueroeffnungen: db.prepare('SELECT at AS zeit, door AS tuer, action AS aktion, detail FROM zugang_log WHERE who = ? ORDER BY at').all(m.name) } : null;
+    return m ? { tueroeffnungen: db.prepare('SELECT at AS zeit, door AS tuer, action AS aktion, detail FROM zugang_log WHERE member_id = ? OR (member_id IS NULL AND who = ?) ORDER BY at').all(id, m.name) } : null;
   };
+  ctx.hooks.memberAnonymized = (id, name, label, eindeutig) => {
+    db.prepare('UPDATE zugang_log SET who = ? WHERE member_id = ?').run(label, id);
+    if (eindeutig) db.prepare('UPDATE zugang_log SET who = ? WHERE member_id IS NULL AND who = ?').run(label, name);
+  };
+  ctx.hooks.memberRemoved = (fromId, intoId) => { db.prepare('UPDATE zugang_log SET member_id = ? WHERE member_id = ?').run(intoId || null, fromId); };
   // Beim Beenden (Update, Neustart): laufende Türimpulse sofort abschalten – sonst bliebe ein Türöffner-Relais an
   ctx.hooks.shutdown = async () => { const p = [...pulseTimers.values()]; for (const t of p) clearTimeout(t.timer); await Promise.all(p.map(t => t.off())); };
   access = ctx.access;

@@ -160,7 +160,7 @@ Je Einwilligung ein Häkchen mit Datum („seit …“), z. B. für Fotos. Welch
 ![Karte „Willkommens-E-Mail“ am Mitglied.](bild: seite=mitglieder/mitglied/7; tab=stamm; tabkey=detail_mitglied; ziel=#sWel)
 
 - **Profilbild:** erscheint, wenn das Mitglied in der App eines hochgeladen hat. „Profilbild entfernen …“ löscht es.
-- **Vorsicht:** „Löschen …“ geht nur, wenn nichts mehr am Mitglied hängt (gedacht für versehentlich oder doppelt angelegte). „Anonymisieren …“ gibt es erst nach dem Austritt. Es löscht Name, frühere Namen, Anschrift, Konto, Dokumente und Verlauf unwiderruflich; für die Statistik bleiben Geburtsjahr, Geschlecht, Ein- und Austritt und Abteilungen. Zur Sicherheit tippt ihr dabei das Wort ANONYMISIEREN.
+- **Vorsicht:** „Löschen …“ geht nur, wenn nichts mehr am Mitglied hängt (gedacht für versehentlich oder doppelt angelegte). „Anonymisieren …“ gibt es erst nach dem Austritt. Es löscht Name, frühere Namen, Anschrift, Konto, Dokumente und Verlauf unwiderruflich; für die Statistik bleiben Geburtsjahr, Geschlecht, Ein- und Austritt und Abteilungen. Der Name verschwindet auch aus Türprotokoll, Beregnungs- und Flutlichtprotokoll, Gästelisten und der Empfängerliste gesendeter E-Mails. **Behalten** wird er, wo der Verein ihn aufbewahren muss oder will: auf Belegen (Rechnungen, Spendenquittungen, Lastschriften, Kontoauszug), bei Platzgebühren und in der Ehrentafel der Turniere. Freie Texte wie Notizen oder Betreffzeilen durchsucht Clubwerk nicht. Zur Sicherheit tippt ihr dabei das Wort ANONYMISIEREN.
 - **Datenauskunft** (Knopf rechts in der Reiterzeile): lädt eine Datei mit allem, was Clubwerk über die Person gespeichert hat, auch frühere Namen und Daten aus anderen Modulen. Ohne das Recht „Bankdaten“ bleibt die IBAN darin unkenntlich.
 
 ### Mitglied › Mitgliedschaft {#mitglied-mitgliedschaft}
@@ -287,7 +287,7 @@ Hier laufen Beitrittserklärungen und Änderungswünsche ein. Die Zahl am Reiter
 
 ![Das Fenster „Beitrittserklärung erfassen“.](bild: seite=mv-antraege; klick=#aNew; ziel=dialog)
 
-Ihr tragt Personen, Anschrift, Mitgliedschaft und SEPA-Mandat ein (mit „Von Mitglied übernehmen …“ holt ihr Anschrift, Nachname, E-Mail und Handy von einem vorhandenen Mitglied). Für eine **Familie** fügt ihr mit „+ Person (Familie)“ Partner/in und Kinder hinzu; dann gilt der Familienbeitrag und der/die Antragsteller/in wird Hauptzahler. Am Ende steht „Code fürs Tablet erzeugen“ (der Code gilt drei Stunden). Am Tablet tippt das neue Mitglied „Mitglied werden“ › „Ich habe einen Code“, prüft seine Daten, setzt die Häkchen für die Einwilligungen und unterschreibt Beitrittserklärung und SEPA-Mandat. Mit dem Häkchen „Nach der Unterschrift sofort als Mitglied übernehmen“ ist es danach gleich angelegt und bekommt eine Willkommens-E-Mail mit Mitgliedsnummer und Mandatsreferenz.
+Ihr tragt Personen, Anschrift, Mitgliedschaft und SEPA-Mandat ein (mit „Von Mitglied übernehmen …“ holt ihr Anschrift, Nachname, E-Mail und Handy von einem vorhandenen Mitglied). Für eine **Familie** fügt ihr mit „+ Person (Familie)“ Partner/in und Kinder hinzu; dann gilt der Familienbeitrag und der/die Antragsteller/in wird Hauptzahler. Am Ende steht „Code fürs Tablet erzeugen“ (der Code gilt drei Stunden; nach zehn falschen Eingaben ist er für 5 Minuten gesperrt, „Neuer Code“ hebt das sofort auf). Am Tablet tippt das neue Mitglied „Mitglied werden“ › „Ich habe einen Code“, prüft seine Daten, setzt die Häkchen für die Einwilligungen und unterschreibt Beitrittserklärung und SEPA-Mandat. Mit dem Häkchen „Nach der Unterschrift sofort als Mitglied übernehmen“ ist es danach gleich angelegt und bekommt eine Willkommens-E-Mail mit Mitgliedsnummer und Mandatsreferenz.
 
 #### Warten auf Bestätigung
 
@@ -507,7 +507,7 @@ Die Regeln: je Zeile **Anlass** (Geburtstag, Vereinsjubiläum, Abteilungsjubilä
 
 ![Karte „Datenschutz & Aufbewahrung“.](bild: seite=mv-einstellungen; ziel=[data-set="daten"])
 
-Nach dem Austritt braucht der Verein Name und Anschrift meist nur noch kurz. Mit **Erinnern nach … Jahren** meldet Clubwerk Mitglieder, die so lange ausgetreten sind, und bietet **Liste ansehen …** an. Dort könnt ihr alle ohne offene Forderung auf einmal **anonymisieren** (zur Bestätigung ANONYMISIEREN eintippen). Beträge und Buchungen bleiben für die gesetzliche Aufbewahrung (Belege 8 Jahre, Bücher 10 Jahre).
+Nach dem Austritt braucht der Verein Name und Anschrift meist nur noch kurz. Mit **Erinnern nach … Jahren** meldet Clubwerk Mitglieder, die so lange ausgetreten sind, und bietet **Liste ansehen …** an. Dort könnt ihr alle ohne offene Forderung auf einmal **anonymisieren** (zur Bestätigung ANONYMISIEREN eintippen). Beträge und Buchungen bleiben für die gesetzliche Aufbewahrung (Belege 8 Jahre, Bücher 10 Jahre). Belege, Platzgebühren und die Turnier-Ehrentafel behalten den Namen.
 
 #### Einstellungen übertragen
 
@@ -519,7 +519,9 @@ Dieser zweite Menüpunkt gehört zum Modul und erscheint nur mit dem Recht „Be
 
 ![Die Kacheln: offen, davon überfällig, im Einzug und eingegangen im laufenden Jahr.](bild: seite=mv-beitraege; ziel=.kpis)
 
-**Offen** (alle unbezahlten Posten), **davon überfällig**, **im Einzug** (in einer eingereichten Lastschrift) und **eingegangen** im laufenden Jahr. Der übliche Weg: Beitragslauf, Lastschrift erstellen und bei der Bank einreichen, Zahlung buchen, bei Bedarf mahnen.
+**Offen** (alle unbezahlten Forderungen), **davon überfällig** (der Teil davon, dessen Fälligkeit vorbei ist), **im Einzug** (in einer eingereichten Lastschrift) und **eingegangen** im laufenden Jahr. Der übliche Weg: Beitragslauf, Lastschrift erstellen und bei der Bank einreichen, Zahlung buchen, bei Bedarf mahnen.
+
+Hat ein Mitglied ein Guthaben, steht es unter „Offen“: „abzüglich 40,00 € Guthaben“ und darunter, was nach dem Verrechnen verbleibt. „Offen“ und „davon überfällig“ zählen nur Forderungen – so ist „davon überfällig“ immer ein Teil von „Offen“.
 
 ### Reiter „Beitragslauf“ {#mv-beitraege}
 
@@ -596,7 +598,7 @@ Nur mit dem Modul Verkauf. Zieht die offenen Verkaufskonten der Mitglieder getre
 
 ![Die Filter „Offen“, „Überfällig“, „Im Einzug“, „Bezahlt“ und „Alle“ über der Liste.](bild: seite=mv-posten; klick=[data-f="ueber"]; ziel=.filterbar)
 
-Alle Forderungen und Gutschriften der Mitglieder mit ihrem Stand. Oben filtern die Chips **Offen**, **Überfällig**, **Im Einzug**, **Bezahlt** und **Alle**; rechts steht Zahl und Summe. In der Liste: Zahler, Position, Fälligkeit, Art (Beitrag, Verkauf, Arbeitsstunden, Aufnahme, Rücklastschrift, Mahngebühr, Sonstiges), Status und Betrag. Ein roter Status nennt die Mahnstufe; „Mahnsperre“ zeigt eine Sperre. Dieselbe Liste steht beim Zahler im Reiter „Zahlung & Familie“ (Karte „Forderungen & Zahlungen“).
+Alle Forderungen und Gutschriften der Mitglieder mit ihrem Stand. Oben filtern die Chips **Offen**, **Überfällig**, **Im Einzug**, **Bezahlt** und **Alle**; rechts steht Zahl und Summe. Gibt es offene Guthaben, nennt „Offen“ dort Forderungen, Guthaben und was nach dem Verrechnen bleibt; unter „Überfällig“ stehen nur Forderungen. In der Liste: Zahler, Position, Fälligkeit, Art (Beitrag, Verkauf, Arbeitsstunden, Aufnahme, Rücklastschrift, Mahngebühr, Sonstiges), Status und Betrag. Ein roter Status nennt die Mahnstufe; „Mahnsperre“ zeigt eine Sperre. Dieselbe Liste steht beim Zahler im Reiter „Zahlung & Familie“ (Karte „Forderungen & Zahlungen“).
 
 ![Das Fenster „Zahlung erfassen“.](bild: seite=mv-posten; klick=[data-f="ueber"]; klick2=[data-cpay]; ziel=dialog)
 

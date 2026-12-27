@@ -146,7 +146,7 @@ function migrate() {
   add('mv_collection', 'kind', 'TEXT');                 // 'getraenke' = Verkaufs-Einzug (nur Verkauf), sonst alle fälligen Posten
   add('mv_person', 'first_year', 'TEXT');             // erstes Jahr je Mitglied: NULL = wie Beitragsart | frei (Anfänger) | anteilig | voll (z. B. Vereinswechsler)
   add('mv_change', 'created_by', 'TEXT');               // Meldungen von Abteilungsleitungen (Eintritt, Austritt, Rückkehr)
-  add('mv_application', 'pre_by', 'TEXT'); add('mv_application', 'pre_at', 'TEXT');   // von der Abteilungsleitung befürwortet
+  add('mv_application', 'pre_by', 'TEXT'); add('mv_application', 'pre_at', 'TEXT'); add('mv_application', 'person_ids', 'TEXT');   // von der Abteilungsleitung befürwortet
   // Verkauf bei Angehörigen: payer = über den Hauptzahler (nicht in der Tablet-Liste) · own_payer = eigener Eintrag, zahlt der Hauptzahler · own = eigener Eintrag, zahlt selbst
   if (addColumns(db, 'mv_person', { sales_mode: "TEXT NOT NULL DEFAULT 'payer'" }).length) db.prepare("UPDATE mv_person SET sales_mode = 'own' WHERE drinks_to_payer = 0").run();   // wer bisher selbst zahlte, bleibt dabei
   flattenPayers();

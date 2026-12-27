@@ -257,7 +257,7 @@ const KEEP_HISTORY = new Set(['bookings', 'member_settlements', 'guest_tabs', 'e
  * Muss in der Transaktion des Aufrufers laufen. Wirft bei Fehlern (der Aufrufer meldet verständlich mit 400).
  */
 function dropMemberExtras(fromId, intoId = null) {
-  for (const p of plugins.withHook('memberRemoved')) {
+  for (const p of plugins.withHook('memberRemoved', { auchAus: true })) {
     try { p.hooks.memberRemoved(fromId, intoId); }
     catch (e) { throw new Error(`Modul „${p.meta.name}“: ${e.message}`); }
   }
@@ -770,6 +770,7 @@ admin.delete('/users/:id', need('benutzer'), (req, res) => {
   if (u.builtin) return bad(res, 'Das Adminkonto kann nicht gelöscht werden.');
   if (u.id === req.user.id) return bad(res, 'Du kannst dich nicht selbst löschen.');
   db.prepare('DELETE FROM admin_users WHERE id = ?').run(u.id);
+  db.prepare('UPDATE mail_list SET user_id = NULL WHERE user_id = ?').run(u.id);   // Verteiler gehören jetzt dem Verein – die Nummer kann neu vergeben werden
   require('./vault').dropUser(u.id);
   auth.dropUserSessions(u.id);
   audit(req.user, 'Admin gelöscht', u.username);

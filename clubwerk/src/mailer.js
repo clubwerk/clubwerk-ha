@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS mail_template (id INTEGER PRIMARY KEY AUTOINCREMENT, 
   for (const [c, t] of [['per_conn', 'INTEGER'], ['signature_html', 'TEXT'], ['channels', `TEXT NOT NULL DEFAULT '["mail"]'`], ['keep_months', 'INTEGER'], ['expires_at', 'TEXT'], ['pinned', 'INTEGER NOT NULL DEFAULT 0'], ['app_stats', 'TEXT'], ['poll', 'TEXT'], ['poll_closed_at', 'TEXT'], ['art', 'TEXT'], ['member_id', 'INTEGER'], ['perm', 'TEXT'], ['versand', 'TEXT']])
     if (!cols.includes(c)) db.exec(`ALTER TABLE mail_message ADD COLUMN ${c} ${t}`);
 }
+if (!db.prepare('PRAGMA table_info(mail_list)').all().some(c => c.name === 'user_id')) db.exec('ALTER TABLE mail_list ADD COLUMN user_id INTEGER');   // angelegt von (admin_users.id); leer: vom Verein
 /* Postfach in der Mitglieder-App: eine Zeile je Empfänger und Nachricht (read_at = vom Mitglied geöffnet, push = ja/nein) */
 {   // vorübergehend abgelehnte Empfänger (4xx): next_try = nächster Versuch (ms), tries = Versuche, first_temp = erste Ablehnung
   const cols = db.prepare('PRAGMA table_info(mail_recipient)').all().map(c => c.name);
@@ -167,6 +168,8 @@ const grpSets = () => new Map(hookGroups().map(g => { let ids = []; try { ids = 
 /** Mitglieder mit gekoppeltem Handy (Mitglieder-App) */
 const pairedIds = () => new Set(db.prepare("SELECT DISTINCT member_id FROM member_devices WHERE scope = 'app' AND token_hash IS NOT NULL").all().map(r => r.member_id));
 const scopeOf = user => ((user.deptOnly || []).includes('email') ? (user.depts || []) : null);
+/** Verteiler ändern und löschen: wer auf eine Abteilung beschränkt ist, nur die selbst angelegten – verwenden darf er alle */
+const listeEigen = (user, l) => !scopeOf(user) || (l.user_id != null && l.user_id === user.id);
 /** „Name <a@b.de>“ oder „a@b.de“ → { name, email } */
 function parseAddr(x) {
   const s = String(x || '').trim(); if (!s) return null;
@@ -357,6 +360,17 @@ const purgeAuto = before => dropMessages(oldAuto(before));
 function forgetMember(memberId) {
   const ids = db.prepare("SELECT id FROM mail_message WHERE art IS NOT NULL AND (member_id = ? OR id IN (SELECT message_id FROM mail_recipient WHERE member_id = ?))").all(memberId, memberId).map(r => r.id);
   return dropMessages(ids);
+}
+/** Anonymisieren: Rundmails bleiben im Verlauf, aber ohne Namen und Adresse dieses Empfängers. name: nur gesetzt, wenn niemand sonst so heißt
+ *  (für „über <Zahler>“ bei anderen Empfängern). Noch nicht Zugestelltes wird nicht mehr verschickt. */
+function anonymisiere(memberId, label, name) {
+  for (const r of db.prepare('SELECT r.id, r.message_id, r.name, r.email, r.status, m.versand FROM mail_recipient r JOIN mail_message m ON m.id = r.message_id WHERE r.member_id = ?').all(memberId)) {
+    const vs = J(r.versand, null);   // gespeichertes Beispiel „So ging sie an …“ mit persönlicher Anrede
+    if (vs && vs.an && (vs.an === r.name || vs.an === r.email)) db.prepare('UPDATE mail_message SET versand = NULL WHERE id = ?').run(r.message_id);
+    db.prepare("UPDATE mail_recipient SET name = ?, email = '', error = NULL, next_try = NULL, status = CASE WHEN status = 'wartet' THEN 'fehler' ELSE status END WHERE id = ?").run(label, r.id);
+    if (r.status === 'wartet' && !running.has(r.message_id)) finish(r.message_id);   // war es der letzte Wartende, ist die Rundmail fertig
+  }
+  if (name) db.prepare('UPDATE mail_recipient SET via = ? WHERE via = ?').run(label, name);
 }
 /** Auskunft (Art. 15): automatische Mails an oder über dieses Mitglied, mit Text */
 function autoOf(memberId) {
@@ -587,13 +601,18 @@ function routes(admin, { need, bad }) {
         ...fees.map(f => ({ t: 'fee', v: f.id, label: 'Beitrag: ' + f.name, n: count({ t: 'fee', v: f.id }) })),
       ].filter(g => g.n > 0 || g.t === 'status'),
       members: ppl.sort((a, b) => nameKey(a.name, a.kind).localeCompare(nameKey(b.name, b.kind), 'de')).map(p => ({ id: p.id, name: lastFirst(p.name), email: p.email || '', viaPayer: !p.email && Boolean(p.payer_id) })),
-      lists: db.prepare('SELECT id, name, spec FROM mail_list ORDER BY name').all().map(l => ({ id: l.id, name: l.name, spec: cleanSpec(J(l.spec, {}), { lists: false }) })),
+      // fremde Verteiler (nur bei Abteilungsbeschränkung): Name und Anzahl reichen zum Verwenden, Adressen und Mitglieder bleiben beim Verein
+      lists: db.prepare('SELECT id, name, spec, user_id FROM mail_list ORDER BY name').all().map(l => {
+        const spec = cleanSpec(J(l.spec, {}), { lists: false }), edit = listeEigen(req.user, l);
+        return { id: l.id, name: l.name, edit, n: { groups: spec.groups.length, members: spec.members.length, addresses: spec.addresses.length }, ...(edit ? { spec } : {}) };
+      }),
       templates: db.prepare('SELECT id, name, subject, html FROM mail_template ORDER BY name').all(),
       me: identity(req.user),
     });
   });
   /** Standard-Aufbewahrung in der App (Monate) */
   admin.put('/mail/settings', P, (req, res) => {
+    if (scopeOf(req.user)) return bad(res, 'Der Zeitraum gilt für den ganzen Verein – ändern kann ihn nur, wer nicht auf eine Abteilung beschränkt ist.', 403);
     const m = parseInt((req.body || {}).keepMonths, 10);
     if (!KEEP.includes(m)) return bad(res, 'Bitte einen der angebotenen Zeiträume wählen.');
     setSetting('msg_keep_months', String(m));
@@ -828,7 +847,7 @@ function versandRouten({ admin, bad, draftOf, mine, P, visible }) {
     if (!visible(req, m) || m.art || !['teilweise', 'sendet'].includes(m.status)) return bad(res, 'Nichts zu wiederholen.');
     if (running.has(m.id)) return bad(res, 'Die Nachricht wird gerade gesendet.');
     if (!mail.ready()) return bad(res, 'Kein Postfach eingerichtet (Einstellungen → Postfach).');
-    const n = db.prepare("UPDATE mail_recipient SET status = 'wartet', error = NULL, next_try = NULL, tries = 0, first_temp = NULL WHERE message_id = ? AND status = 'fehler'").run(m.id).changes
+    const n = db.prepare("UPDATE mail_recipient SET status = 'wartet', error = NULL, next_try = NULL, tries = 0, first_temp = NULL WHERE message_id = ? AND status = 'fehler' AND email != ''").run(m.id).changes
       + db.prepare("UPDATE mail_recipient SET next_try = NULL WHERE message_id = ? AND status = 'wartet' AND next_try IS NOT NULL").run(m.id).changes;
     if (!n) return bad(res, 'Nichts zu wiederholen.');
     db.prepare("UPDATE mail_message SET status = 'sendet' WHERE id = ?").run(m.id);
@@ -854,14 +873,23 @@ function versandRouten({ admin, bad, draftOf, mine, P, visible }) {
 function verteilerRouten({ admin, bad, P }) {
   /* Verteiler und Vorlagen (für alle mit dem Recht gemeinsam) */
   const crud = (table, fields, label) => {
+    const liste = table === 'mail_list';
+    /** eigener Eintrag? sonst Antwort 403 (Vorlagen sind gemeinsam) */
+    const darf = (req, res) => {
+      const l = liste && db.prepare('SELECT user_id FROM mail_list WHERE id = ?').get(parseInt(req.params.id, 10));
+      if (!l || listeEigen(req.user, l)) return true;
+      bad(res, 'Diesen Verteiler hat jemand anders angelegt – du kannst ihn verwenden, aber nicht ändern.', 403); return false;
+    };
     admin.post(`/mail/${table === 'mail_list' ? 'lists' : 'templates'}`, P, (req, res) => {
       const f = fields(req.body || {}); if (f.error) return bad(res, f.error);
       const keys = Object.keys(f);
       const r = db.prepare(`INSERT INTO ${table}(${keys.join(', ')}, updated_by, updated_at) VALUES (${keys.map(() => '?').join(',')},?,?)`).run(...keys.map(k => f[k]), req.user.name || req.user.username, now());
       audit(req.user, `E-Mail: ${label} angelegt`, f.name);
+      if (liste) db.prepare('UPDATE mail_list SET user_id = ? WHERE id = ?').run(req.user.id, r.lastInsertRowid);
       res.json({ ok: true, id: Number(r.lastInsertRowid) });
     });
     admin.put(`/mail/${table === 'mail_list' ? 'lists' : 'templates'}/:id`, P, (req, res) => {
+      if (!darf(req, res)) return;
       const f = fields(req.body || {}); if (f.error) return bad(res, f.error);
       const keys = Object.keys(f);
       const n = db.prepare(`UPDATE ${table} SET ${keys.map(k => k + ' = ?').join(', ')}, updated_by = ?, updated_at = ? WHERE id = ?`).run(...keys.map(k => f[k]), req.user.name || req.user.username, now(), parseInt(req.params.id, 10)).changes;
@@ -870,6 +898,7 @@ function verteilerRouten({ admin, bad, P }) {
       res.json({ ok: true });
     });
     admin.delete(`/mail/${table === 'mail_list' ? 'lists' : 'templates'}/:id`, P, (req, res) => {
+      if (!darf(req, res)) return;
       const r = db.prepare(`SELECT name FROM ${table} WHERE id = ?`).get(parseInt(req.params.id, 10));
       if (!r) return bad(res, 'Nicht gefunden.', 404);
       db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(parseInt(req.params.id, 10));
@@ -892,4 +921,4 @@ function verteilerRouten({ admin, bad, P }) {
 }
 
 
-module.exports = { rundOf, sentDoc, rundVorschau, rundMuster, identity, routes, clean, toText, resolve, DIR, oldSent, purgeSent, oldAuto, purgeAuto, recordAuto, markAuto, forgetMember, autoOf, ARTEN, inApp, fillHtml, fillText, vars, filePath, J, club, sigBlock, pollOf, pollOpen, pollResult };
+module.exports = { rundOf, sentDoc, rundVorschau, rundMuster, identity, routes, clean, toText, resolve, DIR, oldSent, purgeSent, oldAuto, purgeAuto, recordAuto, markAuto, forgetMember, anonymisiere, autoOf, ARTEN, inApp, fillHtml, fillText, vars, filePath, J, club, sigBlock, pollOf, pollOpen, pollResult };

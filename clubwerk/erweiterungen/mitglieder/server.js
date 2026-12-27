@@ -13,6 +13,8 @@ const { sepa, fees } = store;
 const { S, SET, today, nowTs } = store;
 
 let ageScanFn = null, ageForFn = null, shared = null;   // Altersstufen prüfen (lib/agecheck.js)
+const { nameWort } = require('./lib/anonym');
+let anonym;   // Namen an anderen Stellen entfernen (lib/anonym.js)
 let C;   // Kontext (ctx der Erweiterung + Helfer)
 const DOC_MAX = 15 * 1024 * 1024;
 const DOC_TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', heic: 'image/heic', txt: 'text/plain', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
@@ -276,8 +278,7 @@ function forgetTx(id, f, user) {
   const keep = new Set([cur.first, cur.last, ...store.formerNames(id).flatMap(x => [x.first_name, x.last_name])].filter(Boolean));
   const parts = [f.first_name, f.last_name].filter(x => x && !keep.has(x));
   const full = [...new Set([[f.first_name, f.last_name].filter(Boolean).join(' '), [f.last_name, f.first_name].filter(Boolean).join(', ')])].filter(x => x && x !== now && x.includes(' '));
-  const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const word = x => new RegExp(`(?<![\\p{L}\\p{N}-])${reEsc(x)}(?![\\p{L}\\p{N}-])`, 'giu');
+  const word = nameWort;
   // voller Name überall; ein einzelner Teil („Müller“) nur in Namensfeldern bzw. Namenswünschen – sonst träfe er Fremdes („zahlt über Peter Müller“)
   const hits = (v, partsToo) => v != null && [...full, ...(partsToo ? parts : [])].some(x => word(x).test(String(v)));
   const NAME_FIELDS = [LABEL.first_name, LABEL.last_name];
@@ -392,10 +393,9 @@ function anonymize(id, user) {
     C.db.prepare('DELETE FROM mv_change WHERE member_id = ?').run(id);
     shared.congratsForget(id);   // Gratulationen samt Notizen
     shared.cardsForget(id);   // Mitgliedsausweise (Seriennummern)
-    // Namen, die andere Stellen als Text mitführen (Gästeliste einer Veranstaltung, „gebucht von“)
-    C.db.prepare('UPDATE event_guests SET name = ? WHERE member_id = ?').run(label, id);
-    if (name) C.callHooksSync('memberAnonymized', id, name, label);
+    anonym.entferne(id, label, name);   // Namen, die andere Stellen als Text mitführen (lib/anonym.js)
     C.db.prepare("UPDATE members SET name = ?, first_name = NULL, last_name = ?, pin_hash = NULL, active = 0 WHERE id = ?").run(label, label, id);
+    anonym.bild(id);
     C.db.prepare('DELETE FROM member_devices WHERE member_id = ?').run(id);
     C.db.prepare('DELETE FROM member_access WHERE member_id = ?').run(id);
     C.db.prepare('DELETE FROM msg_inbox WHERE member_id = ?').run(id);   // Nachrichten in der App (samt Gelesen-Stand)
@@ -421,7 +421,7 @@ function anonReapply() {
     if (!p.anonymized_at) { try { anonymize(e.id, 'Clubwerk'); n++; } catch (err) { console.error('Mitgliederverwaltung – erneut anonymisieren:', err.message); } }
   }
   anonSave(keep);
-  if (n && C.require('./vault').locked()) C.require('./vault').onUnlock(birthYearsAfterUnlock);
+  if (n && C.require('./vault').locked()) anonym.nochmal();
   if (n) C.audit(null, 'Mitglieder erneut anonymisiert', `${n} ${n === 1 ? 'Mitglied war' : 'Mitglieder waren'} schon anonymisiert (Sicherung zurückgespielt)`);
 }
 
@@ -450,6 +450,7 @@ function daily() {
 /* ---------------------------------------------------------------- Aktivierung */
 function activate(ctx) {
   C = ctx;
+  anonym = require('./lib/anonym')(ctx);
   store.init({ db: ctx.db, getSetting: ctx.getSetting, setSetting: ctx.setSetting, bank: ctx.bank });
   DOC_DIR = path.join(ctx.require('./db').DATA_DIR, 'mitglieder-dokumente');
   const demoDocs = () => demoDocuments().catch(e => console.error('Demo-Dokumente:', e.message));
@@ -1434,7 +1435,13 @@ function activate(ctx) {
   require('./lib/memberapp').register(shared);
   require('./lib/bescheinigung').register(shared);   // Mitgliedsbescheinigung (App anfordern, Vorstand unterschreibt) – nach memberapp (Tresor-Sperre der App) und den Gratulationen (Push-Anlässe)
   require('./lib/ausweis').register(shared);   // Digitaler Mitgliedsausweis (App, Prüfung am Tablet und in der Verwaltung)
-  try { anonReapply(); } catch (e) { console.error('Mitgliederverwaltung – Anonymisierungen:', e.message); }   // nach dem Zurückspielen einer Sicherung
+  // erst wenn alle Module geladen sind: sie entfernen den Namen aus ihren eigenen Verläufen (Hook memberAnonymized)
+  const namenNachholen = () => { try { anonym.nachholen(); } catch (e) { console.error('Mitgliederverwaltung – Namen Anonymisierter:', e.message); } };
+  setImmediate(() => {
+    try { anonReapply(); } catch (e) { console.error('Mitgliederverwaltung – Anonymisierungen:', e.message); }   // nach dem Zurückspielen einer Sicherung
+    namenNachholen();
+  });
+  ctx.require('./vault').onUnlock(() => { birthYearsAfterUnlock(); namenNachholen(); });   // bei jedem Entsperren: überlebt auch einen Neustart vor der Anmeldung
   /* Posten aus anderen Modulen (Platz-, Gast-, Lichtgeld, Rechnungen) lagen bis 2026.11 beim Angehörigen statt beim Zahler – offene,
      noch nicht eingezogene einmalig zum Zahler umhängen (sonst findet der Einzug kein Mandat). Läuft bei jedem Start, ändert nur Altfälle. */
   try {
@@ -1673,18 +1680,22 @@ function activate(ctx) {
     if (hon.length) out.push('Ehrung: ' + hon.map(r => r.name).join(', '));
     return out;
   };
+  /** Personen eines Familienantrags (mv_application.person_ids) mit umhängen */
+  const personIds = (von, nach) => { for (const a of ctx.db.prepare('SELECT id, person_ids FROM mv_application WHERE person_ids LIKE ?').all(`%${von}%`)) ctx.db.prepare('UPDATE mv_application SET person_ids = ? WHERE id = ?').run(JSON.stringify(JSON.parse(a.person_ids).map(x => (x === von ? nach : x))), a.id); };
   ctx.hooks.memberRemoved = (fromId, intoId) => {
     const from = ctx.db.prepare('SELECT name FROM members WHERE id = ?').get(fromId) || { name: String(fromId) };
     if (intoId) {
       // Angehörige, die über das alte Konto zahlten, zahlen jetzt über das Zielkonto; das Zielkonto zahlt nie über sich selbst
       ctx.db.prepare('UPDATE mv_person SET payer_id = NULL WHERE member_id = ? AND payer_id = ?').run(intoId, fromId);
       ctx.db.prepare('UPDATE mv_person SET payer_id = ? WHERE payer_id = ? AND member_id != ?').run(intoId, fromId, intoId);
-      { const c = store.payerChain(intoId); if (c.ring && c.ring.includes(intoId)) throw new Error(`Zusammenführen ergäbe einen Kreis im Zahlungsweg: ${store.ringText(c.ring)}. Bitte vorher beim Mitglied unter „Zahlung & Familie“ den Zahler ändern.`); }   // die Transaktion des Kerns nimmt alles zurück
+      { const c = store.payerChain(intoId), ring = c.ring && c.ring.includes(intoId);
+        if (ring && !ctx.isModuleActive('mitglieder')) ctx.db.prepare('UPDATE mv_person SET payer_id = NULL WHERE member_id = ?').run(intoId);   // Modul aus: der Zahler lässt sich nirgends ändern – das Zielkonto zahlt selbst
+        else if (ring) throw new Error(`Zusammenführen ergäbe einen Kreis im Zahlungsweg: ${store.ringText(c.ring)}. Bitte vorher beim Mitglied unter „Zahlung & Familie“ den Zahler ändern.`); }   // die Transaktion des Kerns nimmt alles zurück
       store.flattenPayers();   // wer über das alte Konto zahlte und das Zielkonto zahlt über jemanden: direkt auf den Hauptzahler
       ctx.db.prepare('UPDATE mv_person SET family_of = NULL WHERE member_id = ? AND family_of = ?').run(intoId, fromId);
       ctx.db.prepare('UPDATE mv_person SET family_of = ? WHERE family_of = ? AND member_id != ?').run(intoId, fromId, intoId);
       ctx.db.prepare('UPDATE mv_history SET member_id = ? WHERE member_id = ?').run(intoId, fromId);
-      ctx.db.prepare('UPDATE mv_application SET member_id = ? WHERE member_id = ?').run(intoId, fromId);
+      ctx.db.prepare('UPDATE mv_application SET member_id = ? WHERE member_id = ?').run(intoId, fromId); personIds(fromId, intoId);
       // Altersstufen-Hinweise: beim Zielkonto schon vorhandene (UNIQUE) fallen weg
       for (const n of ctx.db.prepare('SELECT id FROM mv_age_notice WHERE member_id = ?').all(fromId)) {
         try { ctx.db.prepare('UPDATE mv_age_notice SET member_id = ? WHERE id = ?').run(intoId, n.id); } catch (e) { ctx.db.prepare('DELETE FROM mv_age_notice WHERE id = ?').run(n.id); }
@@ -1699,7 +1710,7 @@ function activate(ctx) {
     ctx.db.prepare('UPDATE mv_charge SET for_member_id = NULL WHERE for_member_id = ? AND member_id != ?').run(fromId, fromId);   // Forderungen des Zahlers bleiben
     ctx.db.prepare('DELETE FROM mv_history WHERE member_id = ?').run(fromId);
     ctx.db.prepare('DELETE FROM mv_age_notice WHERE member_id = ?').run(fromId);
-    ctx.db.prepare('UPDATE mv_application SET member_id = NULL WHERE member_id = ?').run(fromId);
+    ctx.db.prepare('UPDATE mv_application SET member_id = NULL WHERE member_id = ?').run(fromId); personIds(fromId, null);
   };
   /* für den Kern: Abteilungen (Benutzer & Rollen) */
   ctx.hooks.bankAccountUsed = id => (Number(S('sepa_account')) === Number(id) ? 'Mitglieder (Lastschriften)' : null);

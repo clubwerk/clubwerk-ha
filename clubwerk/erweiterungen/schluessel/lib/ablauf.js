@@ -145,12 +145,15 @@ function register(sh) {
   }
   /* Code für die Unterschrift am Tablet (6 Ziffern, 3 Std.): gesalzen (scrypt) wie PINs, Nachschlagen über die wenigen wartenden Ausgaben (planung/geheimnisse.md) */
   const codeHash = c => ctx.auth.hashSecret('slcode:' + c);
-  const vorfilter = ctx.require('./tabletcode').vorfilter();   // ein falscher Code kostet kein scrypt
+  const tabletcode = ctx.require('./tabletcode');
+  const vorfilter = tabletcode.vorfilter({   // ein falscher Code kostet kein scrypt; kurze Sperre je Ausgabe (src/tabletcode.js)
+    gesperrt: n => ctx.audit(null, 'Schlüssel: Code für 5 Minuten gesperrt', `${n} ${n === 1 ? 'wartende Ausgabe' : 'wartende Ausgaben'} nach 10 falschen Codes`) });
   const merke = (id, code) => vorfilter.merke(id, code);
-  const issueByCode = code => vorfilter.finde(code, {
+  const issueZugriff = code => ({
     einer: id => db.prepare("SELECT * FROM sl_issue WHERE id = ? AND status = 'wartet' AND code_hash IS NOT NULL AND code_expires > ?").get(id, Date.now()),
     alle: () => db.prepare("SELECT * FROM sl_issue WHERE status = 'wartet' AND code_hash IS NOT NULL AND code_expires > ? ORDER BY id DESC LIMIT 200").all(Date.now()),
     pruefe: i => ctx.auth.verifySecret('slcode:' + code, i.code_hash) });
+  const issueByCode = (code, ip) => vorfilter.finde(code, issueZugriff(code), ip);
   function release(id) {   // Reservierung aufheben (Fehler oder Abbruch)
     db.prepare("UPDATE sl_piece SET status = 'vorraetig' WHERE status = 'reserviert' AND id IN (SELECT piece_id FROM sl_issue_piece WHERE issue_id = ?)").run(id);
     db.prepare('DELETE FROM sl_issue_piece WHERE issue_id = ?').run(id);
@@ -366,7 +369,7 @@ function register(sh) {
 
   /* ---------- Tablet: Code, prüfen, unterschreiben ---------- */
   /* Sperre je Tablet; über alle Tablets nur eine Sicherheitswarnung (src/tabletcode.js) */
-  const tBremse = ctx.require('./tabletcode').bremse({
+  const tBremse = tabletcode.bremse({
     alarmTablet: () => ctx.securityAlert('code', 'Schlüsselübergabe am Tablet: 8-mal ein falscher Code – dieses Tablet ist für die Code-Eingabe vorübergehend gesperrt.', { key: 'tablet' }),
     alarmAlle: () => ctx.securityAlert('code_alle', 'Schlüsselübergabe am Tablet: über alle Tablets mehr als 30 falsche Codes in 15 Minuten – bitte prüfen, wer Codes durchprobiert.', { key: 'alle' }) });
   const burst = ctx.rateLimit('sltab', 30, 10 * 60000);
@@ -376,8 +379,8 @@ function register(sh) {
     const ip = req.ip || '?', w = tBremse.wartet(ip);
     if (w) { bad(res, `Zu viele falsche Codes – bitte ${w} Min. warten.`, 429); return null; }
     const code = String((req.body || {}).code || '').replace(/\D/g, '');
-    const i = code.length === 6 ? await issueByCode(code) : null;
-    if (!i) { tBremse.falsch(ip); bad(res, 'Der Code stimmt nicht oder ist abgelaufen.', 404); return null; }
+    const i = code.length === 6 ? await issueByCode(code, ip) : null;
+    if (!i) { tBremse.falsch(ip); const n = tabletcode.ABGELEHNT(vorfilter.wartet(issueZugriff(code))); bad(res, n.text, n.status); return null; }
     tBremse.richtig(ip);
     return i;
   }

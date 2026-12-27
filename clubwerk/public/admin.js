@@ -426,8 +426,16 @@
   });
 
   /* Handy: Spaltennamen an jede Tabellenzelle hängen (für die Kartenansicht) */
+  /* Liste in Kartenform: Die letzte Betragsspalte steht in jeder Karte an derselben Stelle – am Ende der Zeile, rechtsbündig (k-betrag, admin.html). Auch ohne Kopfzeile; Betrag deutsch oder englisch */
+  function betragSpalte(t) {
+    const alle = [...t.querySelectorAll('tr')].filter(tr => tr.querySelector('td')), n = Math.max(0, ...alle.map(tr => tr.children.length)), zeilen = alle.filter(tr => tr.children.length === n);
+    const geld = z => z.matches('td.r:not(.k-weg):not(.k-oben):not(.k-feld)') && /^[+\-−–]?\s?(\d[\d.]*,\d\d\s?€|€\s?\d[\d,]*\.\d\d)$/.test(z.textContent.trim());
+    let c = n - 1; while (c > 0 && !zeilen.some(tr => geld(tr.children[c]))) c--;
+    alle.forEach(tr => [...tr.children].forEach((z, k) => { const an = c > 0 && k === c && tr.children.length === n; if (z.classList.contains('k-betrag') !== an) z.classList.toggle('k-betrag', an); }));
+  }
   function labelTables(root) {
     root.querySelectorAll('table.tbl').forEach(t => {
+      if (t.classList.contains('kompakt')) betragSpalte(t);
       const head = t.querySelector('tr'); if (!head || !head.querySelector('th')) return;
       const names = [...head.children].map(th => th.textContent.trim());
       /* Zahlen (auch mit Einheit) sind am Handy ohne Spaltenüberschrift nicht zu deuten („72,75 h 0 h 72,75 h“): reine Zahlen bekommen sie immer, Werte mit Einheit, sobald zwei Spalten dieselbe Einheit haben (k-zahl) */
@@ -2688,10 +2696,11 @@
     });
     act('[data-close]', async b => {
       const ev = list.find(x => x.id === Number(b.dataset.close));
-      const v = await askText(`„${ev.name}“ abschließen\nSoll in der Kasse: ${euro(ev.bar_cents)} (Kartenzahlungen ${euro(ev.karte_cents)} sind nicht in der Kasse).\nBitte das Bargeld zählen und eintragen. Leer lassen, wenn nicht getrennt gezählt.`, ev.cash_cents == null ? '' : centsToInput(ev.cash_cents), { ok: 'Abschließen', label: 'Gezähltes Bargeld in €' });
+      const v = await askText(`${ev.closed_at ? `„${ev.name}“: Kasse neu zählen` : `„${ev.name}“ abschließen`}\nSoll in der Kasse: ${euro(ev.bar_cents)} (Kartenzahlungen ${euro(ev.karte_cents)} sind nicht in der Kasse).\nBitte das Bargeld zählen und eintragen. Leer lassen, wenn nicht getrennt gezählt.`, ev.cash_cents == null ? '' : centsToInput(ev.cash_cents), { ok: ev.closed_at ? 'Speichern' : 'Abschließen', label: 'Gezähltes Bargeld in €' });
       if (v === null) return false;
       await api(`events/${ev.id}/close`, 'POST', { cash_cents: v.trim() ? toCents(v) : null });
-      if (ev.open_cents) toast('Abgeschlossen. Offene Beträge können weiter abgehakt bzw. vom Kassierer übernommen werden.');
+      if (ev.closed_at) toast('Gespeichert.');
+      else if (ev.open_cents) toast('Abgeschlossen. Offene Beträge können weiter abgehakt bzw. vom Kassierer übernommen werden.');
     });
     act('[data-evdel]', async b => {
       const ev = list.find(x => x.id === Number(b.dataset.evdel));

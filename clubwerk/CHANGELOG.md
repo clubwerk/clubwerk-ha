@@ -1,5 +1,19 @@
 # Änderungen
 
+## 2026.12.24
+
+### Verbessert
+- Anonymisieren entfernt den Namen auch aus Tür-, Beregnungs- und Flutlichtprotokoll, Gästelisten und der Empfängerliste gesendeter E-Mails; für früher Anonymisierte wird das einmalig nachgeholt, soweit die Einträge eindeutig zugeordnet sind. Belege, Platzgebühren und die Turnier-Ehrentafel behalten den Namen, das Fenster weist darauf hin.
+- Codes für Schlüsselübergabe und Beitrittserklärung werden nach mehreren falschen Eingaben für 5 Minuten gesperrt. Ein neuer Code aus der Verwaltung hebt die Sperre sofort auf.
+- Verteiler: Wer E-Mails nur für die eigene Abteilung schreibt, kann alle Verteiler verwenden, aber nur selbst angelegte ändern oder löschen. Wie lange Nachrichten in der App bleiben, legt nur fest, wer das Recht für den ganzen Verein hat.
+- Beiträge & Zahlungen: „Offen“ zählt nur noch Forderungen, Guthaben steht darunter mit dem verbleibenden Betrag. „Davon überfällig“ ist damit immer ein Teil von „Offen“.
+- Listen am Handy und Tablet: Der Betrag steht in jeder Karte rechts an derselben Stelle, und beim Überfahren färbt sich die ganze Karte.
+- E-Mails: Das „×“ zum Entfernen eines Empfängers ist größer und lässt sich am Handy besser treffen.
+
+### Behoben
+- „Kasse neu zählen“ bei einer abgeschlossenen Veranstaltung verschob den Tag des Abschlusses und löschte die Notiz. Jetzt ändert sich nur der gezählte Betrag, und das Protokoll nennt alten und neuen Wert.
+- Wurde eine Rechnung oder Zahlungserinnerung zweimal kurz hintereinander gesendet, gingen zwei E-Mails raus.
+
 ## 2026.12.23
 
 ### Neu

@@ -152,7 +152,7 @@ The heading gives name and date, followed by the status: **active – tablet boo
 
 - **Items & prices (n):** only ticked items appear at the tablet during the event, with the price from the right-hand column. “all items” and “none” tick or untick everything.
 - **Activate / Deactivate:** while an event is active, the tablet only shows its list and books to it.
-- **Count & close cash register:** you enter the cash counted (leave empty if not counted separately). Clubwerk works out the difference from the target. After closing, open amounts can still be ticked off or transferred. The button is then called “Recount cash”.
+- **Count & close cash register:** you enter the cash counted (leave empty if not counted separately). Clubwerk works out the difference from the target. After closing, open amounts can still be ticked off or transferred. The button is then called “Recount cash”: it only changes the counted amount (with an entry in the log); the closing date and the target stay.
 - **Delete:** only for events that are not active. If bookings were made, it only disappears from the list; sales and stock stay in the statistics.
 
 Below are five key figures: **Sales**, **Cash (belongs in the till)** (with “of which … without name” and the counted cash with its difference), **Paid by card**, **Transferred to accounts** and **Still open**.

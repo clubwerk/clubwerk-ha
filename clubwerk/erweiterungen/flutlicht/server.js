@@ -65,10 +65,16 @@ CREATE TABLE IF NOT EXISTS fl_log (
 );
 CREATE INDEX IF NOT EXISTS ix_fl_log_at ON fl_log(at);
 `);
+  // Mitglied zum Eintrag: nur so lässt sich der Name beim Anonymisieren sicher entfernen (Einträge von früher haben keins)
+  if (!db.prepare('PRAGMA table_info(fl_log)').all().some(c => c.name === 'member_id')) db.exec('ALTER TABLE fl_log ADD COLUMN member_id INTEGER');
+  // zu wem „who“ gehört, auch wenn niemand zahlt (member_id steht nur bei eigenen Schaltungen und kostenpflichtigen Buchungen)
+  if (!db.prepare('PRAGMA table_info(fl_claim)').all().some(c => c.name === 'who_id')) db.exec('ALTER TABLE fl_claim ADD COLUMN who_id INTEGER');
 }
 /* Uhr des Moduls: util.jetzt() – in der Testreihe fl stellt sie CW_TEST_UHR (src/testuhr.js): Für das Modul ist es dann heute 19:00 Uhr, egal wann die Reihe läuft */
 const nowD = () => util.jetzt();
-const log = (action, light, who, detail) => db.prepare('INSERT INTO fl_log(at, light, action, who, detail) VALUES (?,?,?,?,?)').run(L.ts(nowD()), light || null, action, who || null, detail || null);
+/** wer: Text oder Zeile/Person mit member_id und who bzw. name */
+const log = (action, light, wer, detail) => { const p = wer && typeof wer === 'object' ? wer : { who: wer };
+  db.prepare('INSERT INTO fl_log(at, light, action, who, member_id, detail) VALUES (?,?,?,?,?,?)').run(L.ts(nowD()), light || null, action, p.who || p.name || null, p.member_id || null, detail || null); };
 // Störung melden: E-Mail-Empfänger, Push und (früher eingetragen) notify-Dienst von Home Assistant – zentral in src/stoerung.js
 const notify = text => H.stoerung.melden(text);
 
@@ -146,19 +152,19 @@ function closeClaim(id, endedTs, reason) {
       } else if (m && H.drinks && H.drinks.active()) {
         const sale = H.drinks.charge(m.id, f.cents, text.slice(0, 60), null);
         db.prepare('UPDATE fl_claim SET sale_id = ? WHERE id = ?').run(sale, id); charged = text;
-      } else log('fehler', c.light_name, c.who, `Lichtgeld ${euro(f.cents)} nicht gebucht: kein Konto (Mitglieder oder Verkauf) für ${c.who || 'Person'}`);
-    } catch (e) { log('fehler', c.light_name, c.who, `Lichtgeld ${euro(f.cents)} nicht gebucht: ${e.message}`); }
+      } else log('fehler', c.light_name, c, `Lichtgeld ${euro(f.cents)} nicht gebucht: kein Konto (Mitglieder oder Verkauf) für ${c.who || 'Person'}`);
+    } catch (e) { log('fehler', c.light_name, c, `Lichtgeld ${euro(f.cents)} nicht gebucht: ${e.message}`); }
   })();
   return charged;
 }
 
 /** neue Anforderung; Lichtgeld-Stand von jetzt wird gemerkt (gilt, auch wenn er sich ändert, solange das Licht brennt) */
-function addClaim(light, { source, member_id = null, who = null, start, end, pays = false, booking = null }) {
+function addClaim(light, { source, member_id = null, who = null, who_id = member_id, start, end, pays = false, booking = null }) {
   const c = cfg();
   const fee = c.fee.on && pays && member_id && feeTarget() ? c.fee : null;
-  return Number(db.prepare(`INSERT INTO fl_claim(light, light_name, source, member_id, who, booking_src, booking_id, book_start, book_end, pays, start, planned_end, fee_rate, fee_from)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(light.id, light.name, source, member_id, who, booking ? booking.src : null, booking ? booking.id : null,
-    booking ? L.ts(booking.bookStart) : null, booking ? L.ts(booking.bookEnd) : null, pays ? 1 : 0, L.ts(start), L.ts(end), fee ? fee.cents : null, fee ? fee.from : null).lastInsertRowid);
+  return Number(db.prepare(`INSERT INTO fl_claim(light, light_name, source, member_id, who, booking_src, booking_id, book_start, book_end, pays, start, planned_end, fee_rate, fee_from, who_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(light.id, light.name, source, member_id, who, booking ? booking.src : null, booking ? booking.id : null,
+    booking ? L.ts(booking.bookStart) : null, booking ? L.ts(booking.bookEnd) : null, pays ? 1 : 0, L.ts(start), L.ts(end), fee ? fee.cents : null, fee ? fee.from : null, who_id).lastInsertRowid);
 }
 
 /* =================== Zeitgeber =================== */
@@ -248,7 +254,7 @@ async function automatik(c, now, st) {
     if (seen.has(key(w.light, w.booking)) || w.start > now || w.end <= now) continue;
     const light = c.lights.find(l => l.id === w.light);
     const m = w.member_id ? db.prepare('SELECT name, kind FROM members WHERE id = ?').get(w.member_id) : null;
-    try { addClaim(light, { source: 'auto', member_id: w.pays ? w.member_id : null, who: m ? m.name : null, start: now, end: w.end, pays: w.pays, booking: { src: w.src, id: w.booking, bookStart: w.bookStart, bookEnd: w.bookEnd } }); } catch (e) { if (!/UNIQUE/.test(e.message)) console.error('Flutlicht: automatisches Einschalten fehlgeschlagen:', e.message); }   // UNIQUE: gleichzeitig angelegt – Eindeutigkeit greift
+    try { addClaim(light, { source: 'auto', member_id: w.pays ? w.member_id : null, who: m ? m.name : null, who_id: w.member_id || null, start: now, end: w.end, pays: w.pays, booking: { src: w.src, id: w.booking, bookStart: w.bookStart, bookEnd: w.bookEnd } }); } catch (e) { if (!/UNIQUE/.test(e.message)) console.error('Flutlicht: automatisches Einschalten fehlgeschlagen:', e.message); }   // UNIQUE: gleichzeitig angelegt – Eindeutigkeit greift
   }
 }
 
@@ -259,7 +265,7 @@ async function doAction(light, action, who, minutes) {
   const c = cfg(), now = nowD(), nowTs = L.ts(now), admin = who.kind === 'verwaltung';
   if (!admin) {
     const st = await trySt(), why = L.memberBlock(c, now, darkFrom(c, st));
-    if (why && action !== 'off') { log('abgelehnt', light.name, who.name, why); throw Object.assign(new Error(why), { status: 403 }); }
+    if (why && action !== 'off') { log('abgelehnt', light.name, who, why); throw Object.assign(new Error(why), { status: 403 }); }
   }
   const mine = openClaims(light.id), act = activeAt(mine, nowTs), end = lightEnd(mine, nowTs);
   const cap = d => (admin ? d : new Date(Math.min(d.getTime(), L.quietStart(c, L.dayOf(now)).getTime())));
@@ -552,12 +558,23 @@ function activate(ctx) {
   const FL_PURGE = `((COALESCE(fee_cents, 0) = 0 AND ? > start) OR datetime('now', 'localtime', '-10 years') > start)`;
   const keepMonths = () => Math.min(60, Math.max(3, parseInt(ctx.setting('keep_months', '24'), 10) || 24));
   ctx.hooks.retention = () => [{ id: 'verlauf', label: 'Flutlicht-Verlauf', text: 'Wer wann das Licht eingeschaltet hat. Einträge mit Lichtgeld sind Buchungsbelege und behalten den Namen 10 Jahre (Aufbewahrungspflicht).', unit: 'monate', value: keepMonths(), def: 24, min: 3, max: 60,
-    due: cut => db.prepare(`SELECT COUNT(*) n FROM fl_claim WHERE ${FL_PURGE} AND ended_at IS NOT NULL AND (who IS NOT NULL OR member_id IS NOT NULL)`).get(cut).n + db.prepare('SELECT COUNT(*) n FROM fl_log WHERE at < ? AND who IS NOT NULL').get(cut).n,
-    purge: cut => db.prepare(`UPDATE fl_claim SET who = NULL, member_id = NULL WHERE ${FL_PURGE} AND ended_at IS NOT NULL AND (who IS NOT NULL OR member_id IS NOT NULL)`).run(cut).changes
-      + db.prepare('UPDATE fl_log SET who = NULL WHERE at < ? AND who IS NOT NULL').run(cut).changes,
+    due: cut => db.prepare(`SELECT COUNT(*) n FROM fl_claim WHERE ${FL_PURGE} AND ended_at IS NOT NULL AND (who IS NOT NULL OR member_id IS NOT NULL)`).get(cut).n + db.prepare('SELECT COUNT(*) n FROM fl_log WHERE at < ? AND (who IS NOT NULL OR member_id IS NOT NULL)').get(cut).n,
+    purge: cut => db.prepare(`UPDATE fl_claim SET who = NULL, member_id = NULL, who_id = NULL WHERE ${FL_PURGE} AND ended_at IS NOT NULL AND (who IS NOT NULL OR member_id IS NOT NULL)`).run(cut).changes
+      + db.prepare('UPDATE fl_log SET who = NULL, member_id = NULL WHERE at < ? AND (who IS NOT NULL OR member_id IS NOT NULL)').run(cut).changes,
     set: v => ctx.setSetting2('keep_months', String(v)) }];
   ctx.hooks.privacyRecord = () => [{ purpose: 'Schalten des Flutlichts, Nachweis von Lichtgeld und Betriebsstunden', data: 'Name, Lichtanlage, Zeitpunkt und Dauer, Auslöser (Buchung, App, Tablet), Lichtgeld', persons: 'Mitglieder, die das Licht einschalten oder bei Dunkelheit buchen' }];
   ctx.hooks.memberData = id => ({ flutlicht: db.prepare('SELECT light_name AS lichtanlage, start AS von, COALESCE(ended_at, planned_end) AS bis, source AS ausloeser, fee_cents AS lichtgeld_cent FROM fl_claim WHERE member_id = ? ORDER BY start').all(id) });
+  /* Anonymisieren: Lichtgeld ist ein Beleg und behält den Namen (wie die Löschfrist oben), alles andere nicht */
+  ctx.hooks.memberAnonymized = (id, name, label, eindeutig) => {
+    db.prepare('UPDATE fl_claim SET who = ? WHERE (member_id = ? OR who_id = ?) AND COALESCE(fee_cents, 0) = 0').run(label, id, id);
+    if (eindeutig) db.prepare('UPDATE fl_claim SET who = ? WHERE member_id IS NULL AND who_id IS NULL AND who = ? AND COALESCE(fee_cents, 0) = 0').run(label, name);   // ältere Automatik-Zeiten
+    db.prepare('UPDATE fl_log SET detail = replace(detail, COALESCE(who, char(0)), ?), who = ? WHERE member_id = ?').run(label, label, id);
+    if (eindeutig) db.prepare('UPDATE fl_log SET detail = replace(detail, who, ?), who = ? WHERE member_id IS NULL AND who = ?').run(label, label, name);
+  };
+  ctx.hooks.memberRemoved = (fromId, intoId) => {
+    db.prepare('UPDATE fl_log SET member_id = ? WHERE member_id = ?').run(intoId || null, fromId);
+    db.prepare('UPDATE fl_claim SET who_id = ? WHERE who_id = ?').run(intoId || null, fromId);
+  };
   ctx.hooks.memberLinks = id => (db.prepare("SELECT 1 FROM fl_claim WHERE member_id = ? AND ended_at IS NULL").get(id) ? ['Licht brennt gerade für dieses Konto'] : []);
 
   memberRoutes(ctx.member, ctx);

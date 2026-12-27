@@ -297,7 +297,7 @@ Alles, was ihr angefangen habt. Ein Klick auf einen Entwurf öffnet ihn zum Weit
 
 ![Der Reiter „Gesendet“: Betreff, Absender, Zeitpunkt, Zahl der Empfänger und Weg.](bild: seite=email; tab=gesendet)
 
-Jede gesendete Nachricht mit Betreff, Absender, Zeitpunkt, Empfängerzahl und Weg. Unten stellt ihr ein, wie lange Nachrichten in der App standardmäßig bleiben (1 bis 24 Monate).
+Jede gesendete Nachricht mit Betreff, Absender, Zeitpunkt, Empfängerzahl und Weg. Unten stellt ihr ein, wie lange Nachrichten in der App standardmäßig bleiben (1 bis 24 Monate). Ändern kann das nur, wer das Recht für den ganzen Verein hat; eine Abteilungsleitung sieht den Wert.
 
 ![Die Zustellung einer Nachricht: wer erreicht wurde.](bild: seite=email; tab=gesendet; klick=.ml-row)
 
@@ -316,6 +316,8 @@ Hat die Nachricht eine **Umfrage**, steht darunter das Ergebnis: Stimmen je Antw
 ![Neuer Verteiler: eine gespeicherte Empfängerliste.](bild: seite=email; tab=verteiler; klick=button.btn.primary; ziel=dialog)
 
 Gespeicherte Empfängerlisten wie „Vorstand“, „Trainer“ oder „Sponsoren“. Gruppen darin bleiben aktuell: Wer neu in eine Abteilung kommt, ist automatisch dabei. Bearbeiten und Löschen gehen in der Liste.
+
+Eine Abteilungsleitung mit dem Recht „E-Mail“ kann alle Verteiler zum Schreiben verwenden, ändert und löscht aber nur die selbst angelegten. Bei den übrigen sieht sie, wie viele Gruppen, Mitglieder und Adressen darin stehen, nicht die einzelnen Einträge. Wer die Nachricht bekommt, zeigt wie immer die Vorschau vor dem Senden.
 
 ### Reiter „Vorlagen“ {#email-vorlagen}
 

@@ -726,6 +726,7 @@
     .tbl td.r::before { margin-right: auto; }
     .tbl td input:not([type=checkbox]):not([type=radio]), .tbl td select { max-width: 60%; }
     .tbl tr.sum { background: var(--brand-soft); }
+    .tbl.tbl tr:is(:hover, [data-sel].on) > td:not(.tbl.kompakt td) { background: none; box-shadow: none; } .tbl tr:not(.sum, .on):hover { background: color-mix(in srgb, var(--hover) 60%, var(--card)); }   /* ganze Karte statt einzelner Zellen */
     h2.page { font-size: 22px; line-height: 30px; overflow-wrap: break-word; }   /* lange Titel (Turniername) brechen um statt „…“ */
     .dialog { padding: 18px 16px; } .dialog > .btns:last-child { margin: 20px -16px -18px; padding: 12px 16px 16px; } .dialog > .dkopf { margin: 0 -16px; padding: 8px 16px 10px; }
   }
@@ -767,6 +768,12 @@
   @media (max-width: 700px) { .tbl.kompakt td.k-zahl:not(.k-weg)::before { content: attr(data-label) ' '; display: inline; color: var(--muted); font-size: 12px; font-weight: 500; } .tbl.kompakt td.k-dash:not(:has(input)) { display: none; } }   /* k-zahl (labelTables): Zahl mit ihrer Spaltenüberschrift – ohne sie stehen am Handy nur Zahlenreihen */
   :where(html.cw-liste) .tbl.kompakt td.r:not(:first-child):has(> input, > select) { text-align: right; }   /* Feld in einer Zahlenspalte (Lager › Bestellung: Gebinde hinter „Bestand 166“) rechts in der wachsenden Zelle, also bündig am Zeilenende statt hinter Werten verschiedener Breite – die Felder fluchten untereinander (Regel spalten-fluchten) */
   :where(html.cw-liste) .tbl.kompakt td.k-neben { flex: 1 1 0; min-width: 64px; white-space: normal; }   /* k-neben: Text neben einem Schild bricht dort um, statt in eine eigene Zeile zu rutschen (Karte bleibt ≤ 96 px, nichts abgeschnitten) */
+  @media (min-width: 701px) { html.cw-liste .tbl.kompakt td.k-lang:first-child:has(~ td:last-child :is(.btn, .acts)) { flex: 1 1 120px; } }   /* Tablet-Liste: langer Name lässt dem Knopf rechts seinen Platz, statt ihn nach links in eine eigene Zeile zu schieben */
+  html.cw-liste .tbl.kompakt td.k-betrag:not(:first-child) { order: 4; flex: none; margin-left: auto; text-align: right; }   /* k-betrag (admin.js: labelTables): der Betrag steht in jeder Karte am Zeilenende, egal wie lang der Text davor ist */
+  /* Karte statt Zellen: Überfahren und Auswahl färben die ganze Karte, nicht jede Zelle als eigenen Kasten */
+  html.cw-liste .tbl.kompakt.kompakt tr:is(:hover, .on) > td { background: none; box-shadow: none; }
+  html.cw-liste .tbl.kompakt tr:not(.sum, .on):hover { background: color-mix(in srgb, var(--hover) 60%, var(--card)); }
+  html.cw-liste .tbl.kompakt tr.on { background: var(--brand-soft); box-shadow: inset 3px 0 0 var(--brand); }
   :where(html.cw-liste) .tbl.kompakt td.k-1z { white-space: normal; overflow-wrap: break-word; font-size: 14px; }   /* k-1z: Namen etwas kleiner; lange Namen brechen um statt abgeschnitten zu werden */
   :where(html.cw-liste) .tbl.kompakt td.k-datei { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }   /* k-datei: Dateinamen einzeilig, voller Name im title (Länge hängt von Datum und Uhrzeit ab) */
   :where(html.cw-liste) .tbl.kompakt td:first-child .muted { font-weight: 400; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

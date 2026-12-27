@@ -252,7 +252,8 @@ function load({ app, admin, helpers }) {
         callHooksSync: (name, ...args) => {
           const out = [];
           for (const q of plugins.values()) {
-            if (q.meta.id === id || typeof q.hooks[name] !== 'function' || !isActive(q.meta.id)) continue;
+            // Anonymisieren betrifft auch die Daten ausgeschalteter Module – sonst bliebe der Name dort stehen
+            if (q.meta.id === id || typeof q.hooks[name] !== 'function' || !(isActive(q.meta.id) || name === 'memberAnonymized')) continue;
             try { out.push({ id: q.meta.id, name: q.meta.name, result: q.hooks[name](...args) }); } catch (e) { console.error(`Hook ${name} (${q.meta.id}):`, e.message); }
           }
           return out;
@@ -382,7 +383,8 @@ function permCatalog({ onlyActive = false } = {}) {
 /** Recht wirkt gerade (sein Modul ist eingeschaltet) */
 const permEffective = k => { for (const p of plugins.values()) if (p.meta.perms && p.meta.perms[k] !== undefined && !isActive(p.meta.id)) return false; return true; };
 auth.setPermFilter(permEffective);
-const withHook = name => [...plugins.values()].filter(p => !p.builtin && !p.error && isActive(p.meta.id) && typeof p.hooks[name] === 'function');
+/** auchAus: auch ausgeschaltete Module – ihre Daten bleiben liegen und müssen beim Löschen und Zusammenführen mitgehen */
+const withHook = (name, { auchAus = false } = {}) => [...plugins.values()].filter(p => !p.builtin && !p.error && (auchAus || isActive(p.meta.id)) && typeof p.hooks[name] === 'function');
 const activeIds = () => [...plugins.values()].filter(p => isActive(p.meta.id)).map(p => p.meta.id);
 
 /* ---------- Erweiterung als ZIP hochladen (wird beim nächsten Neustart geladen) ---------- */

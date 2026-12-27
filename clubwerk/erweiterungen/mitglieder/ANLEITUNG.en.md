@@ -160,7 +160,7 @@ One tick box per consent with its date (“since …”), e.g. for photos. Which
 ![“Welcome email” card on the member.](bild: seite=mitglieder/mitglied/7; tab=stamm; tabkey=detail_mitglied; ziel=#sWel)
 
 - **Profile picture:** appears when the member has uploaded one in the app. “Remove profile picture …” deletes it.
-- **Caution:** “Delete …” only works if nothing is attached to the member any more (meant for members created by mistake or twice). “Anonymize …” only exists after leaving. It permanently deletes name, former names, address, account, documents and history; for the statistics, birth year, gender, joining and leaving and departments remain. For safety you type the word ANONYMISIEREN.
+- **Caution:** “Delete …” only works if nothing is attached to the member any more (meant for members created by mistake or twice). “Anonymize …” only exists after leaving. It permanently deletes name, former names, address, account, documents and history; for the statistics, birth year, gender, joining and leaving and departments remain. The name also disappears from the door log, the irrigation and floodlight logs, guest lists and the recipient list of sent emails. It is **kept** where the club must or wants to retain it: on receipts (invoices, donation receipts, direct debits, bank statement), for court fees and in the tournaments' roll of honour. Clubwerk does not search free text such as notes or subject lines. For safety you type the word ANONYMISIEREN.
 - **Data access request** (button on the right of the tab bar): downloads a file with everything Clubwerk has stored about the person, including former names and data from other modules. Without the “Bank details” permission the IBAN in it is masked.
 
 ### Member › Membership {#mitglied-mitgliedschaft}
@@ -287,7 +287,7 @@ Membership applications and change requests arrive here. The number on the tab s
 
 ![The “Enter membership application” window.](bild: seite=mv-antraege; klick=#aNew; ziel=dialog)
 
-You enter people, address, membership and SEPA mandate (with “Take over from member …” you copy address, surname, email and mobile from an existing member). For a **family**, add partner and children with “+ Person (family)”; then the family fee applies and the applicant becomes main payer. At the end there is “Generate code for the tablet” (the code is valid for three hours). On the tablet the new member taps “Join” › “I have a code”, checks their data, ticks the consents and signs the membership application and the SEPA mandate. With the tick box “Accept as member immediately after signing” they are created right away afterwards and get a welcome email with member number and mandate reference.
+You enter people, address, membership and SEPA mandate (with “Take over from member …” you copy address, surname, email and mobile from an existing member). For a **family**, add partner and children with “+ Person (family)”; then the family fee applies and the applicant becomes main payer. At the end there is “Generate code for the tablet” (the code is valid for three hours; after ten wrong entries it is locked for 5 minutes, “New code” lifts this straight away). On the tablet the new member taps “Join” › “I have a code”, checks their data, ticks the consents and signs the membership application and the SEPA mandate. With the tick box “Accept as member immediately after signing” they are created right away afterwards and get a welcome email with member number and mandate reference.
 
 #### Awaiting confirmation
 
@@ -507,7 +507,7 @@ The rules: per line the **Occasion** (birthday, club anniversary, department ann
 
 ![The “Data protection & retention” card.](bild: seite=mv-einstellungen; ziel=[data-set="daten"])
 
-After leaving, the club usually needs name and address only for a short time. With **Remind after … years** Clubwerk reports members who have been gone that long and offers **View list …**. There you can **anonymise** everyone without an open claim at once (type ANONYMISIEREN to confirm). Amounts and bookings stay for the statutory retention (receipts 8 years, books 10 years).
+After leaving, the club usually needs name and address only for a short time. With **Remind after … years** Clubwerk reports members who have been gone that long and offers **View list …**. There you can **anonymise** everyone without an open claim at once (type ANONYMISIEREN to confirm). Amounts and bookings stay for the statutory retention (receipts 8 years, books 10 years). Receipts, court fees and the tournament roll of honour keep the name.
 
 #### Transfer settings
 
@@ -519,7 +519,9 @@ This second menu item belongs to the module and only appears with the “Fees & 
 
 ![The tiles: open, of which overdue, in collection and received in the current year.](bild: seite=mv-beitraege; ziel=.kpis)
 
-**Open** (all unpaid items), **of which overdue**, **in collection** (in a submitted direct debit) and **received** in the current year. The usual way: fee run, create the direct debit and submit it to the bank, book the payment, send reminders if needed.
+**Open** (all unpaid claims), **of which overdue** (the part whose due date has passed), **in collection** (in a submitted direct debit) and **received** in the current year. The usual way: fee run, create the direct debit and submit it to the bank, book the payment, send reminders if needed.
+
+If a member has a credit, it is shown under “Open”: “less €40.00 credit” and below it what remains after offsetting. “Open” and “of which overdue” count claims only, so “of which overdue” is always part of “Open”.
 
 ### “Fee run” tab {#mv-beitraege}
 
@@ -596,7 +598,7 @@ Only with the Sales module. Collects the members' open sales accounts separately
 
 ![The filters “Open”, “Overdue”, “In collection”, “Paid” and “All” above the list.](bild: seite=mv-posten; klick=[data-f="ueber"]; ziel=.filterbar)
 
-All claims and credits of the members with their status. At the top the chips **Open**, **Overdue**, **In collection**, **Paid** and **All** filter; on the right are the count and total. In the list: payer, position, due date, type (fee, sales, work hours, admission, returned debit, reminder fee, other), status and amount. A red status names the dunning level; “Reminder hold” shows a hold. The same list is on the payer's “Payment & family” tab (“Claims & payments” card).
+All claims and credits of the members with their status. At the top the chips **Open**, **Overdue**, **In collection**, **Paid** and **All** filter; on the right are the count and total. If there are open credits, “Open” shows claims, credits and what remains after offsetting; “Overdue” lists claims only. In the list: payer, position, due date, type (fee, sales, work hours, admission, returned debit, reminder fee, other), status and amount. A red status names the dunning level; “Reminder hold” shows a hold. The same list is on the payer's “Payment & family” tab (“Claims & payments” card).
 
 ![The “Record payment” window.](bild: seite=mv-posten; klick=[data-f="ueber"]; klick2=[data-cpay]; ziel=dialog)
 

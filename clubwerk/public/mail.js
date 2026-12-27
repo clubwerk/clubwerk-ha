@@ -24,13 +24,13 @@
   .ml-from .muted{font-size:13px}
   .ml-sub{border:0;background:transparent;font:inherit;font-size:16px;font-weight:600;width:100%;padding:6px 0;outline:none;color:var(--ink)}
   .ml-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;position:relative;min-height:34px}
-  .ml-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 11px;border-radius:999px;background:var(--hover);font-size:13px;font-weight:600;max-width:100%}
+  .ml-chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 0 0 11px;border-radius:999px;background:var(--hover);font-size:13px;font-weight:600;max-width:100%}
   .ml-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ml-chip small{font-weight:500;color:var(--muted)}
   .ml-chip.g{background:var(--brand-soft);color:var(--brand-ink)}
   .ml-chip.l{background:var(--blue-soft);color:var(--blue)}
   .ml-chip.bad{background:var(--red-soft);color:var(--red)}
-  .ml-chip button{width:20px;height:20px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:15px;line-height:1;color:inherit;opacity:.7}
+  .ml-chip button{flex:none;width:32px;height:32px;border-radius:16px;display:inline-flex;align-items:center;justify-content:center;font-size:15px;line-height:1;color:inherit;opacity:.7}
   .ml-chip button:hover{opacity:1;background:color-mix(in srgb,var(--ink) 12%,transparent)}
   .ml-in{flex:1 1 180px;min-width:140px;border:0;background:transparent;font:inherit;font-size:14px;height:32px;outline:none;color:var(--ink)}
   .ml-sug{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-pop);max-height:320px;overflow:auto;padding:6px}
@@ -137,7 +137,7 @@
     const mem = id => OO().members.find(m => m.id === id);
     const render = () => {
       host.innerHTML = `${spec.allApp ? `<span class="ml-chip g" title="${esc(T('Gruppe'))}"><span>${esc(T('Alle Mitglieder der App'))}</span><small>${OO().app.all}</small><button type="button" data-rm="p:0" aria-label="${esc(T('Entfernen'))}">×</button></span>` : ''}${spec.groups.map((g, i) => `<span class="ml-chip g" title="${esc(T('Gruppe'))}"><span>${esc(groupLabel(g))}</span>${groupN(g) != null ? `<small>${groupN(g)}</small>` : ''}<button type="button" data-rm="g:${i}" aria-label="${esc(T('Entfernen'))}">×</button></span>`).join('')}
-        ${(spec.lists || []).map((id, i) => { const l = OO().lists.find(x => x.id === id); return `<span class="ml-chip l"><span>${esc(l ? l.name : '?')}</span><small>${esc(T('Verteiler'))}</small><button type="button" data-rm="l:${i}">×</button></span>`; }).join('')}
+        ${(spec.lists || []).map((id, i) => { const l = OO().lists.find(x => x.id === id); return `<span class="ml-chip l"><span translate="no">${esc(l ? l.name : '?')}</span><small>${esc(T('Verteiler'))}</small><button type="button" data-rm="l:${i}">×</button></span>`; }).join('')}
         ${spec.members.map((id, i) => { const m = mem(id); return `<span class="ml-chip ${m && !m.email && !m.viaPayer && mailBad() ? 'bad' : ''}" title="${esc(m ? m.email || (m.viaPayer ? T('über den Zahler') : T('keine E-Mail-Adresse')) : '')}"><span translate="no">${esc(m ? m.name : '?')}</span><button type="button" data-rm="m:${i}">×</button></span>`; }).join('')}
         ${spec.addresses.map((a, i) => `<span class="ml-chip ${okMail(a.replace(/^.*<|>$/g, '').trim()) ? '' : 'bad'}"><span translate="no">${esc(a)}</span><button type="button" data-rm="a:${i}">×</button></span>`).join('')}
         <input class="ml-in" placeholder="${esc(spec.groups.length + spec.members.length + spec.addresses.length + (spec.lists || []).length + (spec.allApp ? 1 : 0) ? '' : (placeholder || T('Gruppe, Name oder E-Mail-Adresse …')))}" autocomplete="off" spellcheck="false" aria-label="${esc(T('Empfänger hinzufügen'))}">
@@ -477,7 +477,7 @@
         <span class="t"><b translate="no">${m.files ? SV_CLIP : ''}${esc(m.subject || T('(ohne Betreff)'))}</b><span${m.art ? ' class="ml-auto"' : ''}>${m.art ? `<em class="pill b">${esc(T(ART[m.art] || ART.automatisch))}</em> <span translate="no" style="display:inline">${esc(m.to ? (m.to_person ? window.CWNames.lastFirst(m.to) : m.to) : '')}</span>` : `<span translate="no" style="display:inline">${esc(m.preview || '')}</span>`}</span></span>
         <span class="c who" translate="no">${esc(box === 'entwuerfe' ? '' : m.from_name || m.user_name || '')}</span>
         <span class="c">${deT(m.at)}</span><span class="c r">${box === 'entwuerfe' ? esc(T('Entwurf')) : m.art ? autoStat(m) : stPill(m) + wayPill(m)}</span></button>`).join('')}</div></div>
-      ${box === 'gesendet' ? `<div class="card"><label class="chk" style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center">${esc(T('Nachrichten bleiben in der App standardmäßig'))} <select id="mlKeepDef" aria-label="${esc(T('Nachrichten bleiben in der App standardmäßig'))}">${O.app.keepChoices.map(n => `<option value="${n}" ${n === O.app.keepMonths ? 'selected' : ''}>${n} ${esc(T(n === 1 ? 'Monat' : 'Monate'))}</option>`).join('')}</select></label>
+      ${box === 'gesendet' ? `<div class="card"><label class="chk" style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center">${esc(T('Nachrichten bleiben in der App standardmäßig'))} ${O.scoped ? `<b>${O.app.keepMonths} ${esc(T(O.app.keepMonths === 1 ? 'Monat' : 'Monate'))}</b>` : `<select id="mlKeepDef" aria-label="${esc(T('Nachrichten bleiben in der App standardmäßig'))}">${O.app.keepChoices.map(n => `<option value="${n}" ${n === O.app.keepMonths ? 'selected' : ''}>${n} ${esc(T(n === 1 ? 'Monat' : 'Monate'))}</option>`).join('')}</select>`}</label>
         <p class="muted s" style="margin:6px 0 0">${esc(T('Danach verschwinden sie bei den Mitgliedern (angeheftete bleiben). Beim Schreiben lässt sich der Zeitraum je Nachricht ändern.'))}</p></div>` : ''}`;
     if ($('mlKeepDef')) $('mlKeepDef').onchange = async () => { try { await api('mail/settings', 'PUT', { keepMonths: +$('mlKeepDef').value }); O.app.keepMonths = +$('mlKeepDef').value; toast(T('Gespeichert.')); } catch (e) { fail(e); } };
     bindFilt();
@@ -538,14 +538,14 @@
   /* Verteiler */
   async function showLists(body) {
     body.innerHTML = `<div class="card"><div class="row" style="align-items:center;margin-bottom:6px"><h3 style="margin:0;flex:1">${esc(T('Verteiler'))} <span class="muted s">(${O.lists.length})</span></h3><button class="btn primary" id="mlLNew">＋ ${esc(T('Neuer Verteiler'))}</button></div>
-      <p class="muted s" style="margin:0 0 10px">${esc(T('Gespeicherte Empfängerlisten wie „Vorstand“, „Trainer“ oder „Sponsoren“ – für alle mit dem Recht „Nachrichten“. Gruppen bleiben aktuell: Wer neu in die Abteilung kommt, ist automatisch dabei.'))}</p>
-      ${O.lists.length ? `<table class="tbl kompakt"><tr><th>${esc(T('Name'))}</th><th>${esc(T('Inhalt'))}</th><th></th></tr>${O.lists.map(l => `<tr><td><b>${esc(l.name)}</b></td><td class="muted s">${esc(specText(l.spec))}</td>
-        <td class="r" style="white-space:nowrap"><button class="btn small" data-lw="${l.id}">${esc(T('Nachricht schreiben'))}</button> <button class="btn small" data-le="${l.id}">${esc(T('Bearbeiten'))}</button></td></tr>`).join('')}</table>` : `<p class="empty">${esc(T('Noch keine Verteiler.'))}</p>`}</div>`;
+      <p class="muted s" style="margin:0 0 10px">${esc(T('Gespeicherte Empfängerlisten wie „Vorstand“, „Trainer“ oder „Sponsoren“ – für alle mit dem Recht „Nachrichten“. Gruppen bleiben aktuell: Wer neu in die Abteilung kommt, ist automatisch dabei.'))}${O.scoped ? ' ' + esc(T('Ändern und löschen kannst du die Verteiler, die du selbst angelegt hast.')) : ''}</p>
+      ${O.lists.length ? `<table class="tbl kompakt"><tr><th>${esc(T('Name'))}</th><th>${esc(T('Inhalt'))}</th><th></th></tr>${O.lists.map(l => `<tr><td><b translate="no">${esc(l.name)}</b></td><td class="muted s">${esc(specText(l.n))}</td>
+        <td class="r" style="white-space:nowrap;flex:1 0 100%"><button class="btn small" data-lw="${l.id}">${esc(T('Nachricht schreiben'))}</button>${l.edit ? ` <button class="btn small" data-le="${l.id}">${esc(T('Bearbeiten'))}</button>` : ''}</td></tr>`).join('')}</table>` : `<p class="empty">${esc(T('Noch keine Verteiler.'))}</p>`}</div>`;
     $('mlLNew').onclick = () => listDialog(null, body);
     body.querySelectorAll('[data-le]').forEach(b => { b.onclick = () => listDialog(O.lists.find(l => l.id === +b.dataset.le), body); });
     body.querySelectorAll('[data-lw]').forEach(b => { b.onclick = async () => { try { const r = await api('mail/drafts', 'POST', { spec: { ...emptySpec(), lists: [+b.dataset.lw] } }); openDraft = r.id; goTabForce('neu'); } catch (e) { fail(e); } }; });
   }
-  const specText = s => [s.groups.length && `${s.groups.length} ${T(s.groups.length === 1 ? 'Gruppe' : 'Gruppen')}`, s.members.length && `${s.members.length} ${T(s.members.length === 1 ? 'Mitglied' : 'Mitglieder')}`, s.addresses.length && `${s.addresses.length} ${T(s.addresses.length === 1 ? 'Adresse' : 'Adressen')}`].filter(Boolean).join(' · ');
+  const specText = n => [n.groups && `${n.groups} ${T(n.groups === 1 ? 'Gruppe' : 'Gruppen')}`, n.members && `${n.members} ${T(n.members === 1 ? 'Mitglied' : 'Mitglieder')}`, n.addresses && `${n.addresses} ${T(n.addresses === 1 ? 'Adresse' : 'Adressen')}`].filter(Boolean).join(' · ');
   function listDialog(l, body) {
     const spec = l ? JSON.parse(JSON.stringify(l.spec)) : emptySpec(); delete spec.lists;
     dialog(`<h2>${esc(l ? T('Verteiler bearbeiten') : T('Neuer Verteiler'))}</h2>

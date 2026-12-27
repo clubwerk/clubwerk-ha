@@ -45,7 +45,7 @@ Eine Zeile je Person: Schlüssel mit Kennung, seit wann (und „bis“, wenn bef
 
 Danach zeigt das Fenster Zusammenfassung und Bedingungen. Die Person setzt den Haken „Gelesen und einverstanden“ und unterschreibt, ebenso die ausgebende Person. Mit „Verbindlich abschließen“ entsteht das Protokoll-PDF (Nummer wie „S-2026-014“, mit Prüfwert) im Tresor; wenn eine E-Mail-Adresse bekannt ist, geht es der Person zu. Ein abgeschlossenes Protokoll lässt sich nicht ändern – bei einem Fehler stornieren und neu ausgeben.
 
-**Am Vereinstablet:** Clubwerk zeigt einen 6-stelligen Code (3 Stunden gültig). Am Tablet erscheint der Reiter „Schlüssel“, die Person gibt den Code ein, prüft, liest die Bedingungen und beide unterschreiben. Wer zu oft einen falschen Code eingibt, wird gesperrt; ihr bekommt eine Sicherheitswarnung. Solange etwas wartet, steht die Zeile in der Liste als „Wartet auf Unterschrift“ – mit „Neuen Code erzeugen“ oder „Übergabe verwerfen“.
+**Am Vereinstablet:** Clubwerk zeigt einen 6-stelligen Code (3 Stunden gültig). Am Tablet erscheint der Reiter „Schlüssel“, die Person gibt den Code ein, prüft, liest die Bedingungen und beide unterschreiben. Wer zu oft einen falschen Code eingibt, wird gesperrt; ihr bekommt eine Sicherheitswarnung. Nach zehn Fehlversuchen, egal von welchem Gerät, ist auch der Code selbst für 5 Minuten gesperrt. Ihr könnt warten oder in der Verwaltung sofort einen neuen Code erzeugen. Solange etwas wartet, steht die Zeile in der Liste als „Wartet auf Unterschrift“ – mit „Neuen Code erzeugen“ oder „Übergabe verwerfen“.
 
 #### Rücknahme {#rueckgabe}
 

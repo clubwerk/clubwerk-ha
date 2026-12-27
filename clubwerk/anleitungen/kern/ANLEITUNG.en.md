@@ -297,7 +297,7 @@ Everything you have started. A click on a draft opens it to continue writing, **
 
 ![Tab “Sent”: subject, sender, time, number of recipients and route.](bild: seite=email; tab=gesendet)
 
-Every sent message with subject, sender, time, number of recipients and route. At the bottom you set how long messages stay in the app by default (1 to 24 months).
+Every sent message with subject, sender, time, number of recipients and route. At the bottom you set how long messages stay in the app by default (1 to 24 months). Only users with permission for the whole club can change this; a department manager sees the value.
 
 ![The delivery of a message: who was reached.](bild: seite=email; tab=gesendet; klick=.ml-row)
 
@@ -316,6 +316,8 @@ If the message has a **poll**, the result is shown below it: votes per answer, h
 ![New distribution list: a saved list of recipients.](bild: seite=email; tab=verteiler; klick=button.btn.primary; ziel=dialog)
 
 Saved recipient lists such as “Board”, “Coaches” or “Sponsors”. Groups in them stay up to date: anyone joining a department is automatically included. Edit and delete are in the list.
+
+A department manager with the “Email” permission can use every distribution list for writing, but edits and deletes only their own. For the others they see how many groups, members and addresses are in it, not the individual entries. As always, the preview before sending shows who receives the message.
 
 ### Tab “Templates” {#email-vorlagen}
 

@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS "irr_log" (
   action TEXT NOT NULL,               -- start | stop | fehler
   platz  TEXT,
   sec    INTEGER,
-  detail TEXT
+  detail TEXT, member_id INTEGER
 );
 CREATE TABLE IF NOT EXISTS "irr_steps" (
   id       INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -72,6 +72,7 @@ INSERT INTO "irr_log"(id, at, who, action, platz, sec, detail) VALUES(46,'2026-1
 INSERT INTO "irr_log"(id, at, who, action, platz, sec, detail) VALUES(47,'2026-10-19 12:15:59','Markus Weber','start','Platz 4',840,'2 Zonen nacheinander');
 INSERT INTO "irr_log"(id, at, who, action, platz, sec, detail) VALUES(48,'2026-10-20 07:40:06','Adminkonto','start','Platz 1',600,NULL);
 INSERT INTO "irr_log"(id, at, who, action, platz, sec, detail) VALUES(49,'2026-10-21 12:33:06','Vereins-PIN','start','Platz 2',600,NULL);
+UPDATE "irr_log" SET member_id = (SELECT id FROM members m WHERE m.name = who) WHERE (SELECT COUNT(*) FROM members m WHERE m.name = who) = 1;   -- Einträge gehören zu einem Mitglied (beim Anonymisieren verschwindet der Name)
 INSERT INTO "irr_steps"(id, run_id, platz, label, ref, sec, start_at, end_at, state, err) VALUES(1,1792603053771,0,NULL,'valve.platz1',600,1792603053771,1792603653771,'fail','Clubwerk hat keinen Zugangsschlüssel für Home Assistant bekommen. Bitte das Add-on einmal neu starten; hilft das nicht, im Protokoll des Add-ons die Zeile „Verbindung zu Home Assistant“ prüfen.');
 INSERT INTO "irr_steps"(id, run_id, platz, label, ref, sec, start_at, end_at, state, err) VALUES(2,1789733733000,0,NULL,'valve.platz1',600,1789733733000,1789734333000,'done',NULL);
 INSERT INTO "irr_steps"(id, run_id, platz, label, ref, sec, start_at, end_at, state, err) VALUES(3,1789733733000,1,NULL,'valve.platz2',600,1789733733000,1789734333000,'done',NULL);

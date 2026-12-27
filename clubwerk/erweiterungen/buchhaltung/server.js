@@ -354,6 +354,14 @@ function activate(ctx) {
       attachments: [{ filename: fileName(reminder ? 'Zahlungserinnerung' : 'Rechnung', r.no), content: buf }],
       log: { art: reminder ? 'mahnung' : 'rechnung', memberId: r.member_id || null, by: user || null, name: v.recipient.name || '' } };
   }
+  /* Rechnungen, deren Mail gerade entsteht oder verschickt wird: Ein Doppelklick oder eine zweite Person löste sonst eine zweite Mail aus */
+  const imVersand = new Set();
+  const versandSperre = fn => ar(async (req, res) => {
+    const id = int(req.params.id);
+    if (imVersand.has(id)) return bad(res, 'Diese Rechnung wird gerade verschickt – bitte einen Moment warten.', 409);
+    imVersand.add(id);
+    try { await fn(req, res); } finally { imVersand.delete(id); }
+  });
   async function sendInvoice(id, req, { reminder = false } = {}) {
     const r = db.prepare('SELECT * FROM bh_invoice WHERE id = ?').get(id);
     const v = invView(r);
@@ -366,12 +374,12 @@ function activate(ctx) {
     ctx.audit(req.user, reminder ? 'Zahlungserinnerung verschickt' : 'Rechnung verschickt', r.no);   // ohne Adresse: Empfänger liegen im Tresor
     return { sent: true, to: v.recipient.email };
   }
-  admin.post('/invoices/:id/send', P, ar(async (req, res) => {
+  admin.post('/invoices/:id/send', P, versandSperre(async (req, res) => {
     const r = invOr404(req, res); if (!r) return;
     if (r.status === 'storniert') return bad(res, 'Die Rechnung ist storniert.');
     try { res.json(await sendInvoice(r.id, req)); } catch (e) { bad(res, e.message); }
   }));
-  admin.post('/invoices/:id/remind', P, ar(async (req, res) => {
+  admin.post('/invoices/:id/remind', P, versandSperre(async (req, res) => {
     const r = invOr404(req, res); if (!r) return;
     if (r.status !== 'offen') return bad(res, 'Nur offene Rechnungen lassen sich anmahnen.');
     if (r.charge_id) { const st = ((await ctx.callHooks('chargeStatus', [r.charge_id])).find(x => x.id === 'mitglieder') || {}).result || {};
